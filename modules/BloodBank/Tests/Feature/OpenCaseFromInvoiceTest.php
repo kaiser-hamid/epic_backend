@@ -10,7 +10,6 @@ use Modules\BloodBank\Models\PatientCase;
 use Modules\Shared\Audit\Models\AuditLog;
 use Modules\Shared\Auth\Models\User;
 use Modules\Shared\Billing\Models\Billing;
-use Modules\Shared\Billing\Models\PatientType;
 use Modules\Shared\Branch\Models\Branch;
 use Modules\Shared\Patient\Models\PatientMaster;
 use Modules\Shared\Rbac\Enums\SharedPermission;
@@ -31,7 +30,7 @@ beforeEach(function () {
     $this->bill = fn (array $payload): TestResponse => signInToBranch($this, $this->cashier, $this->branch)
         ->postJson('/api/billing/invoices', [
             'idempotency_key' => (string) Str::uuid(),
-            'patient_type_id' => PatientType::where('code', PatientType::GENERAL)->value('id'),
+            'patient_type' => 'general',
             'delivery_at' => now()->toIso8601String(),
             'paid_amount' => 0,
             'patient_id' => PatientMaster::factory()->create()->id,
@@ -49,8 +48,8 @@ it('opens one Blood Bank case from a Blood Bank bill, requesting the billed comp
             ['test_item_id' => $this->fpItem->test_item_id],
             ['test_item_id' => $this->crossMatching->id],
         ],
-        'category_details' => ['care_type' => 'daycare'],
-    ])->assertCreated()->assertJsonPath('data.categories', ['blood_bank']);
+        'test_type_details' => ['care_type' => 'daycare'],
+    ])->assertCreated()->assertJsonPath('data.test_types', ['blood_bank']);
 
     $billing = Billing::sole();
     $case = PatientCase::with('components')->sole();
@@ -70,7 +69,7 @@ it('opens one Blood Bank case from a Blood Bank bill, requesting the billed comp
 it('needs "Care of" on a Blood Bank bill and saves nothing without it', function () {
     ($this->bill)(['items' => [['test_item_id' => $this->pcvItem->test_item_id]]])
         ->assertUnprocessable()
-        ->assertJsonValidationErrors('category_details.care_type');
+        ->assertJsonValidationErrors('test_type_details.care_type');
 
     expect(Billing::count())->toBe(0)->and(PatientCase::count())->toBe(0);
 });
@@ -79,7 +78,7 @@ it('opens no second case when the same bill form is submitted again', function (
     $payload = [
         'idempotency_key' => (string) Str::uuid(),
         'items' => [['test_item_id' => $this->pcvItem->test_item_id]],
-        'category_details' => ['care_type' => 'out'],
+        'test_type_details' => ['care_type' => 'out'],
     ];
 
     ($this->bill)($payload)->assertCreated();
@@ -88,10 +87,16 @@ it('opens no second case when the same bill form is submitted again', function (
     expect(Billing::count())->toBe(1)->and(PatientCase::count())->toBe(1);
 });
 
-it('opens no case for a general bill, such as the additional donor charge', function () {
+it('opens no case for a bill of Blood Bank charges only, such as the additional donor charge', function () {
     ($this->bill)(['items' => [['test_item_id' => TestItem::where('code', 'BB-ADDL-DONOR')->value('id')]]])
         ->assertCreated()
-        ->assertJsonPath('data.categories', ['general']);
+        ->assertJsonPath('data.test_types', ['blood_bank'])
+        ->assertJsonPath('data.items.0.opens_record', false);
+
+    ($this->bill)([
+        'items' => [['test_item_id' => TestItem::factory()->bloodBankCharge()->create()->id]],
+        'test_type_details' => ['care_type' => 'out'],
+    ])->assertUnprocessable()->assertJsonValidationErrors('test_type_details');
 
     expect(PatientCase::count())->toBe(0);
 });
@@ -102,7 +107,7 @@ it('opens the case of a bill mixing Blood Bank and general items from the Blood 
             ['test_item_id' => TestItem::factory()->create()->id],
             ['test_item_id' => $this->pcvItem->test_item_id],
         ],
-        'category_details' => ['care_type' => 'out'],
+        'test_type_details' => ['care_type' => 'out'],
     ])->assertCreated();
 
     expect(PatientCase::with('components')->sole()->components->map->only(['component_type_id', 'quantity'])->all())
@@ -116,13 +121,13 @@ it('refuses a Blood Bank bill in a branch without a blood bank and saves nothing
     signInToBranch($this, $this->cashier, $branch)
         ->postJson('/api/billing/invoices', [
             'idempotency_key' => (string) Str::uuid(),
-            'patient_type_id' => PatientType::where('code', PatientType::GENERAL)->value('id'),
+            'patient_type' => 'general',
             'delivery_at' => now()->toIso8601String(),
             'paid_amount' => 0,
             'patient_id' => PatientMaster::factory()->create()->id,
             'referral' => ['is_self_referral' => true],
             'items' => [['test_item_id' => $this->pcvItem->test_item_id]],
-            'category_details' => ['care_type' => 'out'],
+            'test_type_details' => ['care_type' => 'out'],
         ])
         ->assertUnprocessable()
         ->assertJson(['code' => 'MODULE_NOT_ENABLED_FOR_BRANCH']);
@@ -137,7 +142,7 @@ it('leaves no bill behind when the case cannot be opened', function () {
 
     ($this->bill)([
         'items' => [['test_item_id' => $this->pcvItem->test_item_id]],
-        'category_details' => ['care_type' => 'out'],
+        'test_type_details' => ['care_type' => 'out'],
     ])->assertServerError();
 
     expect(Billing::whereNotNull('idempotency_key')->exists())->toBeFalse()
@@ -155,7 +160,7 @@ it('requests the units an item stands for, adding up items of the same component
             ['test_item_id' => $thalassemia->test_item_id],
             ['test_item_id' => $plateletFourToOne->test_item_id],
         ],
-        'category_details' => ['care_type' => 'daycare'],
+        'test_type_details' => ['care_type' => 'daycare'],
     ])->assertCreated();
 
     $case = PatientCase::with('components')->sole();
@@ -172,7 +177,7 @@ it('opens a procedure case for an Autologous PRP or Therapeutic Phlebotomy bill'
 
     ($this->bill)([
         'items' => [['test_item_id' => $procedure->test_item_id], ['test_item_id' => $this->crossMatching->id]],
-        'category_details' => ['care_type' => 'daycare'],
+        'test_type_details' => ['care_type' => 'daycare'],
     ])->assertCreated();
 
     $case = PatientCase::with('components')->sole();
@@ -183,7 +188,7 @@ it('opens a procedure case for an Autologous PRP or Therapeutic Phlebotomy bill'
 it('refuses a bill mixing Blood Bank services and saves nothing', function (Closure $items) {
     ($this->bill)([
         'items' => $items->call($this),
-        'category_details' => ['care_type' => 'daycare'],
+        'test_type_details' => ['care_type' => 'daycare'],
     ])->assertUnprocessable()->assertJson(['code' => 'SERVICES_NOT_COMBINABLE']);
 
     expect(Billing::count())->toBe(0)->and(PatientCase::count())->toBe(0);
@@ -204,7 +209,7 @@ it('keeps the patient units in storage when the storage fee is billed', function
             ['test_item_id' => $this->pcvItem->test_item_id],
             ['test_item_id' => BillableItem::factory()->storageFee()->create()->test_item_id],
         ],
-        'category_details' => ['care_type' => 'out'],
+        'test_type_details' => ['care_type' => 'out'],
     ])->assertCreated();
 
     expect(PatientCase::sole()->keeps_units_in_storage)->toBeTrue();

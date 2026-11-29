@@ -9,14 +9,18 @@ use Modules\Shared\Audit\Contracts\AuditLogger;
 use Modules\Shared\Audit\Enums\AuditAction;
 use Modules\Shared\Auth\Exceptions\BranchInactive;
 use Modules\Shared\Auth\Models\User;
-use Modules\Shared\Billing\Contracts\InvoiceCategoryHandler;
+use Modules\Shared\Billing\Contracts\DiscountReferenceDirectory;
+use Modules\Shared\Billing\Contracts\InvoiceTestTypeHandler;
 use Modules\Shared\Billing\Data\CreateInvoiceData;
+use Modules\Shared\Billing\Data\DiscountReference;
 use Modules\Shared\Billing\Data\IssuedInvoice;
 use Modules\Shared\Billing\Data\IssuedInvoiceLine;
 use Modules\Shared\Billing\Data\PricedInvoice;
 use Modules\Shared\Billing\Data\PricedLine;
 use Modules\Shared\Billing\Enums\BillingStatus;
+use Modules\Shared\Billing\Enums\PatientTypeField;
 use Modules\Shared\Billing\Exceptions\DiscountPolicyNotAllowed;
+use Modules\Shared\Billing\Exceptions\DueNotAllowed;
 use Modules\Shared\Billing\Exceptions\IdempotencyKeyReused;
 use Modules\Shared\Billing\Exceptions\InvoiceNoTaken;
 use Modules\Shared\Billing\Exceptions\PaidAmountExceedsPayable;
@@ -28,25 +32,28 @@ use Modules\Shared\Branch\Contracts\CurrentBranch;
 use Modules\Shared\Branch\Models\Branch;
 use Modules\Shared\Patient\Actions\RegisterPatient;
 use Modules\Shared\Patient\Models\PatientMaster;
-use Modules\Shared\TestCatalog\Enums\TestItemCategory;
+use Modules\Shared\TestCatalog\Enums\TestType;
 use Spatie\LaravelData\Data;
 
 /**
  * Bills tests to a patient in the session's branch, registering the patient first when they are new.
  *
- * - A bill may mix items of any category. Each line snapshots the catalog rate, the item's category and the
- *   discount it got, and the bill snapshots its discount policy, so later catalog or policy changes never alter an
- *   issued bill.
- * - For each category on the bill that belongs to a module (Blood Bank), that module's handler validates its own
- *   fields first and opens its record from the saved bill, given only that category's lines, in the same
- *   transaction: the bill and the record exist together or not at all.
+ * - The bill is raised under a patient type with that type's fields, and may apply one of the type's discount
+ *   policies. A type that allows no due (Corporate) must be paid in full. A discount reference (the corporate,
+ *   director or shareholder, sister concern or vendor) must be on the type's list; its name is snapshotted.
+ * - A bill may mix items of any test type. Each line snapshots the catalog rate, the item's test type, whether it
+ *   opens a record, its discount group and the discount it got, and the bill snapshots its discount policy's rates,
+ *   so later catalog or policy changes never alter an issued bill.
+ * - For each test type with a `process` line on the bill whose module has a handler (Blood Bank), that handler
+ *   validates its own fields first and opens its record from the saved bill, given all of that test type's lines,
+ *   in the same transaction: the bill and the record exist together or not at all.
  * - Resubmitting the same `idempotency_key` returns the bill already saved, so a double click or a retry never
  *   creates a second bill (or a second case).
  */
 final class CreateInvoice
 {
     /**
-     * @param  iterable<InvoiceCategoryHandler>  $categoryHandlers
+     * @param  iterable<InvoiceTestTypeHandler>  $testTypeHandlers
      */
     public function __construct(
         private readonly RegisterPatient $registerPatient,
@@ -55,13 +62,15 @@ final class CreateInvoice
         private readonly CurrentBranch $currentBranch,
         private readonly AuditLogger $auditLogger,
         private readonly ShowInvoice $showInvoice,
-        private readonly iterable $categoryHandlers,
+        private readonly DiscountReferenceDirectory $discountReferences,
+        private readonly iterable $testTypeHandlers,
     ) {}
 
     /**
      * @throws BranchInactive
      * @throws IdempotencyKeyReused
      * @throws DiscountPolicyNotAllowed
+     * @throws DueNotAllowed
      * @throws InvoiceNoTaken
      * @throws PaidAmountExceedsPayable
      * @throws ValidationException
@@ -76,17 +85,22 @@ final class CreateInvoice
             return $saved;
         }
 
-        $priced = $this->pricer->price($data->items, $data->patientTypeId, $data->discountPolicyId);
+        $priced = $this->pricer->price($data->items, $data->patientType, $data->discountPolicyId);
 
         if ($data->paidAmount > $priced->totals->amount) {
             throw new PaidAmountExceedsPayable;
         }
 
-        $handlers = $this->handlersFor($priced->categories());
-        $details = $this->categoryDetails($handlers, $data->categoryDetails);
+        if ($data->paidAmount < $priced->totals->amount && ! $data->patientType->allowsDue()) {
+            throw new DueNotAllowed;
+        }
+
+        $reference = $this->discountReference($data);
+        $handlers = $this->handlersFor($priced->recordTestTypes());
+        $details = $this->testTypeDetails($handlers, $data->testTypeDetails);
 
         try {
-            $billing = DB::transaction(fn (): Billing => $this->save($actor, $data, $branch, $priced, $handlers, $details));
+            $billing = DB::transaction(fn (): Billing => $this->save($actor, $data, $branch, $priced, $reference, $handlers, $details));
         } catch (UniqueConstraintViolationException $exception) {
             return $this->savedUnderKey($actor, $data->idempotencyKey) ?? throw $exception;
         }
@@ -95,8 +109,8 @@ final class CreateInvoice
     }
 
     /**
-     * @param  list<InvoiceCategoryHandler>  $handlers
-     * @param  array<string, Data>  $details  category value => what its handler validated
+     * @param  list<InvoiceTestTypeHandler>  $handlers
+     * @param  array<string, Data>  $details  test type value => what its handler validated
      *
      * @throws InvoiceNoTaken
      */
@@ -105,6 +119,7 @@ final class CreateInvoice
         CreateInvoiceData $data,
         Branch $branch,
         PricedInvoice $priced,
+        ?DiscountReference $reference,
         array $handlers,
         array $details,
     ): Billing {
@@ -123,7 +138,10 @@ final class CreateInvoice
             'idempotency_key' => $data->idempotencyKey,
             'patient_master_id' => $patient->id,
             'branch_id' => $branch->id,
-            'patient_type_id' => $priced->patientType->id,
+            'patient_type' => $priced->patientType,
+            ...$data->patientTypeFields(),
+            'discount_reference_code' => $reference?->code,
+            'discount_reference_name' => $reference?->name,
             'subtotal_amount' => $totals->subtotalAmount,
             'discount_amount' => $totals->discountAmount,
             'rounding_amount' => $totals->roundingAmount,
@@ -137,7 +155,9 @@ final class CreateInvoice
 
         $lines = array_map(fn (PricedLine $line): array => [
             'test_item_id' => $line->testItemId,
-            'category' => $priced->categoryOf($line->testItemId),
+            'test_type' => $priced->testTypeOf($line->testItemId),
+            'opens_record' => $priced->opensRecord($line->testItemId),
+            'discount_group' => $line->discountGroup,
             'quantity' => $line->quantity,
             'rate' => $line->rate,
             'amount' => $line->amount,
@@ -149,34 +169,59 @@ final class CreateInvoice
         $billing->items()->createMany($lines);
         $billing->referral()->create($data->referral->toArray());
 
-        if ($priced->discountPolicy !== null) {
-            $billing->discounts()->create([
-                'discount_policy_id' => $priced->discountPolicy->id,
-                'name' => $priced->discountPolicy->name,
-                'type' => $priced->discountPolicy->type,
-                'rate_bp' => $priced->discountPolicy->rate_bp,
+        $policy = $priced->discountPolicy;
+
+        if ($policy !== null) {
+            $billing->discount()->create([
+                'discount_policy_id' => $policy->id,
+                'name' => $policy->name,
+                'rates' => $policy->rates()->toArray(),
                 'amount' => $totals->discountAmount,
             ]);
         }
 
         $this->auditLogger->record(AuditAction::InvoiceCreated, $billing, newValues: [
-            ...$billing->only(['invoice_no', 'patient_master_id', 'patient_type_id', 'subtotal_amount', 'discount_amount', 'rounding_amount', 'amount', 'paid_amount', 'delivery_at']),
-            'discount_policy' => $priced->discountPolicy?->only(['id', 'name', 'rate_bp']),
+            ...$billing->only([
+                'invoice_no', 'patient_master_id', 'patient_type', 'hn_card_no', 'discount_reference_code',
+                'discount_reference_name', 'corporate_patient_id', 'discount_employee_id', 'discount_doctor_id', 'subtotal_amount', 'discount_amount', 'rounding_amount', 'amount', 'paid_amount',
+                'delivery_at',
+            ]),
+            'discount_policy' => $policy === null ? null : ['id' => $policy->id, 'name' => $policy->name, 'rates' => $policy->rates()->toArray()],
             'items' => $lines,
             'referral' => $data->referral->toArray(),
         ]);
 
         foreach ($handlers as $handler) {
-            $category = $handler->category();
-            $categoryLines = array_values(array_filter(
+            $testType = $handler->testType();
+            $testTypeLines = array_values(array_filter(
                 $totals->lines,
-                fn (PricedLine $line): bool => $priced->categoryOf($line->testItemId) === $category,
+                fn (PricedLine $line): bool => $priced->testTypeOf($line->testItemId) === $testType,
             ));
 
-            $handler->issued($actor, $this->issued($billing, $patient, $categoryLines), $details[$category->value]);
+            $handler->issued($actor, $this->issued($billing, $patient, $testTypeLines), $details[$testType->value]);
         }
 
         return $billing;
+    }
+
+    /**
+     * The discount reference picked for the bill, as listed for its patient type; null when the type uses none.
+     *
+     * @throws ValidationException
+     */
+    private function discountReference(CreateInvoiceData $data): ?DiscountReference
+    {
+        if ($data->discountReferenceCode === null) {
+            return null;
+        }
+
+        return $this->discountReferences->find($data->patientType, $data->discountReferenceCode)
+            ?? throw ValidationException::withMessages([
+                PatientTypeField::DiscountReference->value => sprintf(
+                    'Pick the %s from the list.',
+                    mb_strtolower($data->patientType->fieldLabel(PatientTypeField::DiscountReference)),
+                ),
+            ]);
     }
 
     /**
@@ -196,17 +241,17 @@ final class CreateInvoice
     }
 
     /**
-     * The handlers of the module-owned categories on the bill.
+     * The handlers of the test types that open a record from the bill.
      *
-     * @param  list<TestItemCategory>  $categories
-     * @return list<InvoiceCategoryHandler>
+     * @param  list<TestType>  $testTypes
+     * @return list<InvoiceTestTypeHandler>
      */
-    private function handlersFor(array $categories): array
+    private function handlersFor(array $testTypes): array
     {
         $handlers = [];
 
-        foreach ($this->categoryHandlers as $handler) {
-            if (in_array($handler->category(), $categories, true)) {
+        foreach ($this->testTypeHandlers as $handler) {
+            if (in_array($handler->testType(), $testTypes, true)) {
                 $handlers[] = $handler;
             }
         }
@@ -215,19 +260,20 @@ final class CreateInvoice
     }
 
     /**
-     * `category_details` holds the fields of the modules whose items are on the bill; each handler validates it.
+     * `test_type_details` holds the fields of the modules that open a record from the bill; each handler validates
+     * it.
      *
-     * @param  list<InvoiceCategoryHandler>  $handlers
+     * @param  list<InvoiceTestTypeHandler>  $handlers
      * @param  array<string, mixed>|null  $details
-     * @return array<string, Data> category value => validated details
+     * @return array<string, Data> test type value => validated details
      *
      * @throws ValidationException
      */
-    private function categoryDetails(array $handlers, ?array $details): array
+    private function testTypeDetails(array $handlers, ?array $details): array
     {
         if ($handlers === []) {
             if ($details !== null) {
-                throw ValidationException::withMessages(['category_details' => 'This bill takes no category details.']);
+                throw ValidationException::withMessages(['test_type_details' => 'This bill takes no test type details.']);
             }
 
             return [];
@@ -237,10 +283,10 @@ final class CreateInvoice
 
         foreach ($handlers as $handler) {
             try {
-                $validated[$handler->category()->value] = $handler->validateDetails($details);
+                $validated[$handler->testType()->value] = $handler->validateDetails($details);
             } catch (ValidationException $exception) {
                 throw ValidationException::withMessages(collect($exception->errors())
-                    ->mapWithKeys(fn (array $messages, string $key): array => ["category_details.{$key}" => $messages])
+                    ->mapWithKeys(fn (array $messages, string $key): array => ["test_type_details.{$key}" => $messages])
                     ->all());
             }
         }

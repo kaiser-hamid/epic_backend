@@ -19,6 +19,6 @@ final class QuoteInvoice
      */
     public function get(QuoteInvoiceData $data): PricedInvoice
     {
-        return $this->pricer->price($data->items, $data->patientTypeId, $data->discountPolicyId);
+        return $this->pricer->price($data->items, $data->patientType, $data->discountPolicyId);
     }
 }

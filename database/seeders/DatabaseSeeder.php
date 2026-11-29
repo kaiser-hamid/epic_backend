@@ -11,6 +11,7 @@ use Modules\BloodBank\Database\Seeders\ComponentTypeSeeder;
 use Modules\BloodBank\Database\Seeders\StorageLocationSeeder;
 use Modules\Shared\Auth\Database\Seeders\UserSeeder;
 use Modules\Shared\Auth\Models\User;
+use Modules\Shared\Billing\Database\Seeders\DiscountPolicySeeder;
 use Modules\Shared\Branch\Models\Branch;
 use Modules\Shared\Branch\Models\BranchModule;
 use Modules\Shared\Doctor\Database\Seeders\DoctorSeeder;
@@ -51,7 +52,7 @@ class DatabaseSeeder extends Seeder
             }
         }
 
-        $this->call([DepartmentSeeder::class, TestItemSeeder::class, BloodBankTestItemSeeder::class, ComponentTypeSeeder::class, BillableItemSeeder::class]);
+        $this->call([DiscountPolicySeeder::class, DepartmentSeeder::class, TestItemSeeder::class, BloodBankTestItemSeeder::class, ComponentTypeSeeder::class, BillableItemSeeder::class]);
 
         User::factory()->superAdmin()->mustChangePassword()->create([
             'employee_id' => 'EMP-0001',

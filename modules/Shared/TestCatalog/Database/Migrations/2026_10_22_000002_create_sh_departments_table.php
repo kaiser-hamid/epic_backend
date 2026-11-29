@@ -5,8 +5,9 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * `type` (`DepartmentType`): `lab` items print together on the bill's Lab Copy, each `non_lab` department on its
- * own Non-Lab Copy.
+ * The middle of the catalog: Test Type › Department › Test Item. `test_type` (`TestType`) decides the bill copy
+ * and the module that owns the items; `kind` (`DepartmentKind`) whether its items open that module's record
+ * (`process`) or are charges only (`charge`).
  */
 return new class extends Migration
 {
@@ -16,7 +17,8 @@ return new class extends Migration
             $table->id();
             $table->string('code')->unique();
             $table->string('name')->index();
-            $table->string('type')->default('lab');
+            $table->string('test_type')->index();
+            $table->string('kind')->default('process');
             $table->boolean('is_active')->default(true);
             $table->timestampsTz();
             $table->softDeletesTz();

@@ -2,12 +2,13 @@
 
 namespace Modules\BloodBank\Database\Seeders;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Seeder;
 use Modules\BloodBank\Enums\BillableItemKind;
 use Modules\BloodBank\Enums\CaseService;
 use Modules\BloodBank\Models\BillableItem;
 use Modules\BloodBank\Models\ComponentType;
-use Modules\Shared\TestCatalog\Enums\TestItemCategory;
+use Modules\Shared\TestCatalog\Enums\TestType;
 use Modules\Shared\TestCatalog\Models\TestItem;
 use RuntimeException;
 
@@ -67,7 +68,7 @@ final class BillableItemSeeder extends Seeder
     private function upsert(string $itemCode, BillableItemKind $kind, array $meaning = []): void
     {
         $item = TestItem::query()
-            ->where('category', TestItemCategory::BloodBank)
+            ->whereHas('department', fn (Builder $query) => $query->where('test_type', TestType::BloodBank))
             ->where('code', $itemCode)
             ->first()
             ?? throw new RuntimeException("Blood Bank test item {$itemCode} is missing; run BloodBankTestItemSeeder first.");

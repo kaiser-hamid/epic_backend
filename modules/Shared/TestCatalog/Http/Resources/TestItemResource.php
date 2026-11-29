@@ -8,7 +8,9 @@ use Modules\Shared\TestCatalog\Models\TestItem;
 
 /**
  * A billable test. `rate` is integer paisa, shown for reference only; the bill always snapshots it server-side.
- * `discount_percent` overrides the bill's discount policy for this item (null follows the policy).
+ * `test_type` and `opens_record` come from its department (a Blood Bank item with `opens_record` opens a case and
+ * needs "Care of"). `discount_group` is the discount table column it is discounted under (null = never by a
+ * policy); `discount_percent` overrides the policy for this item (null follows the policy).
  *
  * @mixin TestItem
  */
@@ -25,7 +27,9 @@ final class TestItemResource extends JsonResource
             'name' => $this->name,
             'department_id' => $this->department_id,
             'department_name' => $this->department_name,
-            'category' => $this->category->value,
+            'test_type' => $this->testType()->value,
+            'opens_record' => $this->opensRecord(),
+            'discount_group' => $this->discount_group?->value,
             'rate' => $this->rate,
             'discount_percent' => $this->discount_rate_bp === null ? null : $this->discount_rate_bp / 100,
         ];

@@ -5,15 +5,16 @@ namespace Modules\Shared\Billing\Services;
 use Modules\Shared\Billing\Data\BillLineInput;
 use Modules\Shared\Billing\Data\InvoiceItemData;
 use Modules\Shared\Billing\Data\PricedInvoice;
+use Modules\Shared\Billing\Enums\PatientType;
 use Modules\Shared\Billing\Exceptions\DiscountPolicyNotAllowed;
 use Modules\Shared\Billing\Models\DiscountPolicy;
-use Modules\Shared\Billing\Models\PatientType;
 use Modules\Shared\TestCatalog\Models\TestItem;
 
 /**
  * Prices a bill from the catalog, for both the live preview and the saved bill, so they always agree: snapshots
- * each item's rate, discount override and category, checks the policy belongs to the patient type, then runs the
- * calculator. Items may be of any category. Items are expected to exist and be active (validated on the request).
+ * each item's rate, discount group, discount override, test type and department kind, checks the policy is an
+ * active one of the patient type, then runs the calculator. Items may be of any test type. Items are expected to
+ * exist and be active (validated on the request).
  */
 final class InvoicePricer
 {
@@ -24,31 +25,32 @@ final class InvoicePricer
      *
      * @throws DiscountPolicyNotAllowed
      */
-    public function price(array $items, int $patientTypeId, ?int $discountPolicyId): PricedInvoice
+    public function price(array $items, PatientType $patientType, ?int $discountPolicyId): PricedInvoice
     {
-        $testItems = TestItem::query()->findMany(array_column($items, 'testItemId'))->keyBy('id');
+        $catalog = TestItem::query()->with('department')->findMany(array_column($items, 'testItemId'))->keyBy('id');
 
-        $patientType = PatientType::query()->findOrFail($patientTypeId);
         $discountPolicy = $discountPolicyId === null ? null : $this->discountPolicy($patientType, $discountPolicyId);
 
-        $lines = array_map(fn (InvoiceItemData $item): BillLineInput => new BillLineInput(
-            testItemId: $item->testItemId,
-            quantity: $item->quantity,
-            rate: $testItems[$item->testItemId]->rate,
-            itemDiscountRateBp: $testItems[$item->testItemId]->discount_rate_bp,
-        ), $items);
-
-        $itemCategories = [];
+        $testItems = [];
+        $lines = [];
 
         foreach ($items as $item) {
-            $itemCategories[$item->testItemId] = $testItems[$item->testItemId]->category;
+            $testItem = $catalog[$item->testItemId];
+            $testItems[$item->testItemId] = $testItem;
+            $lines[] = new BillLineInput(
+                testItemId: $item->testItemId,
+                quantity: $item->quantity,
+                rate: $testItem->rate,
+                discountGroup: $testItem->discount_group,
+                itemDiscountRateBp: $testItem->discount_rate_bp,
+            );
         }
 
         return new PricedInvoice(
-            itemCategories: $itemCategories,
+            testItems: $testItems,
             patientType: $patientType,
             discountPolicy: $discountPolicy,
-            totals: $this->calculator->calculate($lines, $discountPolicy?->rate_bp),
+            totals: $this->calculator->calculate($lines, $discountPolicy?->rates()),
         );
     }
 
@@ -57,8 +59,9 @@ final class InvoicePricer
      */
     private function discountPolicy(PatientType $patientType, int $discountPolicyId): DiscountPolicy
     {
-        return $patientType->discountPolicies()
-            ->where('sh_discount_policies.is_active', true)
+        return DiscountPolicy::query()
+            ->where('patient_type', $patientType)
+            ->where('is_active', true)
             ->find($discountPolicyId)
             ?? throw new DiscountPolicyNotAllowed;
     }

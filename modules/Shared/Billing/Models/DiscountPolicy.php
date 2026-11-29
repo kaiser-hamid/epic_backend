@@ -7,17 +7,21 @@ use Illuminate\Database\Eloquent\Attributes\Table;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Modules\Shared\Billing\Data\DiscountRates;
 use Modules\Shared\Billing\Database\Factories\DiscountPolicyFactory;
-use Modules\Shared\Billing\Enums\DiscountType;
+use Modules\Shared\Billing\Enums\PatientType;
 
 /**
- * A discount rule a bill may apply ("General 25%"). `rate_bp` is in basis points (2500 = 25 %). A bill keeps a
- * snapshot of the policy it used, so changing a policy never alters an issued bill.
+ * A row of the discount table ("EHCL Employee & Family"): the patient type it is offered under and one rate per
+ * discount group (`*_bp` columns, basis points; null = not discounted). A bill keeps a snapshot of the policy it
+ * used, so changing a policy never alters an issued bill.
  */
 #[Table('sh_discount_policies')]
-#[Fillable(['code', 'name', 'type', 'rate_bp', 'is_active'])]
+#[Fillable([
+    'code', 'name', 'patient_type', 'sort_order', 'pathology_regular_bp', 'pathology_special_bp', 'imaging_bp',
+    'ct_mri_bp', 'vaccination_bp', 'physiotherapy_bp', 'daycare_bp', 'blood_bank_bp', 'outsourcing_bp', 'is_active',
+])]
 #[UseFactory(DiscountPolicyFactory::class)]
 final class DiscountPolicy extends Model
 {
@@ -30,13 +34,13 @@ final class DiscountPolicy extends Model
     protected function casts(): array
     {
         return [
-            'type' => DiscountType::class,
+            'patient_type' => PatientType::class,
             'is_active' => 'boolean',
         ];
     }
 
-    public function patientTypes(): BelongsToMany
+    public function rates(): DiscountRates
     {
-        return $this->belongsToMany(PatientType::class, 'sh_patient_type_discount_policies')->withTimestamps();
+        return DiscountRates::fromRow($this->getAttributes());
     }
 }

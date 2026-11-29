@@ -4,9 +4,9 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 
 /**
- * The fixed catalog item for an extra Blood Bank donor (code `BB-ADDL-DONOR`), billed on New Bill Entry like any
- * general item (it opens no case); the bill is then attached to the donor on Add Donor. Values are
- * literals; re-running leaves an edited rate alone.
+ * The fixed catalog item for an extra Blood Bank donor (code `BB-ADDL-DONOR`), billed on New Bill Entry under the
+ * Blood Bank Charge department: a `charge` department, so the bill opens no case; it is then attached to the donor
+ * on Add Donor. Values are literals; re-running leaves an edited rate alone.
  */
 return new class extends Migration
 {
@@ -17,19 +17,21 @@ return new class extends Migration
         $now = now();
 
         DB::table('sh_departments')->insertOrIgnore([
-            'code' => 'BB',
-            'name' => 'Blood Bank',
-            'type' => 'non_lab',
+            'code' => 'BB-CHRG',
+            'name' => 'Blood Bank Charge',
+            'test_type' => 'blood_bank',
+            'kind' => 'charge',
             'is_active' => true,
             'created_at' => $now,
             'updated_at' => $now,
         ]);
 
         DB::table('sh_test_items')->insertOrIgnore([
-            'department_id' => DB::table('sh_departments')->where('code', 'BB')->value('id'),
+            'department_id' => DB::table('sh_departments')->where('code', 'BB-CHRG')->value('id'),
             'code' => self::CODE,
             'name' => 'Additional Donor Charge',
-            'department_name' => 'Blood Bank',
+            'department_name' => 'Blood Bank Charge',
+            'discount_group' => 'blood_bank',
             'rate' => 100000,
             'is_active' => true,
             'created_at' => $now,

@@ -24,10 +24,12 @@ use Modules\Shared\Auth\Models\User;
 use Modules\Shared\Auth\Policies\UserPolicy;
 use Modules\Shared\Auth\Services\BranchAwareDatabaseSessionHandler;
 use Modules\Shared\Billing\Actions\CreateInvoice;
-use Modules\Shared\Billing\Contracts\InvoiceCategoryHandler;
+use Modules\Shared\Billing\Contracts\DiscountReferenceDirectory;
 use Modules\Shared\Billing\Contracts\InvoiceDirectory;
+use Modules\Shared\Billing\Contracts\InvoiceTestTypeHandler;
 use Modules\Shared\Billing\Models\Billing;
 use Modules\Shared\Billing\Services\EloquentInvoiceDirectory;
+use Modules\Shared\Billing\Services\StaticDiscountReferenceDirectory;
 use Modules\Shared\Branch\Contracts\BranchModules;
 use Modules\Shared\Branch\Contracts\CurrentBranch;
 use Modules\Shared\Branch\Models\Branch;
@@ -71,6 +73,7 @@ final class SharedServiceProvider extends ServiceProvider
         AccessChecker::class => BranchAccessChecker::class,
         NumberGenerator::class => DatabaseNumberGenerator::class,
         InvoiceDirectory::class => EloquentInvoiceDirectory::class,
+        DiscountReferenceDirectory::class => StaticDiscountReferenceDirectory::class,
         PatientDirectory::class => EloquentPatientDirectory::class,
     ];
 
@@ -82,13 +85,13 @@ final class SharedServiceProvider extends ServiceProvider
     ];
 
     /**
-     * Modules that open their own record from a bill of their category tag an `InvoiceCategoryHandler`.
+     * Modules that open their own record from a bill of their test type tag an `InvoiceTestTypeHandler`.
      */
     public function register(): void
     {
         $this->app->when(CreateInvoice::class)
-            ->needs('$categoryHandlers')
-            ->giveTagged(InvoiceCategoryHandler::TAG);
+            ->needs('$testTypeHandlers')
+            ->giveTagged(InvoiceTestTypeHandler::TAG);
 
         $this->app->scoped(UserPolicy::class);
 

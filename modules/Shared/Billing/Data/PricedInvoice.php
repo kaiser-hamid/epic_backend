@@ -2,44 +2,72 @@
 
 namespace Modules\Shared\Billing\Data;
 
+use Modules\Shared\Billing\Enums\PatientType;
 use Modules\Shared\Billing\Models\DiscountPolicy;
-use Modules\Shared\Billing\Models\PatientType;
-use Modules\Shared\TestCatalog\Enums\TestItemCategory;
+use Modules\Shared\TestCatalog\Enums\TestType;
+use Modules\Shared\TestCatalog\Models\TestItem;
 
 /**
- * A bill priced but not saved: the category of each billed item, the patient type and discount policy it uses,
- * and the computed totals. A bill may mix categories.
+ * A bill priced but not saved: the catalog item of each line (with its department), the patient type and discount
+ * policy it uses, and the computed totals. A bill may mix test types.
  */
 final readonly class PricedInvoice
 {
     /**
-     * @param  array<int, TestItemCategory>  $itemCategories  test item id => category, in bill order
+     * @param  array<int, TestItem>  $testItems  test item id => item with `department` loaded, in bill order
      */
     public function __construct(
-        public array $itemCategories,
+        public array $testItems,
         public PatientType $patientType,
         public ?DiscountPolicy $discountPolicy,
         public InvoiceTotals $totals,
     ) {}
 
-    public function categoryOf(int $testItemId): TestItemCategory
+    public function testTypeOf(int $testItemId): TestType
     {
-        return $this->itemCategories[$testItemId];
+        return $this->testItems[$testItemId]->testType();
+    }
+
+    public function opensRecord(int $testItemId): bool
+    {
+        return $this->testItems[$testItemId]->opensRecord();
     }
 
     /**
-     * The distinct categories on the bill, in the order they first appear.
+     * The distinct test types on the bill, in the order they first appear.
      *
-     * @return list<TestItemCategory>
+     * @return list<TestType>
      */
-    public function categories(): array
+    public function testTypes(): array
     {
-        $categories = [];
+        return $this->distinct(array_map(fn (TestItem $item): TestType => $item->testType(), $this->testItems));
+    }
 
-        foreach ($this->itemCategories as $category) {
-            $categories[$category->value] = $category;
+    /**
+     * The test types with at least one `process` line: the modules that open their record from this bill.
+     *
+     * @return list<TestType>
+     */
+    public function recordTestTypes(): array
+    {
+        return $this->distinct(array_map(
+            fn (TestItem $item): TestType => $item->testType(),
+            array_filter($this->testItems, fn (TestItem $item): bool => $item->opensRecord()),
+        ));
+    }
+
+    /**
+     * @param  array<int, TestType>  $testTypes
+     * @return list<TestType>
+     */
+    private function distinct(array $testTypes): array
+    {
+        $distinct = [];
+
+        foreach ($testTypes as $testType) {
+            $distinct[$testType->value] = $testType;
         }
 
-        return array_values($categories);
+        return array_values($distinct);
     }
 }

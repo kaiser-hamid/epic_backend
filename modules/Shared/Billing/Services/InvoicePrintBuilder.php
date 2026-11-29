@@ -9,7 +9,6 @@ use Modules\Shared\Doctor\Models\Doctor;
 use Modules\Shared\Printing\Contracts\PdfRenderer;
 use Modules\Shared\Printing\Data\PdfDocument;
 use Modules\Shared\Printing\Data\PdfPageSetup;
-use Modules\Shared\TestCatalog\Enums\DepartmentType;
 use Modules\Shared\TestCatalog\Models\DepartmentRoom;
 
 /**
@@ -17,9 +16,9 @@ use Modules\Shared\TestCatalog\Models\DepartmentRoom;
  * (A5, 148 × 210 mm; the top and bottom 27 mm hold the pad's own header and QR footer, so nothing is drawn there).
  *
  * One print is the Customer Copy (every item with its price, the totals, the payment and the amount in words),
- * then one Lab Copy with every lab item (Pathology, the branch's sample collection room), then one Non-Lab Copy per
- * non-lab department on the bill (its room in the bill's branch). The later copies repeat the header and list
- * their items without prices. Recording the print is the caller's job.
+ * then one Lab Copy with every Lab and Outsourcing item (Pathology, the branch's sample collection room), then one
+ * Non-Lab Copy per other department on the bill (its room in the bill's branch). The later copies repeat the
+ * header and list their items without prices. Recording the print is the caller's job.
  */
 final class InvoicePrintBuilder
 {
@@ -116,16 +115,16 @@ final class InvoicePrintBuilder
     }
 
     /**
-     * The copies after the Customer Copy: the Lab Copy when the bill has lab items, then one Non-Lab Copy per
-     * non-lab department in the order the department first appears on the bill. An item whose department is gone
-     * counts as lab.
+     * The copies after the Customer Copy: the Lab Copy when the bill has items of a test type collected in the lab
+     * (Lab, Outsourcing), then one Non-Lab Copy per other department in the order the department first appears on
+     * the bill. The line's billed test type decides, not today's catalog.
      *
      * @return list<array{title: string, department: string, items: list<array<string, ?string>>}>
      */
     private function copies(Billing $billing): array
     {
         [$nonLabItems, $labItems] = $billing->items
-            ->partition(fn (BillingItem $item): bool => $item->testItem->department?->type === DepartmentType::NonLab);
+            ->partition(fn (BillingItem $item): bool => ! $item->test_type->printsOnLabCopy());
 
         $copies = [];
 

@@ -2,13 +2,12 @@
 
 namespace Modules\Shared\Billing\Data;
 
+use Modules\Shared\Billing\Enums\PatientType;
 use Spatie\LaravelData\Attributes\DataCollectionOf;
 use Spatie\LaravelData\Attributes\MapName;
-use Spatie\LaravelData\Attributes\Validation\Exists;
 use Spatie\LaravelData\Attributes\Validation\Min;
 use Spatie\LaravelData\Data;
 use Spatie\LaravelData\Mappers\SnakeCaseMapper;
-use Spatie\LaravelData\Support\Validation\Constraints\WhereConstraint;
 
 /**
  * The parts of a bill that decide its money, sent while the bill is being filled in to show server-computed totals.
@@ -22,8 +21,7 @@ final class QuoteInvoiceData extends Data
     public function __construct(
         #[DataCollectionOf(InvoiceItemData::class), Min(1)]
         public array $items,
-        #[Exists('sh_patient_types', 'id', withoutTrashed: true, where: new WhereConstraint('is_active', true))]
-        public int $patientTypeId,
+        public PatientType $patientType,
         public ?int $discountPolicyId = null,
     ) {}
 

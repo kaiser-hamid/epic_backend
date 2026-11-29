@@ -58,8 +58,8 @@ it('prints the bill as a PDF and logs it, a reprint needing a reason', function 
 it('prints the Customer Copy with prices, one Lab Copy and one Non-Lab Copy per non-lab department, Original first and Duplicate after', function () {
     $renders = captureRenders();
     $this->branch->update(['lab_room_no' => '201']);
-    $bloodBank = Department::factory()->nonLab()->create(['name' => 'Blood Bank']);
-    $xRay = Department::factory()->nonLab()->create(['name' => 'X-Ray']);
+    $bloodBank = Department::factory()->bloodBank()->create(['name' => 'Blood Bank']);
+    $xRay = Department::factory()->imaging()->create(['name' => 'X-Ray']);
     $haematology = Department::factory()->create(['name' => 'Haematology']);
     $hormone = Department::factory()->create(['name' => 'Hormone']);
     DepartmentRoom::create(['branch_id' => $this->branch->id, 'department_id' => $bloodBank->id, 'room_no' => '900']);

@@ -8,7 +8,7 @@ use Spatie\LaravelData\Data;
 use Spatie\LaravelData\Mappers\SnakeCaseMapper;
 
 /**
- * The Blood Bank fields of a bill with Blood Bank items (`category_details`): "Care of" (daycare / takeaway). The
+ * The Blood Bank fields of a bill with Blood Bank process items (`test_type_details`): "Care of" (daycare / takeaway). The
  * case is opened with it; cause of transfusion and notes are entered on the case afterwards.
  */
 #[MapName(SnakeCaseMapper::class)]

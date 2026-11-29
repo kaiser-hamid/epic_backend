@@ -10,10 +10,15 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Modules\Shared\TestCatalog\Database\Factories\TestItemFactory;
-use Modules\Shared\TestCatalog\Enums\TestItemCategory;
+use Modules\Shared\TestCatalog\Enums\DepartmentKind;
+use Modules\Shared\TestCatalog\Enums\DiscountGroup;
+use Modules\Shared\TestCatalog\Enums\TestType;
 
+/**
+ * A billable test or charge (Test Type › Department › Test Item). Its test type and kind are its department's.
+ */
 #[Table('sh_test_items')]
-#[Fillable(['department_id', 'code', 'name', 'department_name', 'category', 'rate', 'discount_rate_bp', 'is_active'])]
+#[Fillable(['department_id', 'code', 'name', 'department_name', 'discount_group', 'rate', 'discount_rate_bp', 'is_active'])]
 #[UseFactory(TestItemFactory::class)]
 final class TestItem extends Model
 {
@@ -26,13 +31,30 @@ final class TestItem extends Model
     protected function casts(): array
     {
         return [
-            'category' => TestItemCategory::class,
+            'discount_group' => DiscountGroup::class,
             'is_active' => 'boolean',
         ];
     }
 
     public function department(): BelongsTo
     {
-        return $this->belongsTo(Department::class, 'department_id');
+        return $this->belongsTo(Department::class, 'department_id')->withTrashed();
+    }
+
+    /**
+     * Needs `department` loaded.
+     */
+    public function testType(): TestType
+    {
+        return $this->department->test_type;
+    }
+
+    /**
+     * Whether the item opens its test type module's record (its department is a `process` one). Needs `department`
+     * loaded.
+     */
+    public function opensRecord(): bool
+    {
+        return $this->department->kind === DepartmentKind::Process;
     }
 }

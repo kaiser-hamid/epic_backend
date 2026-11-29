@@ -15,15 +15,18 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 use Modules\Shared\Auth\Models\User;
 use Modules\Shared\Billing\Database\Factories\BillingFactory;
 use Modules\Shared\Billing\Enums\BillingStatus;
+use Modules\Shared\Billing\Enums\PatientType;
 use Modules\Shared\Billing\Policies\BillingPolicy;
 use Modules\Shared\Branch\Models\Branch;
+use Modules\Shared\Doctor\Models\Doctor;
 use Modules\Shared\Patient\Models\PatientMaster;
-use Modules\Shared\TestCatalog\Enums\TestItemCategory;
+use Modules\Shared\TestCatalog\Enums\TestType;
 
 #[Table('sh_billing')]
 #[Fillable([
-    'invoice_no', 'idempotency_key', 'patient_master_id', 'branch_id', 'patient_type_id', 'subtotal_amount',
-    'discount_amount', 'rounding_amount', 'amount', 'paid_amount', 'status', 'billed_at', 'delivery_at', 'created_by',
+    'invoice_no', 'idempotency_key', 'patient_master_id', 'branch_id', 'patient_type', 'hn_card_no',
+    'discount_reference_code', 'discount_reference_name', 'corporate_patient_id', 'discount_employee_id', 'discount_doctor_id',
+    'subtotal_amount', 'discount_amount', 'rounding_amount', 'amount', 'paid_amount', 'status', 'billed_at', 'delivery_at', 'created_by',
 ])]
 #[UseFactory(BillingFactory::class)]
 #[UsePolicy(BillingPolicy::class)]
@@ -38,6 +41,7 @@ final class Billing extends Model
     protected function casts(): array
     {
         return [
+            'patient_type' => PatientType::class,
             'status' => BillingStatus::class,
             'billed_at' => 'datetime',
             'delivery_at' => 'datetime',
@@ -53,15 +57,15 @@ final class Billing extends Model
     }
 
     /**
-     * The distinct categories of the bill's lines, in the order they first appear. Needs `items` loaded.
+     * The distinct test types of the bill's lines, in the order they first appear. Needs `items` loaded.
      *
-     * @return list<TestItemCategory>
+     * @return list<TestType>
      */
-    public function categories(): array
+    public function testTypes(): array
     {
         return $this->items
-            ->map(fn (BillingItem $item): TestItemCategory => $item->category)
-            ->unique(fn (TestItemCategory $category): string => $category->value)
+            ->map(fn (BillingItem $item): TestType => $item->test_type)
+            ->unique(fn (TestType $testType): string => $testType->value)
             ->values()
             ->all();
     }
@@ -81,6 +85,22 @@ final class Billing extends Model
         return $this->belongsTo(User::class, 'created_by');
     }
 
+    /**
+     * The staff member whose discount the patient used (`PatientTypeField::DiscountEmployee`).
+     */
+    public function discountEmployee(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'discount_employee_id');
+    }
+
+    /**
+     * The doctor whose discount the patient used (`PatientTypeField::DiscountDoctor`).
+     */
+    public function discountDoctor(): BelongsTo
+    {
+        return $this->belongsTo(Doctor::class, 'discount_doctor_id')->withTrashed();
+    }
+
     public function items(): HasMany
     {
         return $this->hasMany(BillingItem::class, 'billing_id');
@@ -91,13 +111,8 @@ final class Billing extends Model
         return $this->hasOne(BillingReferral::class, 'billing_id');
     }
 
-    public function patientType(): BelongsTo
+    public function discount(): HasOne
     {
-        return $this->belongsTo(PatientType::class, 'patient_type_id');
-    }
-
-    public function discounts(): HasMany
-    {
-        return $this->hasMany(BillingDiscount::class, 'billing_id');
+        return $this->hasOne(BillingDiscount::class, 'billing_id');
     }
 }

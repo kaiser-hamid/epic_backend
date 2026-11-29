@@ -5,8 +5,8 @@ namespace Modules\Shared\Billing\Database\Factories;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Modules\Shared\Auth\Models\User;
 use Modules\Shared\Billing\Enums\BillingStatus;
+use Modules\Shared\Billing\Enums\PatientType;
 use Modules\Shared\Billing\Models\Billing;
-use Modules\Shared\Billing\Models\PatientType;
 use Modules\Shared\Branch\Database\Factories\BranchFactory;
 use Modules\Shared\Patient\Database\Factories\PatientMasterFactory;
 
@@ -26,7 +26,7 @@ final class BillingFactory extends Factory
             'invoice_no' => fake()->unique()->numerify('INV-########'),
             'patient_master_id' => PatientMasterFactory::new(),
             'branch_id' => BranchFactory::new(),
-            'patient_type_id' => fn (): int => PatientType::query()->where('code', PatientType::GENERAL)->value('id'),
+            'patient_type' => PatientType::General,
             'subtotal_amount' => 0,
             'amount' => 0,
             'paid_amount' => 0,

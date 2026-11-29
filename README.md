@@ -64,7 +64,7 @@ The system is a **modular monolith**: one Laravel application, one PostgreSQL da
 |---|---|---|
 | Shared (kernel) | In progress | Auth, RBAC, Audit, Patient master, Numbering, External references, Notification, Billing (bills, patient types and discount policies, bill print) |
 | Blood Bank | In progress | Donor → donation → unit → component → request → crossmatch → issue |
-| Registration & Billing | In progress | New Bill Entry / Bill List in Shared Billing; a Blood Bank bill opens its Blood Bank case through the `InvoiceCategoryHandler` contract. Edit / cancel and payments are planned; other bills are still in the vendor system |
+| Registration & Billing | In progress | New Bill Entry / Bill List in Shared Billing; a bill with a Blood Bank process item opens its Blood Bank case through the `InvoiceTestTypeHandler` contract. Phase plan in `modules/Shared/plan.md`. Edit / cancel and payments are planned; other bills are still in the vendor system |
 | Lab (Pathology) | Planned | Sample tracking, LIS integration, verify / authorize |
 | Radiology (Non-Lab) | Planned | ECG, X-ray, USG, CT scan reports |
 | Report Delivery | Planned | Merge lab + non-lab reports, delivery tracking |

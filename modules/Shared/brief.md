@@ -1,0 +1,242 @@
+# Registration & Billing — Project Brief
+
+Status: draft, 2026-11-29. Source: `insctruction.md`, the discount policy scans in `docs/discount/`, and the legacy exam setup notes in `docs/exam-setup/README.md`.
+
+Registration and billing were built with only enough features to run the Blood Bank module. This brief describes what is needed to turn them into a full counter billing module for every department: Pathology, Imaging, Blood Bank, Dental and Outsourcing. The code lives in `modules/Shared` (`Billing`, `TestCatalog`, `Patient`), because every module bills through it.
+
+Items marked **[confirm]** are listed in [section 13](#13-open-questions) and need an answer before the phase that depends on them.
+
+---
+
+## 1. What exists today (as built)
+
+| Area | Current behaviour |
+|---|---|
+| Patient | `sh_patient_master`. A patient is registered on the bill when new, or picked when returning. `patient_no` comes from the Numbering service. |
+| Catalog (Phase 1, built) | Test Type › Department › Test Item. `TestType` enum (`lab`, `imaging`, `blood_bank`, `dental`, `outsourcing`) on `sh_departments.test_type`; `sh_departments.kind` (`process` opens the test type module's record, `charge` doesn't). `sh_test_items` (`code`, `name`, `rate`, `discount_group`, optional per-item `discount_rate_bp` override). Blood Bank has Blood Component and Blood Bank Service (process) and Blood Bank Charge (charge). The rooms of non-lab departments are kept per branch in `sh_department_rooms`. The Lab room is `sh_branches.lab_room_no`. |
+| Patient type and discount (Phase 1, built) | `PatientType` enum with its required fields stored on `sh_billing`: HN Card `hn_card_no`; Staff `discount_employee_id`; Doctors `discount_doctor_id`; Corporate `discount_reference_code` + `corporate_patient_id`; Director, Sister Concern, Vendors `discount_reference_code` (picked from `GET /api/billing/discount-references/lookup`, a static placeholder list until Phase 3, name snapshotted); Corporate allows no due (`DUE_NOT_ALLOWED`). `sh_discount_policies` is the CSV discount table: one row per policy of one patient type, one rate per discount group. A bill takes at most one active policy of its type, snapshotted (name + rates) in `sh_billing_discounts`. Dignitaries, Corporate Customers and Concern Doctors are seeded inactive (no rates yet). |
+| Arithmetic | `InvoiceCalculator`: each line's discount is rounded half up to the paisa. The payable then drops its paisa and is **rounded up** to the next 10 taka. The difference is kept in `sh_billing.rounding_amount`. |
+| Bill | `sh_billing` holds the invoice no, branch, patient type, subtotal, discount, rounding, amount, `paid_amount`, a single `delivery_at`, and an idempotency key. `sh_billing_items` holds rate, discount and net snapshots per line. `sh_billing_referrals` holds the referring doctor, the second doctor, self-referral, the remark and the staff reference (`referred_by_staff_id` → `users`). |
+| Module hooks | `InvoiceTestTypeHandler`: a module opens its own record from a saved bill with a process line of its test type (a Blood Bank process item opens a Blood Bank case). `InvoiceDirectory`: other modules read invoices through it. |
+| Print | `InvoicePrintBuilder` prints an A5 Customer Copy, one Lab Copy with every lab item, and one Non-Lab Copy per non-lab department with its branch room. Prints and reprints are recorded through `PrintLogger`. |
+| Not there yet | HN cards, corporate clients and packages, per-line delivery time and status, urgent delivery items, auto-added consumables, payment methods and online payment, discount table admin, and test item setup screens/APIs. |
+
+---
+
+## 2. Patient types and discount policy
+
+The patient type picked on the bill decides which discount policies are available and which extra inputs are required. The legacy dropdown (`docs/discount/patient-types.png`) has these types:
+
+| Patient type | Extra input on the bill | Policies offered (from the 21.01.2025 policy, `docs/discount/discount-minarul.jpeg`) |
+|---|---|---|
+| General Patient | none | General 25% |
+| HN Card Patient | **Card Number** (required) | the card's own configured rates |
+| Staff/Family/Relatives | **Discount employee** (required, see §10) | Employee & Family · Employee Close Relatives · Employee Relatives (known person) |
+| Corporate Patient | **Corporate ID** and **Patient ID** (required) | the company's contract rates (default 30% pathology / 20% imaging) |
+| Director & Shareholder / Family / Relatives | [confirm] reference person | Director & Family · Shareholder & Family · Relative of Director & Shareholder |
+| Doctors | [confirm] reference doctor | In-house Physician & Family · Outdoor Physician / Reporting Consultant / Intern Doctor with Family & CMCH students · Medical Students & Medical Staff with Family |
+| Epic Sister Concern | [confirm] | Sister concern members & family |
+| Epic Vendors & Service Provider | [confirm] | Vendors with family |
+
+### 2.1 Discounts are per test group, not per bill
+
+Every policy in the scans gives a **different rate per group of tests**, so one flat percentage per bill can't express them. Each billable item therefore belongs to a **discount class**, and a policy is a set of rates per class. A class the policy doesn't list gets 0%.
+
+Discount classes, taken from the policy scans: `pathology_regular`, `pathology_special` (PCR and molecular biology, FNAC, histopathology, cytopathology, core/true-cut biopsy, and others defined per item by cost and uniqueness), `outsourcing`, `imaging` (all imaging except CT and MRI), `ct_mri`, `blood_bank`, `dental` [confirm], `vaccination` (pushing charge), `physiotherapy`, `day_care` (bed charge). Consumables and service items (needles, tubes, urgent delivery charges) are **not discountable** [confirm].
+
+`ct_mri` is kept separate from `imaging` even though the 2025 policy has one "All Imaging" rate. The General policy in the instruction and the older 2018 policy (`docs/discount-p1.jpeg`) both treat CT and MRI separately. A policy that doesn't split them just sets the same rate on both classes.
+
+### 2.2 Seeded policy rates (21.01.2025 policy)
+
+PR = Pathology Regular, PS = Pathology Special, OS = Outsourcing, IMG = Imaging (CT/MRI as well unless noted), VAC = Vaccination pushing charge, PHY = Physiotherapy, DC = Day Care bed charge, BB = Blood Bank services. All values are %.
+
+| Policy | PR | PS | OS | IMG | VAC | PHY | DC | BB |
+|---|---|---|---|---|---|---|---|---|
+| General (from instruction) | 25 | 25 | [confirm] | 25 | – | – | – | [confirm] |
+| Director & Family | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 |
+| Shareholder & Family | 70 | 70 | 70 | 35 | – | – | – | – |
+| Relative of Director & Shareholder | 40 | 25 | – | 25 | – | – | – | – |
+| In-house Physician & Family | 60 | 35 | 30 | 35 | 100 | 30 | 20 | 20 |
+| Outdoor Physician, Reporting Consultant, Intern Doctor & Family, CMCH students | 50 | 30 | 30 | 30 | 50 | 20 | 15 | 15 |
+| Medical Students & Medical Staff with Family | 40 | 25 | 25 | 30 | 50 | 15 | 15 | 15 |
+| EHCL Employee & Family | 65 | 35 | 30 | 35 | 50 | 30 | 25 | 20 |
+| EHCL Employee Close Relatives | 40 | 25 | 25 | 30 | 50 | 15 | 20 | 15 |
+| EHCL Employee Relatives (known person) | 30 | 25 | 25 | 25 | 50 | 15 | 10 | 10 |
+| EHCL Sister Concern members & family | 55 | 30 | 25 | 30 | 50 | 15 | 15 | 15 |
+| EHCL Vendors with family | 40 | 30 | 25 | 30 | 50 | 15 | 10 | 10 |
+| Corporate default (from instruction) | 30 | 30 | 30 | 20 | – | – | – | – |
+
+The policy defines these terms:
+
+- **EHCL Family:** parents, spouse, parents-in-law and dependent children.
+- **Family:** parents, spouse and dependent children.
+- **Close Relative:** brother, sister, brother-in-law, sister-in-law, 1st cousin, and maternal or paternal uncle and aunt.
+- **Relative:** friends and known persons.
+
+The scan also has three rows with no rates. "Person under special consideration / dignitaries" is decided by the Chairman, MD, Director and DGM. "Corporate customers" and "concern doctors (thesis, study, research)" follow their contracts. The policy also says every discount needs prior approval from the DGM (Operations) or someone the Director (Operations) nominates. [confirm] whether the bill records that approver.
+
+> **Conflict to resolve:** the instruction gives "Known person" as 35% pathology and 25% imaging. The 2025 scan gives 30 / 25 / 25. The older 2018 policy (`docs/discount-p1.jpeg`, `-p2.jpeg`) has different rates again, and splits CT/MRI. This brief treats the `docs/discount/` scan as current. [confirm]
+
+### 2.3 HN Card
+
+Cards are given to special persons. Every card has its **own** rates per discount class (Card A ≠ Card B). That's configuration data: a card master with `card_no`, holder, validity, active flag, and a rate set. Picking "HN Card Patient" makes **Card Number** required. The server checks that the card exists, is active and is within its validity, then applies the card's rates. [confirm] whether a card belongs to one person or can be used for anyone the holder brings.
+
+### 2.4 Corporate (discount contract)
+
+The company has a contract. Its employees and their families show an ID card and get the contract rates: by default 30% on all pathology and 20% on all imaging. Some companies have their own, higher rates. **Corporate ID** (which company) and **Patient ID** (the employee ID card number) are required. **A corporate discount bill can't be DUE**: the employee pays in full at the counter.
+
+### 2.5 Corporate health packages (pre-paid by the company)
+
+This is a separate corporate flow:
+
+1. The company contracts a package, which is a group of tests.
+2. The company sends the list of enrolled employees, and staff enter that list into the system.
+3. At the counter, staff search by **phone number**, see the employee's enrolled package and click it.
+4. The bill is generated with the package's tests, and the **company pays** (or has already paid).
+5. An enrolled employee can **consume a package once**. The second attempt is refused.
+
+The open points are the package price vs. the sum of its test rates, whether extra tests can go on the same bill, how the list is imported, and how the company settles. [confirm]
+
+### 2.6 Staff & Family
+
+Three policies: Family (self, spouse, children, parents, parents-in-law), Close relatives (cousin, uncle, aunt, sister, brother, brother-in-law, and so on) and Known person. The employee whose relationship gives the discount is required. See §10.
+
+---
+
+## 3. Test types and departments
+
+There are five primary test types: **Lab (Pathology)**, **Non-Lab (Imaging)**, **Blood Bank**, **Dental** and **Outsourcing**. Every department belongs to one of them.
+
+| Test type | Departments |
+|---|---|
+| Lab / Pathology | Biochemistry, Clinical Pathology, Haematology, Cyto-Pathology, Hormone, Microbiology, Molecular Biology, Serology, Outsourcing, Covid Lab, Covid Antigen Lab |
+| Non-Lab / Imaging | Radiology, MRI, Audiometry, OPG, X-Ray, Dental X-Ray, CBCT, USG, CT Scan, ECG, EEG, Echo |
+| Blood Bank | Blood Bank |
+| Dental | [confirm: no departments listed] |
+| Outsourcing | [confirm: "Outsourcing" is also listed as a Lab department] |
+
+The current seed also has Histopathology, Immunology, Endoscopy and PFT, which aren't in this list. [confirm] whether to keep or drop them.
+
+**Bill copies** (one print):
+
+- **Customer Copy:** every line with prices, the totals and the payment.
+- **One Lab Copy:** every Pathology item, under the heading `Department: Pathology (Sample Collection)`.
+- **One Non-Lab Copy per non-lab department:** under the heading `Department: X-Ray (Room no.: 602)`, with the room from the branch's department rooms.
+
+Example: 2 Microbiology, 1 Hormone, 2 X-Ray and 3 USG print as one Customer Copy, one Lab Copy (the 3 pathology items) and two Non-Lab Copies (X-Ray and USG). [confirm] which copy Blood Bank, Dental and Outsourcing items print on, and whether consumables appear on the Lab Copy.
+
+The **test type** (above) is separate from the existing **item category** (`general` / `blood_bank`). The category says which module opens a record from the bill. The test type says how an item is grouped and printed.
+
+---
+
+## 4. Rounding after discount
+
+The payable after discount is **floored** to the 10 taka below (1,963 → 1,960), not rounded up as it is today. The difference is **added to the discount of the bill's lines automatically**, so the line discounts always add up to the bill discount and no separate "rounding" amount stays on the bill. The rule for which lines receive the extra discount is still to come. [confirm]
+
+---
+
+## 5. Delivery time
+
+- Each exam's turnaround is stored when the test is configured: normal delivery hours, plus urgent delivery hours for urgent lines [confirm whether it's hours from billing or fixed report times].
+- Each line gets its own delivery time. The bill's **default delivery time is the earliest delivery time among its lines**. The user can change the bill's delivery time.
+- A line whose delivery time is **later than the bill's** delivery time shows its own time after its title: `Test B (delivery time: 18/10/2026 8:00pm)`.
+- When the user moves the bill's time to cover that line (same time or later), the suffix disappears: `Test B`.
+- Example: Test A is ready at 4 pm and Test B at 8 pm. The bill defaults to 4 pm and Test B shows its 8 pm suffix. If the user sets the bill to 8 pm or later, the title becomes plain "Test B".
+
+---
+
+## 6. Delivery status and urgent delivery items
+
+- Each exam line has a **Delivery status** of `NORMAL` (the default) or `URGENT`. Consumables and other non-test items have no delivery status.
+- Special non-test items allow lines to be urgent. **At most one** of them can be on a bill:
+
+| Item | Allows | Charge |
+|---|---|---|
+| D001 Urgent delivery | exactly 1 urgent line | 50 tk |
+| D002 Urgent delivery | exactly 2 urgent lines | 100 tk |
+| D010 Urgent delivery | 3 or more urgent lines (all, to be precise) | [confirm] |
+
+- With no urgent delivery item on the bill, no line can be urgent.
+- A mismatch is checked when the bill is submitted: the preview shows a warning, and saving is refused. Examples: D001 with 2 urgent lines, D002 with 1, D010 with 2, or an urgent line with no D item.
+- [confirm] whether D001 means "exactly one" or "up to one". [confirm] whether D010 means "3 or more" or "every exam on the bill" (the instruction says both).
+
+---
+
+## 7. Vacuettes and needles (auto-added)
+
+The bill adds consumables automatically, depending on what its items need:
+
+- **Needle:** at most **one per bill**, added when any item needs one.
+- **Vacuette / tube / container:** for now, **one per exam** that needs one. The correct tube type comes from the exam's configuration.
+- **Later, with the Pathology module:** one container may serve several tests (depending on the lab department, analyzer and report sheet), and grouped tests like a glucose tolerance test need 2 tubes, 2 needles and one report. The data model must allow these rules (it mirrors the legacy "Default Service" tab: consumable per exam, per collection vs. per bill, child needle). Billing applies only the simple rule for now.
+
+The server derives these lines when it prices the bill, so the client can't add or drop them by mistake. [confirm] whether staff can ever remove an auto-added consumable, for example when the patient brings their own sample.
+
+---
+
+## 8. Payment methods
+
+There are two methods: **Cash** and **Online Payment**. The transaction number is stored in its own field, not in the remarks as the old system did.
+
+| | Cash | Online Payment |
+|---|---|---|
+| Save button | **Save & Print** | **Save & Generate Invoice** |
+| On save | Saves the bill with the amount collected, then prints. DUE is allowed. | Saves the bill with nothing paid and shows the invoice no at the top of the form. The form becomes read-only. |
+| After save | — | Buttons become **Print Invoice** + **Refresh**. The patient pays later using the invoice number, and the payment status updates in the background. |
+| Print | Always | Only when the bill is fully paid. Otherwise the user sees a message ("payment not received"). |
+
+Only Cash supports printing a DUE bill. Corporate discount bills can't be DUE with either method. Open points: the payment provider and how it reports payments (callback/webhook, polling, or a manual entry from the accounts statement), part payments online, and what happens to an online invoice that's never paid. [confirm]
+
+---
+
+## 9. Staff / employee reference (marketing)
+
+This is already stored (`sh_billing_referrals.referred_by_staff_id`). It records which employee referred the patient, so reports can count the patients each employee brings in. It stays as it is.
+
+## 10. Discount reference employee
+
+This is a second staff field, separate from §9. It depends on the patient type: it names the employee whose relationship gives the patient the discount (staff self, family, close relative or known person). It's stored so a report can show how much discount each employee's referrals use up. It's required for Staff/Family/Relatives. [confirm] whether Director/Shareholder and Doctor types need a similar reference (a director, shareholder or doctor instead of an employee), and whether the 2018 rule "the concerned employee is liable for any due" still applies.
+
+---
+
+## 11. Exam / test setup (billing scope only)
+
+The full exam setup (sample, container, analyzer, attributes, reference ranges, templates) comes with the Pathology module. Billing needs only this part of the legacy *Exam Detail* form (`docs/exam-setup/exam-add-form.png`):
+
+| Group | Fields |
+|---|---|
+| Identity | Exam No (code), Exam Name, Short Name, Department (→ test type), Item kind (exam / consumable / urgent delivery item / other service), Active |
+| Pricing | Rate, discount class, Discount Applicable, Maximum Discount % [confirm] |
+| Turnaround | Normal Delivery (hours), Urgent Delivery (hours) |
+| Collection (billing side) | Needs a needle, which vacuette/container item, Exam by Gender [confirm] |
+| Urgent delivery item only | How many urgent lines it allows (min/max) |
+
+Department setup (name, test type, room per branch) and the consumable and urgent delivery item master data are part of this scope. The legacy Stat/IPD fees, VAT, packages-in-exam-table, HS code and calibration/stock flags are out of scope for now.
+
+---
+
+## 12. Scope boundaries
+
+**In scope:** everything in §2–§11, the configuration screens/APIs they need (patient types, policies, HN cards, corporate clients, packages and enrollments, test items, departments), the bill print changes, audit on every config change, and the reports listed in the plan.
+
+**Not in scope (unless confirmed):** pathology lab setup (samples, analyzers, results), accounts/ledger posting, corporate invoicing and settlement beyond recording who pays, refunds and cancellation workflows, due collection on an existing bill, and IPD billing. Due collection and cancellation are proposed as a later phase in `plan.md`. [confirm]
+
+---
+
+## 13. Open questions
+
+1. **Rounding distribution:** which line(s) get the extra discount from flooring (largest line, proportional, last line)? Does it apply to lines that can't be discounted, or when the bill has no discount at all?
+2. **Policy source:** is the 21.01.2025 scan (`docs/discount/`) the current policy, with the 2018 one superseded? And Known person: 35/25 (instruction) or 30/25/25 (scan)?
+3. **General policy:** does the 25% also apply to outsourcing, Blood Bank, dental and the other classes?
+4. **Item discount limits:** keep the per-item "Discount Applicable" and "Maximum Discount %" from the legacy form? These would replace today's per-item override.
+5. **Approval:** should the bill record who approved a non-general discount (DGM / Director Operations), and "special consideration" discounts entered by hand?
+6. **HN card:** tied to one person or transferable? Does it have a validity period? Is there a usage limit?
+7. **Corporate discount:** is "Corporate ID" the company code, with "Patient ID" the employee card number? Are dependants entered under the employee's ID?
+8. **Corporate packages:** how is the package priced on the bill? Can extra tests be added on the same bill? How is the list imported (CSV upload, Excel, typed in)? How does the company pay (pre-paid, monthly invoice)? Is the roster matched only by phone?
+9. **Test types:** Dental departments? Is Outsourcing a test type or a Lab department? Which copy do Blood Bank, Dental and Outsourcing print on?
+10. **Delivery time:** hours after billing, or fixed report times (e.g. the same day at 8 pm when billed before 2 pm)? Do urgent lines use the urgent hours? Can the bill's time be set earlier than its earliest line?
+11. **Urgent items:** the D010 charge; "exactly" vs. "up to" for D001; are the D items discountable?
+12. **Consumables:** discountable? Removable? Printed on the Lab Copy?
+13. **Online payment:** which provider (bKash / Nagad / SSLCommerz / bank), and how does it report payments? Are part payments allowed? Does an unpaid invoice expire or get cancelled? Should a Blood Bank case open before the bill is paid?
+14. **Reference person** for the Director/Shareholder, Doctor, Sister concern and Vendor types: what is recorded?
+15. **Departments not in the list** (Histopathology, Immunology, Endoscopy, PFT): keep or drop?

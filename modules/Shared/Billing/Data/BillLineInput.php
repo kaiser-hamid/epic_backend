@@ -2,9 +2,11 @@
 
 namespace Modules\Shared\Billing\Data;
 
+use Modules\Shared\TestCatalog\Enums\DiscountGroup;
+
 /**
- * One line to price: the catalog rate snapshot and the item's own discount override (basis points; null follows
- * the bill's policy, 0 is never discounted).
+ * One line to price: the catalog rate snapshot, the discount group it is discounted under (null = never by a
+ * policy) and the item's own discount override (basis points; null follows the policy, 0 is never discounted).
  */
 final readonly class BillLineInput
 {
@@ -12,6 +14,7 @@ final readonly class BillLineInput
         public int $testItemId,
         public int $quantity,
         public int $rate,
+        public ?DiscountGroup $discountGroup = null,
         public ?int $itemDiscountRateBp = null,
     ) {}
 }

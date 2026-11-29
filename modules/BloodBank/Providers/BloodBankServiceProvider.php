@@ -17,18 +17,18 @@ use Modules\BloodBank\Models\Sample;
 use Modules\BloodBank\Models\Unit;
 use Modules\BloodBank\Services\BloodBankInvoiceHandler;
 use Modules\BloodBank\Services\BloodBankTransactionalData;
-use Modules\Shared\Billing\Contracts\InvoiceCategoryHandler;
+use Modules\Shared\Billing\Contracts\InvoiceTestTypeHandler;
 use Modules\Shared\Rbac\Services\PermissionRegistry;
 use Modules\Shared\Support\Contracts\TransactionalData;
 
 final class BloodBankServiceProvider extends ServiceProvider
 {
     /**
-     * A Blood Bank bill opens its case through Shared billing's category handler.
+     * A Blood Bank bill opens its case through Shared billing's test type handler.
      */
     public function register(): void
     {
-        $this->app->tag([BloodBankInvoiceHandler::class], InvoiceCategoryHandler::TAG);
+        $this->app->tag([BloodBankInvoiceHandler::class], InvoiceTestTypeHandler::TAG);
         $this->app->tag([BloodBankTransactionalData::class], TransactionalData::TAG);
     }
 

@@ -4,20 +4,40 @@ namespace Modules\Shared\TestCatalog\Database\Seeders;
 
 use Illuminate\Database\Eloquent\Factories\Sequence;
 use Illuminate\Database\Seeder;
-use Modules\Shared\TestCatalog\Enums\TestItemCategory;
+use Modules\Shared\TestCatalog\Enums\DiscountGroup;
 use Modules\Shared\TestCatalog\Models\Department;
 use Modules\Shared\TestCatalog\Models\TestItem;
 use RuntimeException;
 
 /**
- * 485 demo `general` test items with realistic names and rates, coded per department (`HAEM-001`, `XRAY-012`),
- * about 1 in 30 inactive. Blood Bank items are the real price list in `BloodBankTestItemSeeder`. Needs
- * `DepartmentSeeder`. Skipped when the demo items exist (fixed items added by migrations, such as `BB-ADDL-DONOR`,
- * do not count).
+ * 485 demo Lab and Imaging test items with realistic names and rates, coded per department (`HAEM-001`,
+ * `XRAY-012`), about 1 in 30 inactive, each discounted under its department's group (Pathology Regular unless
+ * listed). Blood Bank items are the real price list in `BloodBankTestItemSeeder`. Needs `DepartmentSeeder`. Skipped
+ * when the demo items exist (fixed items added by migrations, such as `BB-ADDL-DONOR`, do not count).
  */
 final class TestItemSeeder extends Seeder
 {
     private const COUNT = 485;
+
+    /**
+     * Demo guesses until the real catalog sets each item's group.
+     *
+     * @var array<string, DiscountGroup> department code => discount group
+     */
+    private const array DISCOUNT_GROUPS = [
+        'MOLB' => DiscountGroup::PathologySpecial,
+        'HIST' => DiscountGroup::PathologySpecial,
+        'CYTO' => DiscountGroup::PathologySpecial,
+        'XRAY' => DiscountGroup::Imaging,
+        'USG' => DiscountGroup::Imaging,
+        'ECG' => DiscountGroup::Imaging,
+        'ECHO' => DiscountGroup::Imaging,
+        'ENDO' => DiscountGroup::Imaging,
+        'EEG' => DiscountGroup::Imaging,
+        'PFT' => DiscountGroup::Imaging,
+        'CT' => DiscountGroup::CtMri,
+        'MRI' => DiscountGroup::CtMri,
+    ];
 
     public function run(): void
     {
@@ -38,7 +58,7 @@ final class TestItemSeeder extends Seeder
                     'department_id' => $department->id,
                     'department_name' => $department->name,
                     'code' => sprintf('%s-%03d', $departmentCode, ++$serial),
-                    'category' => TestItemCategory::General,
+                    'discount_group' => self::DISCOUNT_GROUPS[$departmentCode] ?? DiscountGroup::PathologyRegular,
                     'name' => $name,
                     'rate' => $rateInTaka * 100,
                 ];

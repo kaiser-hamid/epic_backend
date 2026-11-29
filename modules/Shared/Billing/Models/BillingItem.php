@@ -9,12 +9,18 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Modules\Shared\Billing\Database\Factories\BillingItemFactory;
-use Modules\Shared\TestCatalog\Enums\TestItemCategory;
+use Modules\Shared\TestCatalog\Enums\DiscountGroup;
+use Modules\Shared\TestCatalog\Enums\TestType;
 use Modules\Shared\TestCatalog\Models\TestItem;
 
+/**
+ * A bill line. `test_type`, `opens_record` (its department was a `process` one) and `discount_group` are
+ * snapshots of the catalog when billed.
+ */
 #[Table('sh_billing_items')]
 #[Fillable([
-    'billing_id', 'test_item_id', 'category', 'quantity', 'rate', 'amount', 'discount_rate_bp', 'discount_amount', 'net_amount',
+    'billing_id', 'test_item_id', 'test_type', 'opens_record', 'discount_group', 'quantity', 'rate', 'amount',
+    'discount_rate_bp', 'discount_amount', 'net_amount',
 ])]
 #[UseFactory(BillingItemFactory::class)]
 final class BillingItem extends Model
@@ -28,7 +34,9 @@ final class BillingItem extends Model
     protected function casts(): array
     {
         return [
-            'category' => TestItemCategory::class,
+            'test_type' => TestType::class,
+            'opens_record' => 'boolean',
+            'discount_group' => DiscountGroup::class,
         ];
     }
 

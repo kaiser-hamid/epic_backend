@@ -5,12 +5,12 @@ namespace Modules\Shared\TestCatalog\Queries;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Modules\Shared\TestCatalog\Data\LookupTestItemsData;
-use Modules\Shared\TestCatalog\Enums\TestItemCategory;
+use Modules\Shared\TestCatalog\Enums\TestType;
 use Modules\Shared\TestCatalog\Models\TestItem;
 
 /**
  * Active billable tests whose code or name contains the search, minus the ids already picked on the form,
- * optionally of one category.
+ * optionally of one test type.
  * An exact code match comes first, then by name. Capped at 20 rows.
  */
 final class LookupTestItems
@@ -23,9 +23,11 @@ final class LookupTestItems
     public function get(LookupTestItemsData $data): Collection
     {
         return TestItem::query()
+            ->with('department')
             ->where('is_active', true)
             ->whereNotIn('id', $data->excludeIds)
-            ->when($data->category, fn (Builder $query, TestItemCategory $category) => $query->where('category', $category))
+            ->when($data->testType, fn (Builder $query, TestType $testType) => $query
+                ->whereHas('department', fn (Builder $query) => $query->where('test_type', $testType)))
             ->where(fn (Builder $query) => $query
                 ->whereLike('code', "%{$data->search}%")
                 ->orWhereLike('name', "%{$data->search}%"))

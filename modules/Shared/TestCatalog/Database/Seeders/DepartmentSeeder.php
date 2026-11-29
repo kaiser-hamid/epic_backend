@@ -4,58 +4,70 @@ namespace Modules\Shared\TestCatalog\Database\Seeders;
 
 use Illuminate\Database\Seeder;
 use Modules\Shared\Branch\Models\Branch;
-use Modules\Shared\TestCatalog\Enums\DepartmentType;
+use Modules\Shared\TestCatalog\Enums\DepartmentKind;
+use Modules\Shared\TestCatalog\Enums\TestType;
 use Modules\Shared\TestCatalog\Models\Department;
 use Modules\Shared\TestCatalog\Models\DepartmentRoom;
 
 /**
- * The diagnostic departments test items are grouped under, lab or non-lab (imaging and Blood Bank), and the
- * non-lab rooms known so far per branch (printed on the bill's Non-Lab Copy). Branches that do not exist yet are
- * skipped. Matched on `code`, so it is safe to re-run.
+ * The departments under each test type (brief §3), and the rooms known so far per branch (printed on the bill's
+ * Non-Lab Copy). Histopathology, Immunology, Endoscopy and PFT are not in the brief's list but have demo items, so
+ * they stay until the real catalog says otherwise. Blood Bank has two process departments (they open a case) and
+ * one charge department (`BB-CHRG`, also inserted by a migration for the additional donor charge). Branches that do
+ * not exist yet are skipped. Matched on `code`, so it is safe to re-run.
  */
 final class DepartmentSeeder extends Seeder
 {
     /**
-     * @var list<string>
+     * @var array<string, array{0: string, 1: TestType, 2?: DepartmentKind}> code => [name, test type, kind (default process)]
      */
-    private const array NON_LAB = ['BB', 'XRAY', 'USG', 'CT', 'MRI', 'ECG', 'ECHO', 'ENDO', 'EEG', 'PFT'];
+    private const array DEPARTMENTS = [
+        'BIOC' => ['Biochemistry', TestType::Lab],
+        'CLIN' => ['Clinical Pathology', TestType::Lab],
+        'HAEM' => ['Haematology', TestType::Lab],
+        'CYTO' => ['Cyto-Pathology', TestType::Lab],
+        'HORM' => ['Hormone', TestType::Lab],
+        'MICR' => ['Microbiology', TestType::Lab],
+        'MOLB' => ['Molecular Biology', TestType::Lab],
+        'SERO' => ['Serology', TestType::Lab],
+        'COVID' => ['Covid Lab', TestType::Lab],
+        'COVAG' => ['Covid Antigen Lab', TestType::Lab],
+        'IMMU' => ['Immunology', TestType::Lab],
+        'HIST' => ['Histopathology', TestType::Lab],
+        'OUTS' => ['Outsourcing', TestType::Outsourcing],
+        'RAD' => ['Radiology', TestType::Imaging],
+        'MRI' => ['MRI', TestType::Imaging],
+        'AUDIO' => ['Audiometry', TestType::Imaging],
+        'OPG' => ['OPG', TestType::Imaging],
+        'XRAY' => ['X-Ray', TestType::Imaging],
+        'DXRAY' => ['Dental X-Ray', TestType::Imaging],
+        'CBCT' => ['CBCT', TestType::Imaging],
+        'USG' => ['USG', TestType::Imaging],
+        'CT' => ['CT Scan', TestType::Imaging],
+        'ECG' => ['ECG', TestType::Imaging],
+        'EEG' => ['EEG', TestType::Imaging],
+        'ECHO' => ['Echo', TestType::Imaging],
+        'ENDO' => ['Endoscopy', TestType::Imaging],
+        'PFT' => ['Pulmonary Function Test', TestType::Imaging],
+        'BB-COMP' => ['Blood Component', TestType::BloodBank],
+        'BB-SERV' => ['Blood Bank Service', TestType::BloodBank],
+        'BB-CHRG' => ['Blood Bank Charge', TestType::BloodBank, DepartmentKind::Charge],
+    ];
 
     /**
      * @var array<string, array<string, string>> branch code => [department code => room no]
      */
     private const array ROOMS = [
-        'NE' => ['BB' => '900'],
+        'NE' => ['BB-COMP' => '900', 'BB-SERV' => '900', 'BB-CHRG' => '900'],
     ];
 
     public function run(): void
     {
-        $departments = [
-            'HAEM' => 'Haematology',
-            'BIOC' => 'Biochemistry',
-            'MICR' => 'Microbiology',
-            'IMMU' => 'Immunology',
-            'SERO' => 'Serology',
-            'HIST' => 'Histopathology',
-            'CYTO' => 'Cytopathology',
-            'CLIN' => 'Clinical Pathology',
-            'HORM' => 'Hormone',
-            'MOLB' => 'Molecular Biology',
-            'BB' => 'Blood Bank',
-            'XRAY' => 'X-Ray',
-            'USG' => 'Ultrasonography',
-            'CT' => 'CT Scan',
-            'MRI' => 'MRI',
-            'ECG' => 'ECG',
-            'ECHO' => 'Echocardiography',
-            'ENDO' => 'Endoscopy',
-            'EEG' => 'EEG',
-            'PFT' => 'Pulmonary Function Test',
-        ];
-
-        foreach ($departments as $code => $name) {
+        foreach (self::DEPARTMENTS as $code => $department) {
             Department::query()->updateOrCreate(['code' => $code], [
-                'name' => $name,
-                'type' => in_array($code, self::NON_LAB, true) ? DepartmentType::NonLab : DepartmentType::Lab,
+                'name' => $department[0],
+                'test_type' => $department[1],
+                'kind' => $department[2] ?? DepartmentKind::Process,
                 'is_active' => true,
             ]);
         }

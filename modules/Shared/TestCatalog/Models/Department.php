@@ -10,10 +10,15 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Modules\Shared\TestCatalog\Database\Factories\DepartmentFactory;
-use Modules\Shared\TestCatalog\Enums\DepartmentType;
+use Modules\Shared\TestCatalog\Enums\DepartmentKind;
+use Modules\Shared\TestCatalog\Enums\TestType;
 
+/**
+ * A department of one test type (Test Type › Department › Test Item). Its kind decides whether its items open the
+ * test type module's record (`process`) or are charges only (`charge`).
+ */
 #[Table('sh_departments')]
-#[Fillable(['code', 'name', 'type', 'is_active'])]
+#[Fillable(['code', 'name', 'test_type', 'kind', 'is_active'])]
 #[UseFactory(DepartmentFactory::class)]
 final class Department extends Model
 {
@@ -26,7 +31,8 @@ final class Department extends Model
     protected function casts(): array
     {
         return [
-            'type' => DepartmentType::class,
+            'test_type' => TestType::class,
+            'kind' => DepartmentKind::class,
             'is_active' => 'boolean',
         ];
     }

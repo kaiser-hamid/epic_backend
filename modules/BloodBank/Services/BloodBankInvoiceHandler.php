@@ -8,27 +8,28 @@ use Modules\BloodBank\Data\InvoiceCaseDetailsData;
 use Modules\BloodBank\Enums\BloodBankPermission;
 use Modules\BloodBank\Exceptions\BloodBankNotRunInBranch;
 use Modules\Shared\Auth\Models\User;
-use Modules\Shared\Billing\Contracts\InvoiceCategoryHandler;
+use Modules\Shared\Billing\Contracts\InvoiceTestTypeHandler;
 use Modules\Shared\Billing\Data\IssuedInvoice;
 use Modules\Shared\Branch\Contracts\BranchModules;
-use Modules\Shared\TestCatalog\Enums\TestItemCategory;
+use Modules\Shared\TestCatalog\Enums\TestType;
 use Spatie\LaravelData\Data;
 
 /**
- * Plugs Blood Bank into Shared billing: a bill with Blood Bank items (it may also carry other items) must carry
- * "Care of", may only be issued in a branch that runs a blood bank, and saving it opens its case from its Blood
- * Bank lines only.
+ * Plugs Blood Bank into Shared billing: a bill with a Blood Bank process item (Blood Component or Blood Bank
+ * Service; it may also carry other items) must carry "Care of", may only be issued in a branch that runs a blood
+ * bank, and saving it opens its case from its Blood Bank lines only (charges included). A bill with only Blood Bank
+ * charges, such as the additional donor charge, never reaches here.
  */
-final class BloodBankInvoiceHandler implements InvoiceCategoryHandler
+final class BloodBankInvoiceHandler implements InvoiceTestTypeHandler
 {
     public function __construct(
         private readonly OpenCaseForInvoice $openCaseForInvoice,
         private readonly BranchModules $branchModules,
     ) {}
 
-    public function category(): TestItemCategory
+    public function testType(): TestType
     {
-        return TestItemCategory::BloodBank;
+        return TestType::BloodBank;
     }
 
     public function validateDetails(?array $details): Data
