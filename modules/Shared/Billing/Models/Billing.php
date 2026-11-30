@@ -13,9 +13,13 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Modules\Shared\Auth\Models\User;
+use Modules\Shared\Billing\Data\OnlinePaymentRequest;
 use Modules\Shared\Billing\Database\Factories\BillingFactory;
 use Modules\Shared\Billing\Enums\BillingStatus;
+use Modules\Shared\Billing\Enums\InvoiceAction;
 use Modules\Shared\Billing\Enums\PatientType;
+use Modules\Shared\Billing\Enums\PaymentMethod;
+use Modules\Shared\Billing\Enums\PaymentStatus;
 use Modules\Shared\Billing\Policies\BillingPolicy;
 use Modules\Shared\Branch\Models\Branch;
 use Modules\Shared\Doctor\Models\Doctor;
@@ -26,7 +30,8 @@ use Modules\Shared\TestCatalog\Enums\TestType;
 #[Fillable([
     'invoice_no', 'idempotency_key', 'patient_master_id', 'branch_id', 'patient_type', 'hn_card_no',
     'discount_reference_code', 'discount_reference_name', 'corporate_patient_id', 'discount_employee_id', 'discount_doctor_id',
-    'subtotal_amount', 'discount_amount', 'rounding_amount', 'amount', 'paid_amount', 'status', 'billed_at', 'delivery_at', 'created_by',
+    'subtotal_amount', 'discount_amount', 'rounding_amount', 'amount', 'paid_amount', 'payment_method', 'payment_status',
+    'gateway_reference', 'gateway_transaction_no', 'status', 'billed_at', 'delivery_at', 'created_by',
 ])]
 #[UseFactory(BillingFactory::class)]
 #[UsePolicy(BillingPolicy::class)]
@@ -43,6 +48,8 @@ final class Billing extends Model
         return [
             'patient_type' => PatientType::class,
             'status' => BillingStatus::class,
+            'payment_method' => PaymentMethod::class,
+            'payment_status' => PaymentStatus::class,
             'billed_at' => 'datetime',
             'delivery_at' => 'datetime',
         ];
@@ -54,6 +61,60 @@ final class Billing extends Model
     public function dueAmount(): int
     {
         return $this->amount - $this->paid_amount;
+    }
+
+    /**
+     * Cash bills print with or without a due; online bills only once the gateway reported them fully paid.
+     */
+    public function isPrintable(): bool
+    {
+        return $this->payment_method === PaymentMethod::Cash || $this->dueAmount() === 0;
+    }
+
+    /**
+     * An online bill still waiting for (part of) its money: its link may be (re)sent and its payment asked.
+     */
+    public function awaitsOnlinePayment(): bool
+    {
+        return $this->status === BillingStatus::Active
+            && $this->payment_method === PaymentMethod::Online
+            && $this->dueAmount() > 0;
+    }
+
+    /**
+     * The buttons the bill form shows for this bill, decided here so the form never re-implements the rules.
+     * A cancelled bill has none.
+     *
+     * @return list<InvoiceAction>
+     */
+    public function allowedActions(): array
+    {
+        if ($this->status === BillingStatus::Cancelled) {
+            return [];
+        }
+
+        return match ($this->payment_status) {
+            PaymentStatus::Paid, PaymentStatus::Due => [InvoiceAction::Print],
+            PaymentStatus::AwaitingPayment, PaymentStatus::PartiallyPaid, PaymentStatus::LinkExpired => [
+                InvoiceAction::Refresh,
+                InvoiceAction::ResendLink,
+            ],
+        };
+    }
+
+    /**
+     * What the payment gateway is told about the bill. Needs `patient` loaded.
+     */
+    public function onlinePaymentRequest(): OnlinePaymentRequest
+    {
+        return new OnlinePaymentRequest(
+            billingId: $this->id,
+            invoiceNo: $this->invoice_no,
+            amount: $this->amount,
+            dueAmount: $this->dueAmount(),
+            phone: $this->patient->phone,
+            gatewayReference: $this->gateway_reference,
+        );
     }
 
     /**

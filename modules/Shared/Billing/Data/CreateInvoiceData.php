@@ -5,6 +5,7 @@ namespace Modules\Shared\Billing\Data;
 use Carbon\CarbonImmutable;
 use Modules\Shared\Billing\Enums\PatientType;
 use Modules\Shared\Billing\Enums\PatientTypeField;
+use Modules\Shared\Billing\Enums\PaymentMethod;
 use Modules\Shared\Patient\Data\RegisterPatientData;
 use Spatie\LaravelData\Attributes\DataCollectionOf;
 use Spatie\LaravelData\Attributes\MapName;
@@ -31,10 +32,13 @@ use Spatie\LaravelData\Support\Validation\ValidationContext;
  * - `hn_card_no`, `discount_reference_code`, `corporate_patient_id`, `discount_employee_id`, `discount_doctor_id`:
  *   required by the patient types that use them (`PatientType::fields()`), refused otherwise.
  * - `test_type_details`: fields owned by the modules that open a record from the bill (a Blood Bank process item
- *   needs `care_type`); validated by those modules, prohibited when no line opens a record.
+ *   needs `care_type`); validated by those modules, refused when filled on a bill no module opens a record
+ *   from (an empty object is ignored).
  * - `delivery_at`: when the reports will be ready, printed on the bill; today or later.
  * - `paid_amount`: paisa the patient pays now, at most the payable the server computes (all of it when the patient
  *   type allows no due). The counter's "Given" and "Change" are only a convenience on the form and are not sent.
+ * - `payment_method`: `cash` (default) or `online`. An online bill takes nothing at the counter (`paid_amount`
+ *   0) and needs the patient's phone, where its payment link is texted.
  *
  * Conditionally required properties have no default value: laravel-data skips every rule of a defaulted
  * property that is missing from the payload.
@@ -66,6 +70,7 @@ final class CreateInvoiceData extends Data
         public CarbonImmutable $deliveryAt,
         #[Min(0)]
         public int $paidAmount,
+        public PaymentMethod $paymentMethod = PaymentMethod::Cash,
         public ?int $discountPolicyId = null,
         #[AlphaNumeric, Max(30)]
         public ?string $invoiceNo = null,

@@ -10,6 +10,7 @@ use Modules\Shared\Auth\Http\Controllers\UserAccountController;
 use Modules\Shared\Auth\Http\Controllers\UserController;
 use Modules\Shared\Billing\Http\Controllers\DiscountReferenceController;
 use Modules\Shared\Billing\Http\Controllers\InvoiceController;
+use Modules\Shared\Billing\Http\Controllers\InvoicePaymentController;
 use Modules\Shared\Billing\Http\Controllers\PatientTypeController;
 use Modules\Shared\Branch\Http\Controllers\BranchController;
 use Modules\Shared\Branch\Http\Controllers\BranchOptionController;
@@ -105,4 +106,7 @@ Route::prefix('billing')->name('billing.')->middleware(['erp.auth', 'erp.passwor
     Route::get('invoices/{billing}', [InvoiceController::class, 'show'])->middleware('can:view,billing')->name('invoices.show');
     Route::get('invoices/{billing}/preview', [InvoiceController::class, 'preview'])->middleware('can:view,billing')->name('invoices.preview');
     Route::post('invoices/{billing}/print', [InvoiceController::class, 'print'])->middleware('can:print,billing')->name('invoices.print');
+    // Each refresh asks the payment gateway live; the form's own cooldown resets on a page reload.
+    Route::post('invoices/{billing}/payment/refresh', [InvoicePaymentController::class, 'refresh'])->middleware(['can:collectPayment,billing', 'throttle:6,1'])->name('invoices.payment.refresh');
+    Route::post('invoices/{billing}/payment/link', [InvoicePaymentController::class, 'resendLink'])->middleware(['can:collectPayment,billing', 'throttle:6,1'])->name('invoices.payment.link');
 });

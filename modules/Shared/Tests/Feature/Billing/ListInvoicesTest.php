@@ -26,6 +26,17 @@ it('lists only the session branch\'s invoices, filtered by patient phone', funct
         ->assertJsonPath('data.0.id', $mine->id);
 });
 
+it('finds the online invoices still awaiting payment', function () {
+    $awaiting = Billing::factory()->awaitingOnlinePayment()->create(['branch_id' => $this->branch->id, 'amount' => 50000]);
+    Billing::factory()->create(['branch_id' => $this->branch->id]);
+
+    signInToBranch($this, $this->staff, $this->branch)
+        ->getJson('/api/billing/invoices?filter[payment_status]=awaiting_payment')
+        ->assertOk()
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.id', $awaiting->id);
+});
+
 it('pages with the shadcn data table meta and no links', function () {
     Billing::factory()->count(5)->create(['branch_id' => $this->branch->id]);
 

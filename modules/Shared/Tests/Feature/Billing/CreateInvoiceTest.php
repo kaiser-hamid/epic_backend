@@ -270,15 +270,19 @@ it('records what was paid against the server\'s payable and when the reports wil
         ->assertJsonPath('data.delivery_at', '2026-11-09T19:00:00+06:00');
 });
 
-it('refuses test type details on a bill that opens no module record', function () {
-    createInvoice($this, [
+it('refuses test type details on a bill that opens no module record, but takes them empty', function () {
+    $bill = fn (array $details) => createInvoice($this, [
         'patient_id' => PatientMaster::factory()->create()->id,
         'items' => [['test_item_id' => TestItem::factory()->create()->id]],
         'referral' => ['is_self_referral' => true],
-        'test_type_details' => ['care_type' => 'daycare'],
-    ])->assertUnprocessable()->assertJsonValidationErrors('test_type_details');
+        'test_type_details' => $details,
+    ]);
 
+    $bill(['care_type' => 'daycare'])->assertUnprocessable()->assertJsonValidationErrors('test_type_details');
     expect(Billing::count())->toBe(0);
+
+    // A Lab item opens a record of its own test type but no module asks for details; the form sends {}.
+    $bill([])->assertCreated();
 });
 
 it('discounts each line at the policy\'s rate for its discount group and keeps a snapshot of the rates on the bill', function () {

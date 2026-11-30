@@ -19,6 +19,9 @@ use Modules\Shared\Billing\Data\PricedInvoice;
 use Modules\Shared\Billing\Data\PricedLine;
 use Modules\Shared\Billing\Enums\BillingStatus;
 use Modules\Shared\Billing\Enums\PatientTypeField;
+use Modules\Shared\Billing\Enums\PaymentMethod;
+use Modules\Shared\Billing\Enums\PaymentStatus;
+use Modules\Shared\Billing\Events\OnlineInvoiceIssued;
 use Modules\Shared\Billing\Exceptions\DiscountPolicyNotAllowed;
 use Modules\Shared\Billing\Exceptions\DueNotAllowed;
 use Modules\Shared\Billing\Exceptions\IdempotencyKeyReused;
@@ -48,7 +51,9 @@ use Spatie\LaravelData\Data;
  *   validates its own fields first and opens its record from the saved bill, given all of that test type's lines,
  *   in the same transaction: the bill and the record exist together or not at all.
  * - Resubmitting the same `idempotency_key` returns the bill already saved, so a double click or a retry never
- *   creates a second bill (or a second case).
+ *   creates a second bill (or a second case, or a second payment link).
+ * - A cash bill records what was paid at the counter (`Paid` or `Due`). An online bill takes nothing there and
+ *   waits for payment: once saved, its payment link is texted to the patient in the background.
  */
 final class CreateInvoice
 {
@@ -91,7 +96,9 @@ final class CreateInvoice
             throw new PaidAmountExceedsPayable;
         }
 
-        if ($data->paidAmount < $priced->totals->amount && ! $data->patientType->allowsDue()) {
+        if ($data->paymentMethod === PaymentMethod::Online) {
+            $this->ensurePayableOnline($data);
+        } elseif ($data->paidAmount < $priced->totals->amount && ! $data->patientType->allowsDue()) {
             throw new DueNotAllowed;
         }
 
@@ -147,6 +154,8 @@ final class CreateInvoice
             'rounding_amount' => $totals->roundingAmount,
             'amount' => $totals->amount,
             'paid_amount' => $data->paidAmount,
+            'payment_method' => $data->paymentMethod,
+            'payment_status' => PaymentStatus::initial($data->paymentMethod, $totals->amount, $data->paidAmount),
             'status' => BillingStatus::Active,
             'billed_at' => now(),
             'delivery_at' => $data->deliveryAt,
@@ -184,7 +193,7 @@ final class CreateInvoice
             ...$billing->only([
                 'invoice_no', 'patient_master_id', 'patient_type', 'hn_card_no', 'discount_reference_code',
                 'discount_reference_name', 'corporate_patient_id', 'discount_employee_id', 'discount_doctor_id', 'subtotal_amount', 'discount_amount', 'rounding_amount', 'amount', 'paid_amount',
-                'delivery_at',
+                'payment_method', 'payment_status', 'delivery_at',
             ]),
             'discount_policy' => $policy === null ? null : ['id' => $policy->id, 'name' => $policy->name, 'rates' => $policy->rates()->toArray()],
             'items' => $lines,
@@ -201,7 +210,36 @@ final class CreateInvoice
             $handler->issued($actor, $this->issued($billing, $patient, $testTypeLines), $details[$testType->value]);
         }
 
+        if ($billing->awaitsOnlinePayment()) {
+            OnlineInvoiceIssued::dispatch($billing->id);
+        }
+
         return $billing;
+    }
+
+    /**
+     * An online bill is paid only through its link: nothing is taken at the counter, and the link needs the
+     * patient's phone.
+     *
+     * @throws ValidationException
+     */
+    private function ensurePayableOnline(CreateInvoiceData $data): void
+    {
+        if ($data->paidAmount > 0) {
+            throw ValidationException::withMessages([
+                'paid_amount' => 'An online invoice is paid through the payment link; leave the paid amount at 0.',
+            ]);
+        }
+
+        $phone = $data->patient === null
+            ? PatientMaster::query()->whereKey($data->patientId)->value('phone')
+            : $data->patient->phone;
+
+        if (blank($phone)) {
+            throw ValidationException::withMessages([
+                'payment_method' => 'Online payment texts a payment link to the patient; enter the patient\'s phone number.',
+            ]);
+        }
     }
 
     /**
@@ -261,7 +299,8 @@ final class CreateInvoice
 
     /**
      * `test_type_details` holds the fields of the modules that open a record from the bill; each handler validates
-     * it.
+     * it. A bill whose record-opening items have no module handler (Lab, Imaging) takes none: empty details are
+     * ignored, filled ones refused.
      *
      * @param  list<InvoiceTestTypeHandler>  $handlers
      * @param  array<string, mixed>|null  $details
@@ -272,7 +311,7 @@ final class CreateInvoice
     private function testTypeDetails(array $handlers, ?array $details): array
     {
         if ($handlers === []) {
-            if ($details !== null) {
+            if ($details !== null && $details !== []) {
                 throw ValidationException::withMessages(['test_type_details' => 'This bill takes no test type details.']);
             }
 

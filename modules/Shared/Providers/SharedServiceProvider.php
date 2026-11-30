@@ -8,6 +8,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\ResourceCollection;
 use Illuminate\Routing\Router;
 use Illuminate\Session\SessionManager;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
@@ -27,8 +28,12 @@ use Modules\Shared\Billing\Actions\CreateInvoice;
 use Modules\Shared\Billing\Contracts\DiscountReferenceDirectory;
 use Modules\Shared\Billing\Contracts\InvoiceDirectory;
 use Modules\Shared\Billing\Contracts\InvoiceTestTypeHandler;
+use Modules\Shared\Billing\Contracts\PaymentGateway;
+use Modules\Shared\Billing\Events\OnlineInvoiceIssued;
+use Modules\Shared\Billing\Listeners\SendPaymentLinkToPatient;
 use Modules\Shared\Billing\Models\Billing;
 use Modules\Shared\Billing\Services\EloquentInvoiceDirectory;
+use Modules\Shared\Billing\Services\PlaceholderPaymentGateway;
 use Modules\Shared\Billing\Services\StaticDiscountReferenceDirectory;
 use Modules\Shared\Branch\Contracts\BranchModules;
 use Modules\Shared\Branch\Contracts\CurrentBranch;
@@ -73,6 +78,8 @@ final class SharedServiceProvider extends ServiceProvider
         AccessChecker::class => BranchAccessChecker::class,
         NumberGenerator::class => DatabaseNumberGenerator::class,
         InvoiceDirectory::class => EloquentInvoiceDirectory::class,
+        // Swap for the payment relay service's client once it exists.
+        PaymentGateway::class => PlaceholderPaymentGateway::class,
         DiscountReferenceDirectory::class => StaticDiscountReferenceDirectory::class,
         PatientDirectory::class => EloquentPatientDirectory::class,
     ];
@@ -128,6 +135,8 @@ final class SharedServiceProvider extends ServiceProvider
 
         $permissions->register(SharedPermission::class);
         $permissions->registerRoleTemplates(SharedRoleTemplate::class);
+
+        Event::listen(OnlineInvoiceIssued::class, SendPaymentLinkToPatient::class);
 
         $this->bootAuthorization();
         $this->bootAuthentication($router);

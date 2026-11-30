@@ -4,6 +4,7 @@ namespace Modules\Shared\Billing\Http\Resources;
 
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Modules\Shared\Billing\Enums\InvoiceAction;
 use Modules\Shared\Billing\Models\Billing;
 use Modules\Shared\Patient\Http\Resources\PatientResource;
 use Modules\Shared\TestCatalog\Enums\TestType;
@@ -14,6 +15,8 @@ use Modules\Shared\TestCatalog\Enums\TestType;
  * `patient_type` with its fields (`hn_card_no`…, null when the type does not use them). `discount` is the policy
  * snapshot the bill applied (its rate per discount group), or null. `paid_amount` was paid at the counter and
  * `due_amount` = `amount` − `paid_amount`. `delivery_at` is null only on bills saved before it existed.
+ * `payment_method` (`cash`, `online`) and `payment_status` (`PaymentStatus`); `gateway_transaction_no` once an
+ * online payment arrived. `allowed_actions` (`InvoiceAction` values) are the buttons the bill form shows.
  *
  * @mixin Billing
  */
@@ -65,6 +68,10 @@ final class InvoiceResource extends JsonResource
             'amount' => $this->amount,
             'paid_amount' => $this->paid_amount,
             'due_amount' => $this->dueAmount(),
+            'payment_method' => $this->payment_method->value,
+            'payment_status' => $this->payment_status->value,
+            'gateway_transaction_no' => $this->gateway_transaction_no,
+            'allowed_actions' => array_map(fn (InvoiceAction $action): string => $action->value, $this->allowedActions()),
             'billed_at' => $this->billed_at->toIso8601String(),
             'delivery_at' => $this->delivery_at?->toIso8601String(),
             'patient' => PatientResource::make($this->whenLoaded('patient')),

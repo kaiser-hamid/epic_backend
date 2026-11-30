@@ -6,6 +6,8 @@ use Illuminate\Database\Eloquent\Factories\Factory;
 use Modules\Shared\Auth\Models\User;
 use Modules\Shared\Billing\Enums\BillingStatus;
 use Modules\Shared\Billing\Enums\PatientType;
+use Modules\Shared\Billing\Enums\PaymentMethod;
+use Modules\Shared\Billing\Enums\PaymentStatus;
 use Modules\Shared\Billing\Models\Billing;
 use Modules\Shared\Branch\Database\Factories\BranchFactory;
 use Modules\Shared\Patient\Database\Factories\PatientMasterFactory;
@@ -30,10 +32,25 @@ final class BillingFactory extends Factory
             'subtotal_amount' => 0,
             'amount' => 0,
             'paid_amount' => 0,
+            'payment_method' => PaymentMethod::Cash,
+            'payment_status' => PaymentStatus::Paid,
             'status' => BillingStatus::Active,
             'billed_at' => now(),
             'delivery_at' => now()->addHours(6),
             'created_by' => User::factory(),
         ];
+    }
+
+    /**
+     * An online bill whose payment link was texted, with nothing paid yet.
+     */
+    public function awaitingOnlinePayment(): static
+    {
+        return $this->state([
+            'paid_amount' => 0,
+            'payment_method' => PaymentMethod::Online,
+            'payment_status' => PaymentStatus::AwaitingPayment,
+            'gateway_reference' => fake()->unique()->bothify('LINK-##########'),
+        ]);
     }
 }

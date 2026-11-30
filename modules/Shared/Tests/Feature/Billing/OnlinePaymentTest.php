@@ -1,0 +1,132 @@
+<?php
+
+use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
+use Modules\Shared\Auth\Models\User;
+use Modules\Shared\Billing\Contracts\PaymentGateway;
+use Modules\Shared\Billing\Data\GatewayPayment;
+use Modules\Shared\Billing\Data\PaymentLink;
+use Modules\Shared\Billing\Enums\PaymentStatus;
+use Modules\Shared\Billing\Models\Billing;
+use Modules\Shared\Billing\Models\BillingItem;
+use Modules\Shared\Billing\Models\BillingReferral;
+use Modules\Shared\Branch\Models\Branch;
+use Modules\Shared\Doctor\Models\Doctor;
+use Modules\Shared\Printing\Models\PrintLog;
+use Modules\Shared\Rbac\Enums\SharedPermission;
+use Modules\Shared\TestCatalog\Models\TestItem;
+use Tests\TestCase;
+
+beforeEach(function () {
+    $this->branch = Branch::factory()->create();
+    $this->cashier = User::factory()->create();
+    grantInBranch($this->cashier, $this->branch, SharedPermission::BillingCreate, SharedPermission::BillingPrint);
+
+    $this->gateway = Mockery::mock(PaymentGateway::class);
+    app()->instance(PaymentGateway::class, $this->gateway);
+});
+
+/**
+ * Posts an online bill of one 500 taka test for a new patient, unless the payload says otherwise.
+ *
+ * @param  array<string, mixed>  $payload
+ */
+function createOnlineInvoice(TestCase $test, array $payload = []): TestResponse
+{
+    return signInToBranch($test, $test->cashier, $test->branch)->postJson('/api/billing/invoices', [
+        'idempotency_key' => (string) Str::uuid(),
+        'payment_method' => 'online',
+        'patient_type' => 'general',
+        'patient' => ['name' => 'Rahim Uddin', 'age_years' => 40, 'phone' => '01711000000'],
+        'items' => [['test_item_id' => TestItem::factory()->create(['rate' => 50000])->id]],
+        'referral' => ['doctor_id' => Doctor::factory()->create()->id],
+        'delivery_at' => now()->toIso8601String(),
+        'paid_amount' => 0,
+        ...$payload,
+    ]);
+}
+
+/**
+ * A saved online bill of 500 taka waiting for its payment, in the cashier's branch.
+ */
+function awaitingOnlineInvoice(TestCase $test): Billing
+{
+    $billing = Billing::factory()->awaitingOnlinePayment()->create([
+        'branch_id' => $test->branch->id, 'subtotal_amount' => 50000, 'amount' => 50000,
+    ]);
+    BillingItem::factory()->create(['billing_id' => $billing->id]);
+    BillingReferral::factory()->create(['billing_id' => $billing->id]);
+
+    return $billing;
+}
+
+it('saves an online bill waiting for payment and texts one payment link, even when the form is resubmitted', function () {
+    $this->gateway->shouldReceive('requestPayment')->once()->andReturn(new PaymentLink('LINK-1', 'https://pay.test/LINK-1'));
+    $key = (string) Str::uuid();
+
+    createOnlineInvoice($this, ['idempotency_key' => $key])
+        ->assertCreated()
+        ->assertJsonPath('data.payment_method', 'online')
+        ->assertJsonPath('data.payment_status', 'awaiting_payment')
+        ->assertJsonPath('data.paid_amount', 0)
+        ->assertJsonPath('data.allowed_actions', ['refresh', 'resend_link']);
+    createOnlineInvoice($this, ['idempotency_key' => $key])->assertOk();
+
+    expect(Billing::sole()->gateway_reference)->toBe('LINK-1');
+});
+
+it('refuses an online bill paid at the counter, or for a patient without a phone', function (array $payload, string $field) {
+    $this->gateway->shouldNotReceive('requestPayment');
+
+    createOnlineInvoice($this, $payload)
+        ->assertUnprocessable()
+        ->assertJson(['code' => 'VALIDATION_FAILED'])
+        ->assertJsonValidationErrors($field);
+})->with([
+    'paid at the counter' => [['paid_amount' => 50000], 'paid_amount'],
+    'no phone' => [['patient' => ['name' => 'Rahim Uddin', 'age_years' => 40]], 'payment_method'],
+]);
+
+it('records what the gateway received on refresh, printing only once fully paid', function () {
+    $billing = awaitingOnlineInvoice($this);
+    $this->gateway->shouldReceive('paymentStatus')->andReturn(
+        new GatewayPayment(0, null),
+        new GatewayPayment(20000, 'TRX-1'),
+        new GatewayPayment(50000, 'TRX-2'),
+    );
+    $refresh = fn () => signInToBranch($this, $this->cashier, $this->branch)
+        ->postJson("/api/billing/invoices/{$billing->id}/payment/refresh");
+    $print = fn () => signInToBranch($this, $this->cashier, $this->branch)
+        ->postJson("/api/billing/invoices/{$billing->id}/print");
+
+    $refresh()->assertOk()->assertJsonPath('data.payment_status', 'awaiting_payment');
+    $refresh()->assertOk()
+        ->assertJsonPath('data.payment_status', 'partially_paid')
+        ->assertJsonPath('data.due_amount', 30000);
+    $print()->assertUnprocessable()->assertJson([
+        'code' => 'ONLINE_PAYMENT_INCOMPLETE',
+        'message' => '200 paid, 300 due. Online invoices cannot be printed with a due amount.',
+    ]);
+
+    $refresh()->assertOk()
+        ->assertJsonPath('data.payment_status', 'paid')
+        ->assertJsonPath('data.gateway_transaction_no', 'TRX-2')
+        ->assertJsonPath('data.allowed_actions', ['print']);
+    $print()->assertOk();
+
+    expect(PrintLog::count())->toBe(1);
+});
+
+it('resends the link of an expired online bill, but not of a paid one', function () {
+    $billing = awaitingOnlineInvoice($this);
+    $billing->update(['payment_status' => PaymentStatus::LinkExpired]);
+    $this->gateway->shouldReceive('requestPayment')->once()->andReturn(new PaymentLink('LINK-2', 'https://pay.test/LINK-2'));
+    $resend = fn () => signInToBranch($this, $this->cashier, $this->branch)
+        ->postJson("/api/billing/invoices/{$billing->id}/payment/link");
+
+    $resend()->assertOk()->assertJsonPath('data.payment_status', 'awaiting_payment');
+    expect($billing->refresh()->gateway_reference)->toBe('LINK-2');
+
+    $billing->update(['paid_amount' => 50000, 'payment_status' => PaymentStatus::Paid]);
+    $resend()->assertUnprocessable()->assertJson(['code' => 'PAYMENT_LINK_NOT_ALLOWED']);
+});

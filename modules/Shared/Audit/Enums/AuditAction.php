@@ -27,4 +27,7 @@ enum AuditAction: string
     case BranchUpdated = 'branch.updated';
     case PatientRegistered = 'patient.registered';
     case InvoiceCreated = 'billing.invoice_created';
+    case InvoicePaymentUpdated = 'billing.invoice_payment_updated';
+    case PaymentLinkSent = 'billing.payment_link_sent';
+    case PaymentLinkExpired = 'billing.payment_link_expired';
 }
