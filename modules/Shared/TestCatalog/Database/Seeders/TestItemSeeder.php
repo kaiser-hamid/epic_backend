@@ -28,6 +28,7 @@ final class TestItemSeeder extends Seeder
         'MOLB' => DiscountGroup::PathologySpecial,
         'HIST' => DiscountGroup::PathologySpecial,
         'CYTO' => DiscountGroup::PathologySpecial,
+        'FNAC' => DiscountGroup::PathologySpecial,
         'XRAY' => DiscountGroup::Imaging,
         'USG' => DiscountGroup::Imaging,
         'ECG' => DiscountGroup::Imaging,
@@ -154,9 +155,12 @@ final class TestItemSeeder extends Seeder
                 ], 2500, of: true),
                 'Frozen Section' => 5000, 'IHC (ER, PR, HER2)' => 8000, 'Ki-67' => 4000,
             ],
-            'CYTO' => [
+            'FNAC' => [
                 ...$this->combine('FNAC', ['Thyroid', 'Breast', 'Lymph Node', 'Salivary Gland', 'Soft Tissue Swelling'], 1500, of: true),
-                'USG Guided FNAC' => 3000, 'Pap Smear' => 800, 'Liquid Based Cytology' => 2000,
+                'USG Guided FNAC' => 3000,
+            ],
+            'CYTO' => [
+                'Pap Smear' => 800, 'Liquid Based Cytology' => 2000,
                 ...$this->combine('Fluid Cytology', ['Pleural Fluid', 'Ascitic Fluid', 'CSF'], 900, of: true),
                 'Sputum for Malignant Cells' => 800, 'Urine for Malignant Cells' => 800,
             ],
