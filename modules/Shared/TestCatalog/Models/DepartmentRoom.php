@@ -15,11 +15,17 @@ use Modules\Shared\Branch\Models\Branch;
 #[Fillable(['branch_id', 'department_id', 'room_no'])]
 final class DepartmentRoom extends Model
 {
+    /**
+     * @return BelongsTo<Branch, $this>
+     */
     public function branch(): BelongsTo
     {
         return $this->belongsTo(Branch::class, 'branch_id');
     }
 
+    /**
+     * @return BelongsTo<Department, $this>
+     */
     public function department(): BelongsTo
     {
         return $this->belongsTo(Department::class, 'department_id');

@@ -42,11 +42,17 @@ final class Donor extends Model
         ];
     }
 
+    /**
+     * @return BelongsTo<User, $this>
+     */
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
     }
 
+    /**
+     * @return HasMany<CaseDonor, $this>
+     */
     public function caseDonors(): HasMany
     {
         return $this->hasMany(CaseDonor::class, 'donor_id');

@@ -36,21 +36,33 @@ final class Collection extends Model
         ];
     }
 
+    /**
+     * @return BelongsTo<CaseDonor, $this>
+     */
     public function caseDonor(): BelongsTo
     {
         return $this->belongsTo(CaseDonor::class, 'case_donor_id');
     }
 
+    /**
+     * @return BelongsTo<User, $this>
+     */
     public function collector(): BelongsTo
     {
         return $this->belongsTo(User::class, 'collected_by');
     }
 
+    /**
+     * @return BelongsTo<User, $this>
+     */
     public function approver(): BelongsTo
     {
         return $this->belongsTo(User::class, 'approved_by');
     }
 
+    /**
+     * @return HasMany<Unit, $this>
+     */
     public function units(): HasMany
     {
         return $this->hasMany(Unit::class, 'collection_id');

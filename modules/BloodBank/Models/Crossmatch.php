@@ -65,26 +65,41 @@ final class Crossmatch extends Model
         };
     }
 
+    /**
+     * @return BelongsTo<PatientCase, $this>
+     */
     public function patientCase(): BelongsTo
     {
         return $this->belongsTo(PatientCase::class, 'case_id');
     }
 
+    /**
+     * @return BelongsTo<Sample, $this>
+     */
     public function patientSample(): BelongsTo
     {
         return $this->belongsTo(Sample::class, 'patient_sample_id');
     }
 
+    /**
+     * @return BelongsTo<Unit, $this>
+     */
     public function unit(): BelongsTo
     {
         return $this->belongsTo(Unit::class, 'unit_id');
     }
 
+    /**
+     * @return BelongsTo<User, $this>
+     */
     public function tester(): BelongsTo
     {
         return $this->belongsTo(User::class, 'tested_by');
     }
 
+    /**
+     * @return BelongsTo<User, $this>
+     */
     public function reviewer(): BelongsTo
     {
         return $this->belongsTo(User::class, 'reviewed_by');

@@ -131,16 +131,25 @@ final class Billing extends Model
             ->all();
     }
 
+    /**
+     * @return BelongsTo<PatientMaster, $this>
+     */
     public function patient(): BelongsTo
     {
         return $this->belongsTo(PatientMaster::class, 'patient_master_id');
     }
 
+    /**
+     * @return BelongsTo<Branch, $this>
+     */
     public function branch(): BelongsTo
     {
         return $this->belongsTo(Branch::class, 'branch_id');
     }
 
+    /**
+     * @return BelongsTo<User, $this>
+     */
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
@@ -148,6 +157,8 @@ final class Billing extends Model
 
     /**
      * The staff member whose discount the patient used (`PatientTypeField::DiscountEmployee`).
+     *
+     * @return BelongsTo<User, $this>
      */
     public function discountEmployee(): BelongsTo
     {
@@ -156,22 +167,33 @@ final class Billing extends Model
 
     /**
      * The doctor whose discount the patient used (`PatientTypeField::DiscountDoctor`).
+     *
+     * @return BelongsTo<Doctor, $this>
      */
     public function discountDoctor(): BelongsTo
     {
         return $this->belongsTo(Doctor::class, 'discount_doctor_id')->withTrashed();
     }
 
+    /**
+     * @return HasMany<BillingItem, $this>
+     */
     public function items(): HasMany
     {
         return $this->hasMany(BillingItem::class, 'billing_id');
     }
 
+    /**
+     * @return HasOne<BillingReferral, $this>
+     */
     public function referral(): HasOne
     {
         return $this->hasOne(BillingReferral::class, 'billing_id');
     }
 
+    /**
+     * @return HasOne<BillingDiscount, $this>
+     */
     public function discount(): HasOne
     {
         return $this->hasOne(BillingDiscount::class, 'billing_id');

@@ -25,11 +25,17 @@ final class BillingDiscount extends Model
         ];
     }
 
+    /**
+     * @return BelongsTo<Billing, $this>
+     */
     public function billing(): BelongsTo
     {
         return $this->belongsTo(Billing::class, 'billing_id');
     }
 
+    /**
+     * @return BelongsTo<DiscountPolicy, $this>
+     */
     public function discountPolicy(): BelongsTo
     {
         return $this->belongsTo(DiscountPolicy::class, 'discount_policy_id');

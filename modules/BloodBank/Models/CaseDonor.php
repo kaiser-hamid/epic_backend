@@ -54,22 +54,33 @@ final class CaseDonor extends Model
 
     /**
      * The stock unit of a stock row; null for a real donor.
+     *
+     * @return BelongsTo<Unit, $this>
      */
     public function unit(): BelongsTo
     {
         return $this->belongsTo(Unit::class, 'unit_id');
     }
 
+    /**
+     * @return BelongsTo<PatientCase, $this>
+     */
     public function patientCase(): BelongsTo
     {
         return $this->belongsTo(PatientCase::class, 'case_id');
     }
 
+    /**
+     * @return BelongsTo<Donor, $this>
+     */
     public function donor(): BelongsTo
     {
         return $this->belongsTo(Donor::class, 'donor_id');
     }
 
+    /**
+     * @return HasOne<DonorScreening, $this>
+     */
     public function screening(): HasOne
     {
         return $this->hasOne(DonorScreening::class, 'case_donor_id');
@@ -77,17 +88,25 @@ final class CaseDonor extends Model
 
     /**
      * The physician who accepted or deferred the donor.
+     *
+     * @return BelongsTo<User, $this>
      */
     public function assessor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'assessed_by');
     }
 
+    /**
+     * @return HasMany<Collection, $this>
+     */
     public function collections(): HasMany
     {
         return $this->hasMany(Collection::class, 'case_donor_id');
     }
 
+    /**
+     * @return HasMany<Sample, $this>
+     */
     public function samples(): HasMany
     {
         return $this->hasMany(Sample::class, 'case_donor_id');

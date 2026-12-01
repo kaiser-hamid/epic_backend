@@ -37,6 +37,9 @@ final class Department extends Model
         ];
     }
 
+    /**
+     * @return HasMany<TestItem, $this>
+     */
     public function testItems(): HasMany
     {
         return $this->hasMany(TestItem::class, 'department_id');
@@ -44,6 +47,8 @@ final class Department extends Model
 
     /**
      * Its room in each branch (non-lab departments).
+     *
+     * @return HasMany<DepartmentRoom, $this>
      */
     public function rooms(): HasMany
     {

@@ -42,16 +42,25 @@ final class DonorScreening extends Model
         ];
     }
 
+    /**
+     * @return BelongsTo<CaseDonor, $this>
+     */
     public function caseDonor(): BelongsTo
     {
         return $this->belongsTo(CaseDonor::class, 'case_donor_id');
     }
 
+    /**
+     * @return BelongsTo<User, $this>
+     */
     public function examiner(): BelongsTo
     {
         return $this->belongsTo(User::class, 'examined_by');
     }
 
+    /**
+     * @return BelongsTo<User, $this>
+     */
     public function postRecorder(): BelongsTo
     {
         return $this->belongsTo(User::class, 'post_recorded_by');

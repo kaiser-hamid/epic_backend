@@ -30,11 +30,17 @@ final class ConsumableBatch extends Model
         ];
     }
 
+    /**
+     * @return BelongsTo<Consumable, $this>
+     */
     public function consumable(): BelongsTo
     {
         return $this->belongsTo(Consumable::class, 'consumable_id');
     }
 
+    /**
+     * @return HasMany<ConsumableTransaction, $this>
+     */
     public function transactions(): HasMany
     {
         return $this->hasMany(ConsumableTransaction::class, 'batch_id');

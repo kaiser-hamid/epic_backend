@@ -38,11 +38,17 @@ final class Phlebotomy extends Model
         ];
     }
 
+    /**
+     * @return BelongsTo<PatientCase, $this>
+     */
     public function patientCase(): BelongsTo
     {
         return $this->belongsTo(PatientCase::class, 'case_id');
     }
 
+    /**
+     * @return BelongsTo<User, $this>
+     */
     public function performer(): BelongsTo
     {
         return $this->belongsTo(User::class, 'performed_by');

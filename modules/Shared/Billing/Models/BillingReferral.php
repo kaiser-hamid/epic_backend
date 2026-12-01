@@ -30,21 +30,33 @@ final class BillingReferral extends Model
         ];
     }
 
+    /**
+     * @return BelongsTo<Billing, $this>
+     */
     public function billing(): BelongsTo
     {
         return $this->belongsTo(Billing::class, 'billing_id');
     }
 
+    /**
+     * @return BelongsTo<Doctor, $this>
+     */
     public function doctor(): BelongsTo
     {
         return $this->belongsTo(Doctor::class, 'doctor_id');
     }
 
+    /**
+     * @return BelongsTo<Doctor, $this>
+     */
     public function secondDoctor(): BelongsTo
     {
         return $this->belongsTo(Doctor::class, 'second_doctor_id');
     }
 
+    /**
+     * @return BelongsTo<User, $this>
+     */
     public function referredByStaff(): BelongsTo
     {
         return $this->belongsTo(User::class, 'referred_by_staff_id');

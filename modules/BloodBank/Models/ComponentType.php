@@ -35,11 +35,17 @@ final class ComponentType extends Model
         ];
     }
 
+    /**
+     * @return HasMany<Unit, $this>
+     */
     public function units(): HasMany
     {
         return $this->hasMany(Unit::class, 'component_type_id');
     }
 
+    /**
+     * @return HasMany<BillableItem, $this>
+     */
     public function billableItems(): HasMany
     {
         return $this->hasMany(BillableItem::class, 'component_type_id');

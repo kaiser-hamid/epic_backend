@@ -22,11 +22,17 @@ final class CaseComponent extends Model
     /** @use HasFactory<CaseComponentFactory> */
     use HasFactory;
 
+    /**
+     * @return BelongsTo<PatientCase, $this>
+     */
     public function patientCase(): BelongsTo
     {
         return $this->belongsTo(PatientCase::class, 'case_id');
     }
 
+    /**
+     * @return BelongsTo<ComponentType, $this>
+     */
     public function componentType(): BelongsTo
     {
         return $this->belongsTo(ComponentType::class, 'component_type_id');

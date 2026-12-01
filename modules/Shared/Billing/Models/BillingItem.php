@@ -40,11 +40,17 @@ final class BillingItem extends Model
         ];
     }
 
+    /**
+     * @return BelongsTo<Billing, $this>
+     */
     public function billing(): BelongsTo
     {
         return $this->belongsTo(Billing::class, 'billing_id');
     }
 
+    /**
+     * @return BelongsTo<TestItem, $this>
+     */
     public function testItem(): BelongsTo
     {
         return $this->belongsTo(TestItem::class, 'test_item_id');

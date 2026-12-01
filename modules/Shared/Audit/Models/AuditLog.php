@@ -45,6 +45,9 @@ final class AuditLog extends Model
         return $this->belongsTo(User::class, 'actor_id');
     }
 
+    /**
+     * @return MorphTo<Model, $this>
+     */
     public function auditable(): MorphTo
     {
         return $this->morphTo();

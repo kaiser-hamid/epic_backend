@@ -34,21 +34,33 @@ final class Sample extends Model
         ];
     }
 
+    /**
+     * @return BelongsTo<PatientCase, $this>
+     */
     public function patientCase(): BelongsTo
     {
         return $this->belongsTo(PatientCase::class, 'case_id');
     }
 
+    /**
+     * @return BelongsTo<CaseDonor, $this>
+     */
     public function caseDonor(): BelongsTo
     {
         return $this->belongsTo(CaseDonor::class, 'case_donor_id');
     }
 
+    /**
+     * @return BelongsTo<User, $this>
+     */
     public function collector(): BelongsTo
     {
         return $this->belongsTo(User::class, 'collected_by');
     }
 
+    /**
+     * @return HasMany<TestResult, $this>
+     */
     public function results(): HasMany
     {
         return $this->hasMany(TestResult::class, 'sample_id');

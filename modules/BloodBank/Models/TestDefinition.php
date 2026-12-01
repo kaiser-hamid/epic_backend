@@ -33,6 +33,9 @@ final class TestDefinition extends Model
         ];
     }
 
+    /**
+     * @return HasMany<TestResult, $this>
+     */
     public function results(): HasMany
     {
         return $this->hasMany(TestResult::class, 'test_definition_id');

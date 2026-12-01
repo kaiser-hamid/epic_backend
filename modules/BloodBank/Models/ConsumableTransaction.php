@@ -33,16 +33,25 @@ final class ConsumableTransaction extends Model
         ];
     }
 
+    /**
+     * @return BelongsTo<Consumable, $this>
+     */
     public function consumable(): BelongsTo
     {
         return $this->belongsTo(Consumable::class, 'consumable_id');
     }
 
+    /**
+     * @return BelongsTo<ConsumableBatch, $this>
+     */
     public function batch(): BelongsTo
     {
         return $this->belongsTo(ConsumableBatch::class, 'batch_id');
     }
 
+    /**
+     * @return BelongsTo<User, $this>
+     */
     public function performer(): BelongsTo
     {
         return $this->belongsTo(User::class, 'performed_by');

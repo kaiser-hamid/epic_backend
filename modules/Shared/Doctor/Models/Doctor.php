@@ -38,11 +38,17 @@ final class Doctor extends Model
         ];
     }
 
+    /**
+     * @return BelongsTo<DoctorDepartment, $this>
+     */
     public function department(): BelongsTo
     {
         return $this->belongsTo(DoctorDepartment::class, 'department_id');
     }
 
+    /**
+     * @return BelongsTo<User, $this>
+     */
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');

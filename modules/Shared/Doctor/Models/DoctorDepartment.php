@@ -42,6 +42,9 @@ final class DoctorDepartment extends Model
         $query->where('is_active', true);
     }
 
+    /**
+     * @return HasMany<Doctor, $this>
+     */
     public function doctors(): HasMany
     {
         return $this->hasMany(Doctor::class, 'department_id');

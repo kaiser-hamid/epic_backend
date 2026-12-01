@@ -37,11 +37,17 @@ final class PrintLog extends Model
         ];
     }
 
+    /**
+     * @return BelongsTo<User, $this>
+     */
     public function printer(): BelongsTo
     {
         return $this->belongsTo(User::class, 'printed_by');
     }
 
+    /**
+     * @return MorphTo<Model, $this>
+     */
     public function printable(): MorphTo
     {
         return $this->morphTo();

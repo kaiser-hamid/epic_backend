@@ -37,6 +37,9 @@ final class Unit extends Model
         ];
     }
 
+    /**
+     * @return BelongsTo<Collection, $this>
+     */
     public function collection(): BelongsTo
     {
         return $this->belongsTo(Collection::class, 'collection_id');
@@ -44,27 +47,41 @@ final class Unit extends Model
 
     /**
      * The case this unit is reserved for or issued to.
+     *
+     * @return BelongsTo<PatientCase, $this>
      */
     public function patientCase(): BelongsTo
     {
         return $this->belongsTo(PatientCase::class, 'case_id');
     }
 
+    /**
+     * @return BelongsTo<ComponentType, $this>
+     */
     public function componentType(): BelongsTo
     {
         return $this->belongsTo(ComponentType::class, 'component_type_id');
     }
 
+    /**
+     * @return BelongsTo<StorageLocation, $this>
+     */
     public function storageLocation(): BelongsTo
     {
         return $this->belongsTo(StorageLocation::class, 'storage_location_id');
     }
 
+    /**
+     * @return HasMany<Crossmatch, $this>
+     */
     public function crossmatches(): HasMany
     {
         return $this->hasMany(Crossmatch::class, 'unit_id');
     }
 
+    /**
+     * @return HasMany<UnitMovement, $this>
+     */
     public function movements(): HasMany
     {
         return $this->hasMany(UnitMovement::class, 'unit_id');

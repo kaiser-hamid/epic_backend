@@ -35,21 +35,33 @@ final class TestResult extends Model
         ];
     }
 
+    /**
+     * @return BelongsTo<Sample, $this>
+     */
     public function sample(): BelongsTo
     {
         return $this->belongsTo(Sample::class, 'sample_id');
     }
 
+    /**
+     * @return BelongsTo<TestDefinition, $this>
+     */
     public function testDefinition(): BelongsTo
     {
         return $this->belongsTo(TestDefinition::class, 'test_definition_id');
     }
 
+    /**
+     * @return BelongsTo<User, $this>
+     */
     public function tester(): BelongsTo
     {
         return $this->belongsTo(User::class, 'tested_by');
     }
 
+    /**
+     * @return BelongsTo<User, $this>
+     */
     public function reviewer(): BelongsTo
     {
         return $this->belongsTo(User::class, 'reviewed_by');

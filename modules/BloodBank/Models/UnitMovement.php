@@ -32,26 +32,41 @@ final class UnitMovement extends Model
         ];
     }
 
+    /**
+     * @return BelongsTo<Unit, $this>
+     */
     public function unit(): BelongsTo
     {
         return $this->belongsTo(Unit::class, 'unit_id');
     }
 
+    /**
+     * @return BelongsTo<PatientCase, $this>
+     */
     public function patientCase(): BelongsTo
     {
         return $this->belongsTo(PatientCase::class, 'case_id');
     }
 
+    /**
+     * @return BelongsTo<StorageLocation, $this>
+     */
     public function fromLocation(): BelongsTo
     {
         return $this->belongsTo(StorageLocation::class, 'from_location_id');
     }
 
+    /**
+     * @return BelongsTo<StorageLocation, $this>
+     */
     public function toLocation(): BelongsTo
     {
         return $this->belongsTo(StorageLocation::class, 'to_location_id');
     }
 
+    /**
+     * @return BelongsTo<User, $this>
+     */
     public function performer(): BelongsTo
     {
         return $this->belongsTo(User::class, 'performed_by');

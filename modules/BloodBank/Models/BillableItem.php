@@ -38,6 +38,9 @@ final class BillableItem extends Model
         ];
     }
 
+    /**
+     * @return BelongsTo<ComponentType, $this>
+     */
     public function componentType(): BelongsTo
     {
         return $this->belongsTo(ComponentType::class, 'component_type_id');

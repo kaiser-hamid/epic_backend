@@ -32,6 +32,9 @@ final class StorageLocation extends Model
         ];
     }
 
+    /**
+     * @return HasMany<Unit, $this>
+     */
     public function units(): HasMany
     {
         return $this->hasMany(Unit::class, 'storage_location_id');
