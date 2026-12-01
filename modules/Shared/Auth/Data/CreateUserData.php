@@ -3,6 +3,7 @@
 namespace Modules\Shared\Auth\Data;
 
 use Modules\Shared\Auth\Enums\Designation;
+use Modules\Shared\Support\Validation\MobileNumber;
 use Spatie\LaravelData\Attributes\MapName;
 use Spatie\LaravelData\Attributes\Validation\AlphaDash;
 use Spatie\LaravelData\Attributes\Validation\Max;
@@ -26,7 +27,7 @@ final class CreateUserData extends Data
         #[Min(AccountRules::PASSWORD_MIN), Max(AccountRules::PASSWORD_MAX), Regex(AccountRules::PASSWORD_PATTERN)]
         public string $password,
         public Designation $designation,
-        #[Regex(AccountRules::PHONE_PATTERN)]
+        #[MobileNumber]
         public ?string $phone = null,
     ) {}
 

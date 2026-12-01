@@ -7,6 +7,7 @@ use Modules\BloodBank\Enums\Religion;
 use Modules\Shared\Patient\Enums\BloodGroup;
 use Modules\Shared\Patient\Enums\Gender;
 use Modules\Shared\Patient\Enums\MaritalStatus;
+use Modules\Shared\Support\Validation\MobileNumber;
 use Spatie\LaravelData\Attributes\MapName;
 use Spatie\LaravelData\Attributes\Validation\BeforeOrEqual;
 use Spatie\LaravelData\Attributes\Validation\Between;
@@ -33,7 +34,7 @@ final class RegisterDonorData extends Data
         public ?CarbonImmutable $dateOfBirth = null,
         public ?Gender $gender = null,
         public ?BloodGroup $bloodGroup = null,
-        #[Max(20)]
+        #[MobileNumber]
         public ?string $phone = null,
         #[Max(1000)]
         public ?string $address = null,

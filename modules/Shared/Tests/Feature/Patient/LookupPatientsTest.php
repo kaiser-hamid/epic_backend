@@ -32,10 +32,10 @@ it('finds patients by exact phone with the age as of today, not as registered', 
         ->assertJsonPath('data.0.age_days', 10);
 });
 
-it('returns 422 VALIDATION_FAILED on phone when it is missing', function () {
+it('returns 422 VALIDATION_FAILED on phone when it is missing or not a mobile number', function (string $query) {
     signInToBranch($this, $this->staff, $this->branch)
-        ->getJson('/api/patients/lookup')
+        ->getJson("/api/patients/lookup{$query}")
         ->assertUnprocessable()
         ->assertJson(['code' => 'VALIDATION_FAILED'])
         ->assertJsonValidationErrors(['phone']);
-});
+})->with(['missing' => '', 'not a mobile number' => '?phone=01211000000']);

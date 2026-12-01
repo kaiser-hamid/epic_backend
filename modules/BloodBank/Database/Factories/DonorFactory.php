@@ -31,7 +31,7 @@ final class DonorFactory extends Factory
             'marital_status' => fake()->randomElement(MaritalStatus::cases()),
             'religion' => fake()->randomElement(Religion::cases()),
             'blood_group' => fake()->randomElement(BloodGroup::cases()),
-            'phone' => fake()->numerify('01#########'),
+            'phone' => fake()->regexify('01[3-9][0-9]{8}'),
             'address' => fake()->address(),
             'occupation' => fake()->jobTitle(),
             'created_by' => User::factory(),

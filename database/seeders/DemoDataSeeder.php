@@ -8,6 +8,7 @@ use Modules\BloodBank\Database\Seeders\ComponentTypeSeeder;
 use Modules\BloodBank\Database\Seeders\DonorSeeder;
 use Modules\BloodBank\Database\Seeders\StorageLocationSeeder;
 use Modules\Shared\Auth\Database\Seeders\UserSeeder;
+use Modules\Shared\Doctor\Database\Seeders\DoctorDepartmentSeeder;
 use Modules\Shared\Doctor\Database\Seeders\DoctorSeeder;
 use Modules\Shared\Patient\Database\Seeders\PatientSeeder;
 use Modules\Shared\TestCatalog\Database\Seeders\BloodBankTestItemSeeder;
@@ -29,6 +30,7 @@ class DemoDataSeeder extends Seeder
             DepartmentSeeder::class,
             TestItemSeeder::class,
             BloodBankTestItemSeeder::class,
+            DoctorDepartmentSeeder::class,
             DoctorSeeder::class,
             PatientSeeder::class,
             ComponentTypeSeeder::class,

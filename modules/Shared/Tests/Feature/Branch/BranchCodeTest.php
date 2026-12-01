@@ -17,3 +17,12 @@ it('accepts only a two-letter uppercase branch code, since it prefixes every inv
     'lowercase' => 'mi',
     'digits' => 'M1',
 ]);
+
+it('rejects a branch phone that is not a Bangladeshi mobile number', function () {
+    $superAdmin = User::factory()->superAdmin()->create();
+
+    signInToBranch($this, $superAdmin, Branch::factory()->create())
+        ->postJson('/api/access/branches', ['code' => 'MR', 'name' => 'Mirpur', 'phone' => '0312345678'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['phone']);
+});

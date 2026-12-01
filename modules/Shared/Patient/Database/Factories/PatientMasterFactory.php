@@ -33,7 +33,7 @@ final class PatientMasterFactory extends Factory
             'gender' => fake()->randomElement(Gender::cases()),
             'marital_status' => fake()->randomElement(MaritalStatus::cases()),
             'blood_group' => fake()->randomElement(BloodGroup::cases()),
-            'phone' => fake()->numerify('01#########'),
+            'phone' => fake()->regexify('01[3-9][0-9]{8}'),
             'created_by' => User::factory(),
         ];
     }

@@ -3,9 +3,9 @@
 namespace Modules\Shared\Auth\Data;
 
 use Modules\Shared\Auth\Enums\Designation;
+use Modules\Shared\Support\Validation\MobileNumber;
 use Spatie\LaravelData\Attributes\MapName;
 use Spatie\LaravelData\Attributes\Validation\Max;
-use Spatie\LaravelData\Attributes\Validation\Regex;
 use Spatie\LaravelData\Data;
 use Spatie\LaravelData\Mappers\SnakeCaseMapper;
 use Spatie\LaravelData\Optional;
@@ -21,7 +21,7 @@ final class UpdateUserData extends Data
         #[Max(255)]
         public Optional|string $name,
         public Optional|Designation $designation,
-        #[Regex(AccountRules::PHONE_PATTERN)]
+        #[MobileNumber]
         public Optional|string|null $phone,
     ) {}
 

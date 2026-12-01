@@ -78,12 +78,12 @@ it('does not clear the designation on a profile update', function () {
     expect($staff->fresh()->designation)->toBe(Designation::Nurse);
 });
 
-it('rejects a phone number that is not 01 followed by nine digits', function (string $phone) {
+it('rejects a phone number that is not a Bangladeshi mobile number', function (string $phone) {
     signInToBranch($this, $this->admin, $this->branch)
         ->postJson('/api/access/users', newUserPayload(['phone' => $phone]))
         ->assertUnprocessable()
         ->assertJsonValidationErrors(['phone']);
-})->with(['0171234567', '017123456789', '02712345678', '+8801712345678']);
+})->with(['0171234567', '017123456789', '02712345678', '+8801712345678', '01212345678']);
 
 it('rejects special characters in a reset password', function () {
     $staff = User::factory()->create();

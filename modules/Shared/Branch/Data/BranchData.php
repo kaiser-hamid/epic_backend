@@ -3,6 +3,7 @@
 namespace Modules\Shared\Branch\Data;
 
 use Illuminate\Validation\Rule;
+use Modules\Shared\Support\Validation\MobileNumber;
 use Spatie\LaravelData\Attributes\MapName;
 use Spatie\LaravelData\Attributes\Validation\Max;
 use Spatie\LaravelData\Attributes\Validation\Regex;
@@ -31,7 +32,7 @@ final class BranchData extends Data
         public bool $isActive = true,
         #[Max(1000)]
         public ?string $address = null,
-        #[Max(20)]
+        #[MobileNumber]
         public ?string $phone = null,
         #[Max(30)]
         public ?string $labRoomNo = null,

@@ -21,7 +21,7 @@ final class BranchFactory extends Factory
             'code' => strtoupper(fake()->unique()->lexify('??')),
             'name' => fake()->city().' Branch',
             'address' => fake()->address(),
-            'phone' => fake()->numerify('01#########'),
+            'phone' => fake()->regexify('01[3-9][0-9]{8}'),
             'is_active' => true,
         ];
     }

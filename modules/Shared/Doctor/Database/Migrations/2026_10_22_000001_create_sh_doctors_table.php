@@ -11,6 +11,7 @@ return new class extends Migration
         Schema::create('sh_doctors', function (Blueprint $table) {
             $table->id();
             $table->string('code')->unique();
+            $table->foreignId('department_id')->constrained('sh_doctor_departments');
             $table->string('name')->index();
             $table->string('degree')->nullable();
             $table->string('address')->nullable()->comment('Chamber Address');

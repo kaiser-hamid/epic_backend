@@ -30,7 +30,7 @@ class UserFactory extends Factory
             'name' => fake()->name(),
             'designation' => fake()->randomElement(Designation::cases()),
             'username' => fake()->unique()->userName(),
-            'phone' => fake()->numerify('01#########'),
+            'phone' => fake()->regexify('01[3-9][0-9]{8}'),
             'password' => static::$password ??= Hash::make('password'),
             'is_active' => true,
             'is_super_admin' => false,

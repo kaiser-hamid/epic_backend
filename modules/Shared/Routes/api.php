@@ -15,6 +15,8 @@ use Modules\Shared\Billing\Http\Controllers\PatientTypeController;
 use Modules\Shared\Branch\Http\Controllers\BranchController;
 use Modules\Shared\Branch\Http\Controllers\BranchOptionController;
 use Modules\Shared\Doctor\Http\Controllers\DoctorController;
+use Modules\Shared\Doctor\Http\Controllers\DoctorDepartmentOptionController;
+use Modules\Shared\Doctor\Models\Doctor;
 use Modules\Shared\Patient\Http\Controllers\PatientController;
 use Modules\Shared\Rbac\Http\Controllers\PermissionController;
 use Modules\Shared\Rbac\Http\Controllers\RoleController;
@@ -95,6 +97,15 @@ Route::middleware(['erp.auth', 'erp.password-changed'])->group(function (): void
     Route::get('doctors/lookup', [DoctorController::class, 'lookup'])->name('doctors.lookup');
     Route::get('staff/lookup', [StaffController::class, 'lookup'])->name('staff.lookup');
     Route::get('test-items/lookup', [TestItemController::class, 'lookup'])->name('test-items.lookup');
+    Route::get('doctor-departments', DoctorDepartmentOptionController::class)->name('doctor-departments.index');
+});
+
+/*
+| A referring doctor missing from the list is added on the spot (Doctor administrators and billing staff, see
+| DoctorPolicy::create).
+*/
+Route::middleware(['erp.auth', 'erp.password-changed'])->group(function (): void {
+    Route::post('doctors', [DoctorController::class, 'store'])->can('create', Doctor::class)->name('doctors.store');
 });
 
 Route::prefix('billing')->name('billing.')->middleware(['erp.auth', 'erp.password-changed'])->group(function (): void {

@@ -43,6 +43,15 @@ it('returns 422 VALIDATION_FAILED when neither age nor date of birth is given', 
     expect(PatientMaster::count())->toBe(0);
 });
 
+it('rejects a phone number that is not a Bangladeshi mobile number', function () {
+    signInToBranch($this, $this->staff, $this->branch)
+        ->postJson('/api/patients', ['name' => 'Ayesha', 'age_years' => 30, 'phone' => '01212345678'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['phone' => 'Enter an 11-digit mobile number starting with 013 to 019.']);
+
+    expect(PatientMaster::count())->toBe(0);
+});
+
 it('finds patients registered in any branch by phone or patient no', function () {
     $patient = PatientMaster::factory()->create(['patient_no' => 'P2610000042', 'phone' => '01911000000']);
     PatientMaster::factory()->create();

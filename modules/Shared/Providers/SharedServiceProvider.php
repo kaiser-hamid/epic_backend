@@ -40,6 +40,7 @@ use Modules\Shared\Branch\Contracts\CurrentBranch;
 use Modules\Shared\Branch\Models\Branch;
 use Modules\Shared\Branch\Services\DatabaseBranchModules;
 use Modules\Shared\Branch\Services\SessionCurrentBranch;
+use Modules\Shared\Doctor\Models\Doctor;
 use Modules\Shared\Numbering\Contracts\NumberGenerator;
 use Modules\Shared\Numbering\Services\DatabaseNumberGenerator;
 use Modules\Shared\Patient\Contracts\PatientDirectory;
@@ -131,6 +132,7 @@ final class SharedServiceProvider extends ServiceProvider
             'sh.role' => Role::class,
             'sh.patient' => PatientMaster::class,
             'sh.billing' => Billing::class,
+            'sh.doctor' => Doctor::class,
         ]);
 
         $permissions->register(SharedPermission::class);

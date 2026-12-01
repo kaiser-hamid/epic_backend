@@ -2,33 +2,42 @@
 
 namespace Modules\Shared\Doctor\Database\Seeders;
 
-use Illuminate\Database\Eloquent\Factories\Sequence;
 use Illuminate\Database\Seeder;
 use Modules\Shared\Auth\Models\User;
 use Modules\Shared\Doctor\Models\Doctor;
+use Modules\Shared\Doctor\Models\DoctorDepartment;
+use Modules\Shared\Doctor\Services\DoctorCode;
 
 /**
- * 500 demo referring doctors (`DR-0001` … `DR-0500`), about 1 in 20 inactive. Skipped when doctors exist.
+ * 500 demo referring doctors spread over the doctor departments, about 1 in 20 inactive. Codes come from
+ * `DoctorCode`, so each department's counter continues after them. Needs the departments
+ * (`DoctorDepartmentSeeder`); skipped when doctors exist.
  */
 final class DoctorSeeder extends Seeder
 {
     private const COUNT = 500;
 
-    public function run(): void
+    public function run(DoctorCode $doctorCode): void
     {
-        if (Doctor::query()->exists()) {
+        $departments = DoctorDepartment::query()->active()->get();
+
+        if ($departments->isEmpty() || Doctor::query()->exists()) {
             return;
         }
 
         $degrees = ['MBBS', 'MBBS, FCPS (Medicine)', 'MBBS, MD (Cardiology)', 'MBBS, MS (Surgery)', 'MBBS, FCPS (Gynae & Obs)', 'MBBS, DCH', 'MBBS, FRCS'];
+        $creatorId = User::query()->orderBy('id')->value('id');
 
-        Doctor::factory()
-            ->count(self::COUNT)
-            ->state(new Sequence(fn (Sequence $sequence): array => [
-                'code' => sprintf('DR-%04d', $sequence->index + 1),
+        for ($index = 0; $index < self::COUNT; $index++) {
+            $department = $departments->random();
+
+            Doctor::factory()->create([
+                'code' => $doctorCode->next($department),
+                'department_id' => $department->id,
                 'degree' => fake()->randomElement($degrees),
                 'is_active' => fake()->boolean(95),
-            ]))
-            ->create(['created_by' => User::query()->orderBy('id')->value('id')]);
+                'created_by' => $creatorId,
+            ]);
+        }
     }
 }

@@ -151,6 +151,7 @@ it('rejects an incomplete form', function (array $payload, string $field) {
 })->with([
     'missing invoice no' => [['donor' => ['name' => 'Selim Reza', 'age' => 30]], 'invoice_no'],
     'returning and new donor together' => [fn () => ['invoice_no' => 'NB2611020007', 'donor_id' => Donor::factory()->create()->id, 'donor' => ['name' => 'Selim Reza', 'age' => 30]], 'donor_id'],
+    'phone not a mobile number' => [['invoice_no' => 'NB2611020007', 'donor' => ['name' => 'Selim Reza', 'age' => 30, 'phone' => '01211000000']], 'donor.phone'],
 ]);
 
 it('refuses a donor on an Autologous PRP or Therapeutic Phlebotomy case', function (CaseService $service) {
