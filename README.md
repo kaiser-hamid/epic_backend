@@ -484,6 +484,7 @@ Redis removes duplicate work and duplicate side effects. It is never the only gu
 - **Named rate limiters** (`SharedServiceProvider`): `login`, `login-branches`, `password`, `billing-create`, `billing-quote`, and `billing-payment` (per bill and per user).
 - **Cache**: small reference data only, always with a TTL and an explicit `forget()` from whatever writes it (the bill form's discount policies). Prices, bills and permissions are never cached. Invoice numbers stay on a Postgres row lock: a Redis counter would leave gaps when a bill rolls back.
 - Two first prints of the same document at once are serialized with a Postgres advisory lock in `EloquentPrintLogger`, not Redis: the lock must last until the transaction commits.
+- **Health check**: `GET /up` answers 500 (`{"status": "down"}` for JSON) when the database or a Redis connection used by the cache or the queue cannot be reached (`CheckInfrastructure`). Point uptime monitoring at it: without Redis the counter keeps working, but queued work such as payment links stops.
 
 #### Redis setup
 

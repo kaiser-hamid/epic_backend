@@ -6,6 +6,7 @@ use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Foundation\Events\DiagnosingHealth;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\ResourceCollection;
 use Illuminate\Routing\Router;
@@ -66,6 +67,7 @@ use Modules\Shared\Support\Console\ResetTransactionalDataCommand;
 use Modules\Shared\Support\Contracts\IdempotencyGuard;
 use Modules\Shared\Support\Contracts\RecordLock;
 use Modules\Shared\Support\Contracts\TransactionalData;
+use Modules\Shared\Support\Listeners\CheckInfrastructure;
 use Modules\Shared\Support\Services\CacheIdempotencyGuard;
 use Modules\Shared\Support\Services\CacheRecordLock;
 use Modules\Shared\Support\Services\SharedTransactionalData;
@@ -168,6 +170,7 @@ final class SharedServiceProvider extends ServiceProvider
         $permissions->registerRoleTemplates(SharedRoleTemplate::class);
 
         Event::listen(OnlineInvoiceIssued::class, SendPaymentLinkToPatient::class);
+        Event::listen(DiagnosingHealth::class, CheckInfrastructure::class);
 
         $this->bootAuthorization();
         $this->bootAuthentication($router);
