@@ -6,8 +6,8 @@ use Illuminate\Database\Seeder;
 use Modules\Shared\Doctor\Models\DoctorDepartment;
 
 /**
- * The departments referring doctors belong to. The numbering code is the two letters inside a doctor code
- * (`DMD00001`). Matched on `code`, so it is safe to re-run.
+ * The departments referring doctors belong to, as listed in `docs/departments/dr-departments.csv`. The numbering
+ * code is the two letters inside a doctor code (`DMD00001`). Matched on `code`, so it is safe to re-run.
  */
 final class DoctorDepartmentSeeder extends Seeder
 {
@@ -17,27 +17,34 @@ final class DoctorDepartmentSeeder extends Seeder
     private const array DEPARTMENTS = [
         'MED' => ['Medicine', 'MD'],
         'CARD' => ['Cardiology', 'CD'],
-        'SURG' => ['Surgery', 'SG'],
-        'GYNO' => ['Gynae & Obs', 'GO'],
-        'PAED' => ['Paediatrics', 'PD'],
-        'ORTH' => ['Orthopaedics', 'OR'],
-        'NEUR' => ['Neurology', 'NR'],
-        'NEPH' => ['Nephrology', 'NP'],
+        'NMED' => ['Neuromedicine', 'NM'],
+        'NSUR' => ['Neurosurgery', 'NS'],
         'GAST' => ['Gastroenterology', 'GE'],
         'HEPA' => ['Hepatology', 'HP'],
         'ENDO' => ['Endocrinology', 'ED'],
-        'CHST' => ['Chest & Respiratory Medicine', 'CH'],
-        'ONCO' => ['Oncology', 'ON'],
-        'UROL' => ['Urology', 'UR'],
-        'ENT' => ['ENT', 'EN'],
-        'OPHT' => ['Ophthalmology', 'OP'],
-        'DERM' => ['Dermatology', 'DM'],
-        'PSYC' => ['Psychiatry', 'PS'],
+        'NEPH' => ['Nephrology', 'NP'],
         'RHEU' => ['Rheumatology', 'RH'],
-        'DENT' => ['Dental', 'DN'],
-        'RADI' => ['Radiology', 'RD'],
-        'PATH' => ['Pathology', 'PT'],
-        'GENP' => ['General Practice', 'GP'],
+        'RESP' => ['Respiratory Medicine', 'RM'],
+        'HEMA' => ['Hematology', 'HM'],
+        'ONCO' => ['Oncology', 'ON'],
+        'SURG' => ['General Surgery', 'SG'],
+        'HBSR' => ['Hepatobiliary Surgery', 'HB'],
+        'CTSR' => ['Cardiovascular & Thoracic Surgery', 'CT'],
+        'ORTH' => ['Orthopedics', 'OR'],
+        'UROL' => ['Urology', 'UR'],
+        'GYNO' => ['Gynecology & Obstetrics', 'GO'],
+        'ENT' => ['ENT', 'EN'],
+        'DERM' => ['Dermatology & Venereology', 'DM'],
+        'PSYC' => ['Psychiatry', 'PY'],
+        'PHYM' => ['Physical Medicine', 'PM'],
+        'PAED' => ['Pediatrics', 'PD'],
+        'PSUR' => ['Pediatric Surgery', 'PS'],
+        'PCAR' => ['Pediatric Cardiology', 'PC'],
+        'PNEP' => ['Pediatric Nephrology', 'PN'],
+        'PNEU' => ['Pediatric Neurology', 'PR'],
+        'PGAS' => ['Pediatric Gastroenterology & Nutrition', 'PG'],
+        'NUTR' => ['Nutrition', 'NT'],
+        'GENP' => ['General Physician', 'GP'],
     ];
 
     public function run(): void
