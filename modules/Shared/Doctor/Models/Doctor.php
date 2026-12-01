@@ -48,11 +48,6 @@ final class Doctor extends Model
         return $this->belongsTo(User::class, 'created_by');
     }
 
-    public function searchableAs(): string
-    {
-        return 'sh_doctors';
-    }
-
     /**
      * @return array{id: int, code: string, name: string}
      */
