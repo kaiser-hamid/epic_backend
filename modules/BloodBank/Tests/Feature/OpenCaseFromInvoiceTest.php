@@ -77,6 +77,8 @@ it('needs "Care of" on a Blood Bank bill and saves nothing without it', function
 it('opens no second case when the same bill form is submitted again', function () {
     $payload = [
         'idempotency_key' => (string) Str::uuid(),
+        'patient_id' => PatientMaster::factory()->create()->id,
+        'delivery_at' => now()->toIso8601String(),
         'items' => [['test_item_id' => $this->pcvItem->test_item_id]],
         'test_type_details' => ['care_type' => 'out'],
     ];

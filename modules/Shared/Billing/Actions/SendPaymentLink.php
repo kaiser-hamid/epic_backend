@@ -7,16 +7,23 @@ use Modules\Shared\Audit\Contracts\AuditLogger;
 use Modules\Shared\Audit\Enums\AuditAction;
 use Modules\Shared\Auth\Models\User;
 use Modules\Shared\Billing\Contracts\PaymentGateway;
+use Modules\Shared\Billing\Data\PaymentLink;
 use Modules\Shared\Billing\Enums\PaymentStatus;
 use Modules\Shared\Billing\Exceptions\PaymentGatewayUnavailable;
 use Modules\Shared\Billing\Exceptions\PaymentLinkNotAllowed;
 use Modules\Shared\Billing\Models\Billing;
 use Modules\Shared\Billing\Queries\ShowInvoice;
+use Modules\Shared\Support\Contracts\RecordLock;
+use Modules\Shared\Support\Exceptions\RequestInProgress;
 
 /**
  * Opens a payment link for an online bill's due and texts it to the patient: right after the bill is saved
- * (by the system, `$actor` null) or on Resend Link. The new link replaces the previous one, and an expired
- * bill waits for payment again. The gateway is called outside the transaction.
+ * (by the system, `$actor` null, `$unlessSent` so a link sent meanwhile is not sent again) or on Resend Link. The
+ * new link replaces the previous one, and an expired bill waits for payment again.
+ *
+ * Only one gateway operation runs per bill at a time (`billing:{id}:gateway`), so a double click or Resend racing
+ * the first send cannot text two links. The gateway is called outside the transaction; the bill is then re-read
+ * under a row lock, so a payment recorded meanwhile is never overwritten.
  */
 final class SendPaymentLink
 {
@@ -24,37 +31,68 @@ final class SendPaymentLink
         private readonly PaymentGateway $gateway,
         private readonly AuditLogger $auditLogger,
         private readonly ShowInvoice $showInvoice,
+        private readonly RecordLock $recordLock,
     ) {}
 
     /**
      * @throws PaymentLinkNotAllowed
      * @throws PaymentGatewayUnavailable
+     * @throws RequestInProgress
      */
-    public function handle(?User $actor, Billing $billing): Billing
+    public function handle(?User $actor, Billing $billing, bool $unlessSent = false): Billing
     {
+        return $this->recordLock->run(
+            "billing:{$billing->id}:gateway",
+            fn (): Billing => $this->send($actor, $billing->id, $unlessSent),
+            seconds: 60,
+        );
+    }
+
+    /**
+     * @throws PaymentLinkNotAllowed
+     * @throws PaymentGatewayUnavailable
+     */
+    private function send(?User $actor, int $billingId, bool $unlessSent): Billing
+    {
+        $billing = Billing::query()->findOrFail($billingId);
+
+        if ($unlessSent && $billing->gateway_reference !== null) {
+            return $this->showInvoice->get($billing);
+        }
+
         if (! $billing->awaitsOnlinePayment()) {
             throw new PaymentLinkNotAllowed;
         }
 
-        $link = $this->gateway->requestPayment($billing->loadMissing('patient')->onlinePaymentRequest());
+        $link = $this->gateway->requestPayment($billing->load('patient')->onlinePaymentRequest());
 
-        DB::transaction(function () use ($actor, $billing, $link): void {
-            $oldValues = $billing->only(['payment_status', 'gateway_reference']);
+        DB::transaction(fn () => $this->record($actor, $billingId, $link));
 
-            $billing->update([
-                'gateway_reference' => $link->reference,
-                'payment_status' => $billing->paid_amount > 0 ? PaymentStatus::PartiallyPaid : PaymentStatus::AwaitingPayment,
-            ]);
+        return $this->showInvoice->get($billing->refresh());
+    }
 
-            $this->auditLogger->record(
-                AuditAction::PaymentLinkSent,
-                $billing,
-                oldValues: $oldValues,
-                newValues: $billing->only(['payment_status', 'gateway_reference']),
-                actor: $actor,
-            );
-        });
+    private function record(?User $actor, int $billingId, PaymentLink $link): void
+    {
+        $billing = Billing::query()->lockForUpdate()->findOrFail($billingId);
 
-        return $this->showInvoice->get($billing);
+        // Paid in full while the gateway was asked: the bill no longer needs a link.
+        if (! $billing->awaitsOnlinePayment()) {
+            return;
+        }
+
+        $oldValues = $billing->only(['payment_status', 'gateway_reference']);
+
+        $billing->update([
+            'gateway_reference' => $link->reference,
+            'payment_status' => $billing->paid_amount > 0 ? PaymentStatus::PartiallyPaid : PaymentStatus::AwaitingPayment,
+        ]);
+
+        $this->auditLogger->record(
+            AuditAction::PaymentLinkSent,
+            $billing,
+            oldValues: $oldValues,
+            newValues: $billing->only(['payment_status', 'gateway_reference']),
+            actor: $actor,
+        );
     }
 }

@@ -12,11 +12,16 @@ use Modules\Shared\Billing\Enums\PaymentStatus;
 use Modules\Shared\Billing\Exceptions\PaymentGatewayUnavailable;
 use Modules\Shared\Billing\Models\Billing;
 use Modules\Shared\Billing\Queries\ShowInvoice;
+use Modules\Shared\Support\Contracts\RecordLock;
+use Modules\Shared\Support\Exceptions\RequestInProgress;
 
 /**
  * Asks the gateway live what an online bill has received (covering a missed or late webhook) and records it:
  * `Paid` once all of it arrived, `Partially paid` for less. Nothing received leaves the bill as it is. The
  * paid amount never goes down and never exceeds the payable. Any other bill is returned unchanged.
+ *
+ * Shares the bill's gateway lock with Resend Link (`billing:{id}:gateway`): a second click waits up to 5 seconds
+ * for the first, then asks the gateway again only if the bill still waits for money.
  */
 final class RefreshInvoicePayment
 {
@@ -24,20 +29,37 @@ final class RefreshInvoicePayment
         private readonly PaymentGateway $gateway,
         private readonly AuditLogger $auditLogger,
         private readonly ShowInvoice $showInvoice,
+        private readonly RecordLock $recordLock,
     ) {}
 
     /**
      * @throws PaymentGatewayUnavailable
+     * @throws RequestInProgress
      */
     public function handle(User $actor, Billing $billing): Billing
     {
+        return $this->recordLock->run(
+            "billing:{$billing->id}:gateway",
+            fn (): Billing => $this->refresh($actor, $billing->id),
+            seconds: 60,
+            waitSeconds: 5,
+        );
+    }
+
+    /**
+     * @throws PaymentGatewayUnavailable
+     */
+    private function refresh(User $actor, int $billingId): Billing
+    {
+        $billing = Billing::query()->findOrFail($billingId);
+
         if (! $billing->awaitsOnlinePayment()) {
             return $this->showInvoice->get($billing);
         }
 
-        $payment = $this->gateway->paymentStatus($billing->loadMissing('patient')->onlinePaymentRequest());
+        $payment = $this->gateway->paymentStatus($billing->load('patient')->onlinePaymentRequest());
 
-        DB::transaction(fn () => $this->record($actor, $billing->id, $payment));
+        DB::transaction(fn () => $this->record($actor, $billingId, $payment));
 
         return $this->showInvoice->get($billing->refresh());
     }

@@ -29,6 +29,7 @@ Route → Controller → Data object (laravel-data validates) → permission che
 - Services: commonly reusable functionality shared across Actions (or modules via `Contracts`). Actions call Services. A Service is not a user-facing use case. External providers (SMS, WhatsApp, LIS) go behind an interface in `Contracts/` and are faked in tests.
 - Data: extend `Spatie\LaravelData\Data` with `#[MapName(SnakeCaseMapper::class)]`; validation lives here; `Optional|type` for partial updates. Never pass raw request arrays to Actions.
 - Queries: read side only, using `spatie/laravel-query-builder` with explicit allowed filters, sorts and includes.
+- Redis guards (`Modules\Shared\Support\Contracts`): create Actions take an `idempotency_key` and run through `IdempotencyGuard`; calls to an external provider for a record run under `RecordLock` (e.g. `billing:{id}:gateway`). They only stop duplicate work; DB unique columns and row locks stay the source of truth. Endpoints get a named rate limiter, not `throttle:N,M`.
 - Events after a DB write implement `ShouldDispatchAfterCommit`. Each side effect is its own queued listener declaring `$queue`, `$tries`, `$backoff`.
 - `final` classes by default. PHP Enums for every status/type/category, cast on the model; no magic strings.
 - No generic repository layer; use Eloquent directly.
@@ -72,7 +73,7 @@ Route → Controller → Data object (laravel-data validates) → permission che
 - Tests: `php artisan test --compact` (Pest; feature, unit, `tests/Arch`)
 - Static analysis: `./vendor/bin/phpstan analyse` (Larastan)
 - Style: `vendor/bin/pint --dirty --format agent`
-- Dev: `php artisan serve`, `php artisan horizon`, `php artisan schedule:work`
+- Dev: `php artisan serve`, `php artisan queue:work redis --queue=payments,sms,documents,search,default`, `php artisan schedule:work`
 
 ## Adding a module
 

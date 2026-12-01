@@ -37,7 +37,7 @@ Route::prefix('auth')->name('auth.')->group(function (): void {
     Route::middleware('erp.auth')->group(function (): void {
         Route::post('logout', [AuthenticatedSessionController::class, 'destroy'])->name('logout');
         Route::get('me', [AuthenticatedSessionController::class, 'show'])->name('me');
-        Route::put('password', [PasswordController::class, 'update'])->middleware('throttle:6,1')->name('password');
+        Route::put('password', [PasswordController::class, 'update'])->middleware('throttle:password')->name('password');
 
         Route::middleware('erp.password-changed')->group(function (): void {
             Route::get('sessions', [SessionController::class, 'index'])->name('sessions.index');
@@ -110,14 +110,14 @@ Route::middleware(['erp.auth', 'erp.password-changed'])->group(function (): void
 
 Route::prefix('billing')->name('billing.')->middleware(['erp.auth', 'erp.password-changed'])->group(function (): void {
     Route::get('invoices', [InvoiceController::class, 'index'])->middleware('can:sh.billing.view')->name('invoices.index');
-    Route::post('invoices', [InvoiceController::class, 'store'])->middleware('can:sh.billing.create')->name('invoices.store');
-    Route::post('invoices/quote', [InvoiceController::class, 'quote'])->middleware('can:sh.billing.create')->name('invoices.quote');
+    Route::post('invoices', [InvoiceController::class, 'store'])->middleware(['can:sh.billing.create', 'throttle:billing-create'])->name('invoices.store');
+    Route::post('invoices/quote', [InvoiceController::class, 'quote'])->middleware(['can:sh.billing.create', 'throttle:billing-quote'])->name('invoices.quote');
     Route::get('patient-types', [PatientTypeController::class, 'index'])->middleware('can:sh.billing.create')->name('patient-types.index');
     Route::get('discount-references/lookup', [DiscountReferenceController::class, 'lookup'])->middleware('can:sh.billing.create')->name('discount-references.lookup');
     Route::get('invoices/{billing}', [InvoiceController::class, 'show'])->middleware('can:view,billing')->name('invoices.show');
     Route::get('invoices/{billing}/preview', [InvoiceController::class, 'preview'])->middleware('can:view,billing')->name('invoices.preview');
     Route::post('invoices/{billing}/print', [InvoiceController::class, 'print'])->middleware('can:print,billing')->name('invoices.print');
     // Each refresh asks the payment gateway live; the form's own cooldown resets on a page reload.
-    Route::post('invoices/{billing}/payment/refresh', [InvoicePaymentController::class, 'refresh'])->middleware(['can:collectPayment,billing', 'throttle:6,1'])->name('invoices.payment.refresh');
-    Route::post('invoices/{billing}/payment/link', [InvoicePaymentController::class, 'resendLink'])->middleware(['can:collectPayment,billing', 'throttle:6,1'])->name('invoices.payment.link');
+    Route::post('invoices/{billing}/payment/refresh', [InvoicePaymentController::class, 'refresh'])->middleware(['can:collectPayment,billing', 'throttle:billing-payment'])->name('invoices.payment.refresh');
+    Route::post('invoices/{billing}/payment/link', [InvoicePaymentController::class, 'resendLink'])->middleware(['can:collectPayment,billing', 'throttle:billing-payment'])->name('invoices.payment.link');
 });

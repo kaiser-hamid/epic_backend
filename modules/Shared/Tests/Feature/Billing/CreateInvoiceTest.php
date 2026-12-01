@@ -217,6 +217,7 @@ it('returns the bill already saved when the same form is submitted again, and re
         'patient' => ['name' => 'Rahim Uddin', 'age_years' => 40],
         'items' => [['test_item_id' => TestItem::factory()->create()->id]],
         'referral' => ['is_self_referral' => true],
+        'delivery_at' => now()->toIso8601String(),
     ];
 
     $first = createInvoice($this, $payload)->assertCreated();
@@ -231,11 +232,30 @@ it('returns the bill already saved when the same form is submitted again, and re
         ->postJson('/api/billing/invoices', [
             ...$payload,
             'patient_type' => 'general',
-            'delivery_at' => now()->toIso8601String(),
             'paid_amount' => 0,
         ])
         ->assertConflict()
         ->assertJson(['code' => 'IDEMPOTENCY_KEY_REUSED']);
+});
+
+it('refuses a saved form resubmitted with different details, but takes a refused one once corrected', function () {
+    $patient = PatientMaster::factory()->create();
+    $testItem = TestItem::factory()->discountPercent(0)->create(['rate' => 100000]);
+    $form = fn (int $paidAmount): array => [
+        'idempotency_key' => '4f0c8a52-3f4e-4b8e-9a51-2d6f1c7e9b10',
+        'patient_id' => $patient->id,
+        'items' => [['test_item_id' => $testItem->id]],
+        'referral' => ['is_self_referral' => true],
+        'delivery_at' => '2026-12-01T18:00:00+06:00',
+        'paid_amount' => $paidAmount,
+    ];
+    $this->travelTo(now()->setDate(2026, 12, 1)->setTime(10, 0));
+
+    createInvoice($this, $form(100001))->assertUnprocessable()->assertJson(['code' => 'PAID_AMOUNT_EXCEEDS_PAYABLE']);
+    createInvoice($this, $form(100000))->assertCreated();
+    createInvoice($this, $form(50000))->assertConflict()->assertJson(['code' => 'IDEMPOTENCY_KEY_MISMATCH']);
+
+    expect(Billing::sole()->paid_amount)->toBe(100000);
 });
 
 it('uses a typed vendor invoice number, which must be unused', function () {

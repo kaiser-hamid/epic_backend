@@ -5,6 +5,7 @@ namespace Modules\Shared\Billing\Database\Seeders;
 use Illuminate\Database\Seeder;
 use Modules\Shared\Billing\Enums\PatientType;
 use Modules\Shared\Billing\Models\DiscountPolicy;
+use Modules\Shared\Billing\Queries\ListPatientTypes;
 use Modules\Shared\TestCatalog\Enums\DiscountGroup;
 
 /**
@@ -48,6 +49,8 @@ final class DiscountPolicySeeder extends Seeder
         [14, 'CONCERN_DOCTOR_SPECIAL', 'Special Rate for Concern Doctors (Thesis/Study & Research)', PatientType::Doctor, null],
     ];
 
+    public function __construct(private readonly ListPatientTypes $patientTypes) {}
+
     public function run(): void
     {
         foreach (self::POLICIES as [$sortOrder, $code, $name, $patientType, $percents]) {
@@ -66,5 +69,7 @@ final class DiscountPolicySeeder extends Seeder
                 'is_active' => $percents !== null,
             ]);
         }
+
+        $this->patientTypes->forget();
     }
 }

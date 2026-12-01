@@ -3,6 +3,7 @@
 namespace Modules\Shared\Billing\Actions;
 
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\Shared\Audit\Contracts\AuditLogger;
@@ -35,6 +36,9 @@ use Modules\Shared\Branch\Contracts\CurrentBranch;
 use Modules\Shared\Branch\Models\Branch;
 use Modules\Shared\Patient\Actions\RegisterPatient;
 use Modules\Shared\Patient\Models\PatientMaster;
+use Modules\Shared\Support\Contracts\IdempotencyGuard;
+use Modules\Shared\Support\Exceptions\IdempotencyKeyMismatch;
+use Modules\Shared\Support\Exceptions\RequestInProgress;
 use Modules\Shared\TestCatalog\Enums\TestType;
 use Spatie\LaravelData\Data;
 
@@ -69,6 +73,7 @@ final class CreateInvoice
         private readonly ShowInvoice $showInvoice,
         private readonly DiscountReferenceDirectory $discountReferences,
         private readonly iterable $testTypeHandlers,
+        private readonly IdempotencyGuard $idempotency,
     ) {}
 
     /**
@@ -79,11 +84,34 @@ final class CreateInvoice
      * @throws InvoiceNoTaken
      * @throws PaidAmountExceedsPayable
      * @throws ValidationException
+     * @throws IdempotencyKeyMismatch
+     * @throws RequestInProgress
      */
     public function handle(User $actor, CreateInvoiceData $data): Billing
     {
         $branch = $this->currentBranch->get() ?? throw new BranchInactive;
 
+        return $this->idempotency->once(
+            'sh.billing.create',
+            $actor->id,
+            $data->idempotencyKey,
+            Arr::except($data->toArray(), 'idempotency_key'),
+            fn (): Billing => $this->create($actor, $data, $branch),
+        );
+    }
+
+    /**
+     * Runs once per form at a time (see IdempotencyGuard); a resubmitted form finds its bill already saved.
+     *
+     * @throws IdempotencyKeyReused
+     * @throws DiscountPolicyNotAllowed
+     * @throws DueNotAllowed
+     * @throws InvoiceNoTaken
+     * @throws PaidAmountExceedsPayable
+     * @throws ValidationException
+     */
+    private function create(User $actor, CreateInvoiceData $data, Branch $branch): Billing
+    {
         $saved = $this->savedUnderKey($actor, $data->idempotencyKey);
 
         if ($saved !== null) {
@@ -109,10 +137,33 @@ final class CreateInvoice
         try {
             $billing = DB::transaction(fn (): Billing => $this->save($actor, $data, $branch, $priced, $reference, $handlers, $details));
         } catch (UniqueConstraintViolationException $exception) {
-            return $this->savedUnderKey($actor, $data->idempotencyKey) ?? throw $exception;
+            return $this->afterUniqueViolation($actor, $data, $exception);
         }
 
         return $this->showInvoice->get($billing);
+    }
+
+    /**
+     * A clash on save that the checks before it could not see: the same form saved meanwhile (when the guard ran
+     * without Redis) answers with its bill, and a typed vendor number taken meanwhile is refused. Any other clash is
+     * unexpected and rethrown.
+     *
+     * @throws IdempotencyKeyReused
+     * @throws InvoiceNoTaken
+     */
+    private function afterUniqueViolation(User $actor, CreateInvoiceData $data, UniqueConstraintViolationException $exception): Billing
+    {
+        $saved = $this->savedUnderKey($actor, $data->idempotencyKey);
+
+        if ($saved !== null) {
+            return $saved;
+        }
+
+        if ($data->invoiceNo !== null && Billing::withTrashed()->where('invoice_no', $data->invoiceNo)->exists()) {
+            throw new InvoiceNoTaken;
+        }
+
+        throw $exception;
     }
 
     /**

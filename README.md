@@ -33,9 +33,9 @@ The system is a **modular monolith**: one Laravel application, one PostgreSQL da
 | Language | PHP 8.4.26 |
 | Framework | Laravel 13 |
 | Database | PostgreSQL 18.6 |
-| Cache / Queue / Session / Locks | Redis |
+| Cache / Queue / Locks / Rate limits | Redis |
 | Web server | Nginx + PHP-FPM |
-| Queue monitoring | Laravel Horizon |
+| Queue workers | `queue:work` under Supervisor |
 | DTO & validation | `spatie/laravel-data` |
 | List filtering & sorting | `spatie/laravel-query-builder` |
 | Authentication | `laravel/sanctum` (SPA cookie sessions for the Next.js frontend) |
@@ -447,7 +447,7 @@ Run locally:
 
 ```bash
 php artisan serve
-php artisan horizon          # queue workers
+php artisan queue:work redis --queue=payments,sms,documents,search,default   # queue workers
 php artisan schedule:work    # scheduler
 ```
 
@@ -459,24 +459,37 @@ php artisan schedule:work    # scheduler
 
 | Queue | Used for | Priority |
 |---|---|---|
-| `documents` | PDF generation, WhatsApp documents | Hight |
+| `payments` | Payment gateway calls: texting an online bill's payment link | Highest |
+| `sms` | SMS notifications | High |
+| `documents` | PDF generation, WhatsApp documents | High |
 | `search` | Scout search-index updates (Meilisearch) | Normal |
 | `default` | Everything else | Normal |
 
-Cache and queue run on Redis (`CACHE_STORE=redis`, `QUEUE_CONNECTION=redis`); sessions stay in the database so users can see and revoke their devices. Redis queue jobs are dispatched after the transaction commits (`after_commit`).
+Cache and queue run on Redis (`CACHE_STORE=redis`, `QUEUE_CONNECTION=redis`); sessions stay in the database so users can see and revoke their devices. Redis queue jobs are dispatched after the transaction commits (`after_commit`). Idle workers block on Redis for 5 seconds (`REDIS_QUEUE_BLOCK_FOR`) instead of polling. Every job's `$timeout` must stay below `retry_after` (90 seconds).
 
-Worker order (also configured in Horizon):
+Worker order:
 
 ```bash
-php artisan queue:work redis --queue=sms,documents,search,default
+php artisan queue:work redis --queue=payments,sms,documents,search,default
 ```
 
-In production, Horizon runs under Supervisor and is restarted on every deploy (`php artisan horizon:terminate`). Horizon needs `pcntl`, which Windows lacks, so on a Windows dev machine run the `queue:work` command above instead.
+In production the same command runs under Supervisor with `--max-time=3600` (workers recycle hourly), and `php artisan queue:restart` runs on every deploy. Failed jobs are pruned after 7 days (`queue:prune-failed`, scheduled daily).
+
+### Redis in the code
+
+Redis removes duplicate work and duplicate side effects. It is never the only guard for money or medical records: unique columns and row locks in Postgres stay the source of truth. If Redis is unreachable, locks and idempotency checks are skipped with a logged warning, and the database guards still hold.
+
+- **`RecordLock`** (`Modules\Shared\Support\Contracts`): one operation per key at a time across web and queue workers, otherwise `409 REQUEST_IN_PROGRESS`. Billing holds `billing:{id}:gateway` around every payment gateway call (Resend Link, payment refresh, the queued first link).
+- **`IdempotencyGuard`**: create forms send an `idempotency_key`. Resubmissions under one key run one at a time; the same details return the saved record, and different details get `409 IDEMPOTENCY_KEY_MISMATCH`. A submission refused by a business rule can be corrected and resent under the same key. Used by `CreateInvoice`.
+- **Named rate limiters** (`SharedServiceProvider`): `login`, `login-branches`, `password`, `billing-create`, `billing-quote`, and `billing-payment` (per bill and per user).
+- **Cache**: small reference data only, always with a TTL and an explicit `forget()` from whatever writes it (the bill form's discount policies). Prices, bills and permissions are never cached. Invoice numbers stay on a Postgres row lock: a Redis counter would leave gaps when a bill rolls back.
+- Two first prints of the same document at once are serialized with a Postgres advisory lock in `EloquentPrintLogger`, not Redis: the lock must last until the transaction commits.
 
 #### Redis setup
 
 - **Windows (dev)**: install [Memurai Developer](https://www.memurai.com/get-memurai) (Redis-compatible Windows service on `127.0.0.1:6379`). Add the phpredis extension: download `php_redis.dll` (PECL `redis` 6.x, PHP 8.4, **TS x64**) from https://downloads.php.net/~windows/pecl/releases/redis/, copy it to the PHP `ext` folder and add `extension=redis` to `php.ini`. Check with `php -m | findstr redis` and `memurai-cli ping`.
 - **Linux (prod)**: `apt install redis-server php8.4-redis`; keep `bind 127.0.0.1` and set `requirepass` (then `REDIS_PASSWORD` in `.env`).
+- **Memory policy**: queued jobs live in the same Redis as the cache, so set `maxmemory-policy noeviction` (or `volatile-lru`, since every cache key has a TTL). An `allkeys-*` policy can silently evict queued jobs under memory pressure.
 
 ### Search (Meilisearch)
 
@@ -499,7 +512,7 @@ php artisan scout:import "Modules\Shared\Doctor\Models\Doctor"
 | Vendor invoice reconciliation report | Daily |
 | Blood unit expiry alerts | Every hour |
 | Database backup | Daily (plus continuous WAL archiving) |
-| Prune old Horizon / temp files | Daily |
+| Prune failed queue jobs older than 7 days / temp files | Daily |
 
 ---
 
@@ -555,9 +568,9 @@ Every pull request must pass: Pint, Larastan, all Pest tests. Safety-critical lo
 - [ ] `composer install --no-dev --optimize-autoloader`
 - [ ] `php artisan migrate --force`
 - [ ] `php artisan optimize` (config, route, event, view cache)
-- [ ] `php artisan horizon:terminate` (workers restart with new code)
+- [ ] `php artisan queue:restart` (workers restart with new code)
 - [ ] Verify the latest backup exists and a restore was tested this month
-- [ ] Check Sentry and Horizon dashboards after deploy
+- [ ] Check Sentry and the failed jobs (`php artisan queue:failed`) after deploy
 
 ### Backups
 

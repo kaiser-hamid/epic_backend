@@ -1,12 +1,16 @@
 <?php
 
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Modules\Shared\Auth\Models\User;
+use Modules\Shared\Billing\Actions\SendPaymentLink;
 use Modules\Shared\Billing\Contracts\PaymentGateway;
 use Modules\Shared\Billing\Data\GatewayPayment;
 use Modules\Shared\Billing\Data\PaymentLink;
 use Modules\Shared\Billing\Enums\PaymentStatus;
+use Modules\Shared\Billing\Events\OnlineInvoiceIssued;
+use Modules\Shared\Billing\Exceptions\PaymentLinkNotAllowed;
 use Modules\Shared\Billing\Models\Billing;
 use Modules\Shared\Billing\Models\BillingItem;
 use Modules\Shared\Billing\Models\BillingReferral;
@@ -62,15 +66,20 @@ function awaitingOnlineInvoice(TestCase $test): Billing
 
 it('saves an online bill waiting for payment and texts one payment link, even when the form is resubmitted', function () {
     $this->gateway->shouldReceive('requestPayment')->once()->andReturn(new PaymentLink('LINK-1', 'https://pay.test/LINK-1'));
-    $key = (string) Str::uuid();
+    $form = [
+        'idempotency_key' => (string) Str::uuid(),
+        'items' => [['test_item_id' => TestItem::factory()->create(['rate' => 50000])->id]],
+        'referral' => ['doctor_id' => Doctor::factory()->create()->id],
+        'delivery_at' => now()->toIso8601String(),
+    ];
 
-    createOnlineInvoice($this, ['idempotency_key' => $key])
+    createOnlineInvoice($this, $form)
         ->assertCreated()
         ->assertJsonPath('data.payment_method', 'online')
         ->assertJsonPath('data.payment_status', 'awaiting_payment')
         ->assertJsonPath('data.paid_amount', 0)
         ->assertJsonPath('data.allowed_actions', ['refresh', 'resend_link']);
-    createOnlineInvoice($this, ['idempotency_key' => $key])->assertOk();
+    createOnlineInvoice($this, $form)->assertOk();
 
     expect(Billing::sole()->gateway_reference)->toBe('LINK-1');
 });
@@ -129,4 +138,50 @@ it('resends the link of an expired online bill, but not of a paid one', function
 
     $billing->update(['paid_amount' => 50000, 'payment_status' => PaymentStatus::Paid]);
     $resend()->assertUnprocessable()->assertJson(['code' => 'PAYMENT_LINK_NOT_ALLOWED']);
+});
+
+it('refuses Resend Link while the bill is already talking to the gateway', function () {
+    $billing = awaitingOnlineInvoice($this);
+    $this->gateway->shouldNotReceive('requestPayment');
+    Cache::lock("lock:billing:{$billing->id}:gateway", 60)->get();
+
+    signInToBranch($this, $this->cashier, $this->branch)
+        ->postJson("/api/billing/invoices/{$billing->id}/payment/link")
+        ->assertConflict()
+        ->assertJson(['code' => 'REQUEST_IN_PROGRESS']);
+});
+
+it('leaves the first payment link to a Resend Link already under way instead of expiring it', function () {
+    $billing = awaitingOnlineInvoice($this);
+    $billing->update(['gateway_reference' => null]);
+    $this->gateway->shouldNotReceive('requestPayment');
+    Cache::lock("lock:billing:{$billing->id}:gateway", 60)->get();
+
+    OnlineInvoiceIssued::dispatch($billing->id);
+
+    expect($billing->refresh()->payment_status)->toBe(PaymentStatus::AwaitingPayment);
+});
+
+it('does not reopen a bill paid while Resend Link was on its way', function () {
+    $billing = awaitingOnlineInvoice($this);
+    Billing::query()->whereKey($billing->id)->update(['paid_amount' => 50000, 'payment_status' => PaymentStatus::Paid]);
+    $this->gateway->shouldNotReceive('requestPayment');
+
+    expect(fn () => app(SendPaymentLink::class)->handle($this->cashier, $billing))->toThrow(PaymentLinkNotAllowed::class)
+        ->and($billing->refresh()->payment_status)->toBe(PaymentStatus::Paid);
+});
+
+it('limits payment refreshes per bill, leaving the cashier\'s other bills free', function () {
+    $billing = awaitingOnlineInvoice($this);
+    $otherBilling = awaitingOnlineInvoice($this);
+    $this->gateway->shouldReceive('paymentStatus')->andReturn(new GatewayPayment(0, null));
+    $refresh = fn (Billing $bill) => signInToBranch($this, $this->cashier, $this->branch)
+        ->postJson("/api/billing/invoices/{$bill->id}/payment/refresh");
+
+    foreach (range(1, 6) as $attempt) {
+        $refresh($billing)->assertOk();
+    }
+
+    $refresh($billing)->assertTooManyRequests()->assertJson(['code' => 'TOO_MANY_ATTEMPTS']);
+    $refresh($otherBilling)->assertOk();
 });

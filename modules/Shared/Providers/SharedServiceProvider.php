@@ -3,6 +3,7 @@
 namespace Modules\Shared\Providers;
 
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\ResourceCollection;
@@ -61,7 +62,11 @@ use Modules\Shared\Rbac\Services\BranchAccessChecker;
 use Modules\Shared\Rbac\Services\PermissionRegistry;
 use Modules\Shared\Support\Actions\ResetTransactionalData;
 use Modules\Shared\Support\Console\ResetTransactionalDataCommand;
+use Modules\Shared\Support\Contracts\IdempotencyGuard;
+use Modules\Shared\Support\Contracts\RecordLock;
 use Modules\Shared\Support\Contracts\TransactionalData;
+use Modules\Shared\Support\Services\CacheIdempotencyGuard;
+use Modules\Shared\Support\Services\CacheRecordLock;
 use Modules\Shared\Support\Services\SharedTransactionalData;
 
 final class SharedServiceProvider extends ServiceProvider
@@ -83,6 +88,8 @@ final class SharedServiceProvider extends ServiceProvider
         PaymentGateway::class => PlaceholderPaymentGateway::class,
         DiscountReferenceDirectory::class => StaticDiscountReferenceDirectory::class,
         PatientDirectory::class => EloquentPatientDirectory::class,
+        RecordLock::class => CacheRecordLock::class,
+        IdempotencyGuard::class => CacheIdempotencyGuard::class,
     ];
 
     /**
@@ -142,6 +149,7 @@ final class SharedServiceProvider extends ServiceProvider
 
         $this->bootAuthorization();
         $this->bootAuthentication($router);
+        $this->bootBillingRateLimits();
         $this->bootPagination();
 
         if ($this->app->runningInConsole()) {
@@ -183,6 +191,29 @@ final class SharedServiceProvider extends ServiceProvider
         });
     }
 
+    /**
+     * Each billing action has its own bucket. Payment refresh and Resend Link are counted per bill, so one stuck
+     * bill cannot block the counter's other bills, under a per-user ceiling. The quote runs on every bill form
+     * change. Throttling runs before route model binding, so `billing` may still be the raw id.
+     */
+    private function bootBillingRateLimits(): void
+    {
+        RateLimiter::for('billing-create', fn (Request $request): Limit => Limit::perMinute(30)->by((string) $request->user()?->getAuthIdentifier()));
+
+        RateLimiter::for('billing-quote', fn (Request $request): Limit => Limit::perMinute(120)->by((string) $request->user()?->getAuthIdentifier()));
+
+        RateLimiter::for('billing-payment', function (Request $request): array {
+            $userId = (string) $request->user()?->getAuthIdentifier();
+            $billing = $request->route('billing');
+            $billingId = $billing instanceof Model ? $billing->getKey() : $billing;
+
+            return [
+                Limit::perMinute(6)->by($userId.'|'.$billingId),
+                Limit::perMinute(60)->by($userId),
+            ];
+        });
+    }
+
     private function bootAuthentication(Router $router): void
     {
         $this->app->make(SessionManager::class)->extend('database', function ($app): BranchAwareDatabaseSessionHandler {
@@ -200,6 +231,8 @@ final class SharedServiceProvider extends ServiceProvider
         ]);
 
         RateLimiter::for('login-branches', fn (Request $request): Limit => Limit::perMinute(10)->by($request->ip()));
+
+        RateLimiter::for('password', fn (Request $request): Limit => Limit::perMinute(6)->by((string) $request->user()?->getAuthIdentifier()));
 
         $router->aliasMiddleware('erp.active', EnsureUserIsActive::class);
         $router->aliasMiddleware('erp.branch', EnsureBranchSession::class);
