@@ -1,5 +1,6 @@
 <?php
 
+use Illuminate\Support\Str;
 use Modules\BloodBank\Enums\BloodBankAuditAction;
 use Modules\BloodBank\Enums\BloodBankPermission;
 use Modules\BloodBank\Enums\CaseDonorStatus;
@@ -35,7 +36,7 @@ beforeEach(function () {
     ]);
 
     $this->addDonor = fn (array $payload, ?PatientCase $case = null) => signInToBranch($this, $this->executive, $this->branch)
-        ->postJson('/api/blood-bank/cases/'.($case ?? $this->case)->id.'/donors', $payload);
+        ->postJson('/api/blood-bank/cases/'.($case ?? $this->case)->id.'/donors', ['idempotency_key' => (string) Str::uuid(), ...$payload]);
 });
 
 it('adds a returning donor under a bill already saved for the case\'s patient, without billing anything', function () {
@@ -95,6 +96,24 @@ it('registers a new donor and adds them in the same request', function () {
         ->assertJsonPath('data.donors.1.donor.name', 'Selim Reza');
 
     expect(Donor::where('phone', '01811000000')->sole()->caseDonors()->sole()->case_id)->toBe($this->case->id);
+});
+
+it('registers a new donor once when the form is submitted twice, and refuses the key with other details', function () {
+    ($this->donorBill)();
+    $form = [
+        'idempotency_key' => (string) Str::uuid(),
+        'invoice_no' => 'NB2611020007',
+        'donor' => ['name' => 'Selim Reza', 'age' => 30, 'phone' => '01811000000'],
+    ];
+
+    ($this->addDonor)($form)->assertCreated();
+    ($this->addDonor)($form)->assertCreated()->assertJsonCount(2, 'data.donors');
+    ($this->addDonor)([...$form, 'invoice_no' => 'NB2611020001'])
+        ->assertConflict()
+        ->assertJson(['code' => 'IDEMPOTENCY_KEY_MISMATCH']);
+
+    expect(Donor::where('phone', '01811000000')->count())->toBe(1)
+        ->and(CaseDonor::where('case_id', $this->case->id)->count())->toBe(2);
 });
 
 it('refuses a bill that cannot belong to this case and leaves nothing behind', function (Closure $bill, string $code) {

@@ -48,7 +48,7 @@ final class EloquentPrintLogger implements PrintLogger
      */
     private function serializePrintsOf(BackedEnum $documentType, Model $printable): void
     {
-        $connection = PrintLog::query()->getConnection();
+        $connection = (new PrintLog)->getConnection();
 
         if ($connection->getDriverName() !== 'pgsql') {
             return;

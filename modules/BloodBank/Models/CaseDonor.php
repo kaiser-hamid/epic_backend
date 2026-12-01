@@ -16,7 +16,7 @@ use Modules\BloodBank\Enums\CaseDonorStatus;
 use Modules\Shared\Auth\Models\User;
 
 #[Table('bb_case_donors')]
-#[Fillable(['case_id', 'donor_id', 'source', 'unit_id', 'billing_id', 'sequence_no', 'status', 'deferral_reason', 'assessed_by', 'assessed_at'])]
+#[Fillable(['case_id', 'donor_id', 'source', 'unit_id', 'billing_id', 'sequence_no', 'status', 'deferral_reason', 'assessed_by', 'assessed_at', 'idempotency_key'])]
 #[UseFactory(CaseDonorFactory::class)]
 final class CaseDonor extends Model
 {

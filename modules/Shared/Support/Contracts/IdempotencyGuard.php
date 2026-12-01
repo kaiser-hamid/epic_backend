@@ -20,6 +20,9 @@ interface IdempotencyGuard
      * @param  string  $scope  what is being created, e.g. `sh.billing.create`
      * @param  array<array-key, mixed>  $payload  the submitted details, without the key itself
      * @param  Closure(): TResult  $work
+     *
+     * @param-immediately-invoked-callable $work
+     *
      * @return TResult
      *
      * @throws IdempotencyKeyMismatch

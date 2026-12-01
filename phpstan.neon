@@ -1,0 +1,30 @@
+includes:
+    - vendor/larastan/larastan/extension.neon
+
+parameters:
+    level: 5
+    # Models declare `casts(): array<string, string>`; read the returned array itself so enum casts are known.
+    parseModelCastsMethod: true
+    paths:
+        - app
+        - modules
+        - bootstrap/app.php
+        - config
+        - routes
+        - database
+    excludePaths:
+        - modules/*/Tests/*
+    # Module migrations live outside database/migrations; Larastan reads model columns from them.
+    databaseMigrationsPath:
+        - database/migrations
+        - modules/BloodBank/Database/Migrations
+        - modules/Shared/Audit/Database/Migrations
+        - modules/Shared/Auth/Database/Migrations
+        - modules/Shared/Billing/Database/Migrations
+        - modules/Shared/Branch/Database/Migrations
+        - modules/Shared/Doctor/Database/Migrations
+        - modules/Shared/Numbering/Database/Migrations
+        - modules/Shared/Patient/Database/Migrations
+        - modules/Shared/Printing/Database/Migrations
+        - modules/Shared/Rbac/Database/Migrations
+        - modules/Shared/TestCatalog/Database/Migrations

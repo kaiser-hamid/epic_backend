@@ -35,6 +35,8 @@ return new class extends Migration
             $table->text('deferral_reason')->nullable();
             $table->foreignId('assessed_by')->nullable()->constrained('users');
             $table->timestampTz('assessed_at')->nullable();
+            // The Add donor form's key: a resubmitted form finds this row instead of adding the donor again.
+            $table->uuid('idempotency_key')->nullable()->unique();
             $table->timestampsTz();
 
             $table->unique(['case_id', 'donor_id']);

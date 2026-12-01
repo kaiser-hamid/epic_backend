@@ -16,6 +16,9 @@ interface RecordLock
      * @template TResult
      *
      * @param  Closure(): TResult  $work
+     *
+     * @param-immediately-invoked-callable $work
+     *
      * @param  int  $seconds  how long the lock lives if the worker dies while holding it
      * @param  int  $waitSeconds  how long to wait for the lock before giving up; 0 gives up at once
      * @return TResult
