@@ -167,7 +167,7 @@ The branch is fixed for the session; working elsewhere means signing out and in 
    4. Session branch missing → deny.
    5. Row exists in `sh_user_branch_permissions` for (user, session branch, permission) → allow.
 2. Records with a `branch_id` also go through their Policy, which calls `AccessChecker::allowsOnRecord()`: the record's branch must equal the session branch, then the same check as above.
-3. No cache: a saved grant applies on the user's very next request.
+3. No cache across requests: a saved grant applies on the user's very next request. Within one request the session branch, its modules and the user's grants there are read once and answered from memory (scoped services, reset when the next request starts).
 
 Abilities that are not catalog names fall through to Policies as usual.
 

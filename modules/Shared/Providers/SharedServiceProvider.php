@@ -3,6 +3,7 @@
 namespace Modules\Shared\Providers;
 
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\Request;
@@ -79,9 +80,6 @@ final class SharedServiceProvider extends ServiceProvider
         PdfRenderer::class => MpdfRenderer::class,
         LabelRenderer::class => FileLabelRenderer::class,
         AuditLogger::class => EloquentAuditLogger::class,
-        CurrentBranch::class => SessionCurrentBranch::class,
-        BranchModules::class => DatabaseBranchModules::class,
-        AccessChecker::class => BranchAccessChecker::class,
         NumberGenerator::class => DatabaseNumberGenerator::class,
         InvoiceDirectory::class => EloquentInvoiceDirectory::class,
         // Swap for the payment relay service's client once it exists.
@@ -100,10 +98,34 @@ final class SharedServiceProvider extends ServiceProvider
     ];
 
     /**
+     * Services that remember what they read for the rest of one request (the session's branch, its modules, a
+     * user's grants). Never cached across requests.
+     *
+     * @var array<class-string, class-string>
+     */
+    private const array PER_REQUEST = [
+        CurrentBranch::class => SessionCurrentBranch::class,
+        BranchModules::class => DatabaseBranchModules::class,
+        AccessChecker::class => BranchAccessChecker::class,
+    ];
+
+    /**
      * Modules that open their own record from a bill of their test type tag an `InvoiceTestTypeHandler`.
      */
     public function register(): void
     {
+        foreach (self::PER_REQUEST as $abstract => $concrete) {
+            $this->app->scoped($abstract, $concrete);
+        }
+
+        // A new request starts with empty memos, also when one app serves several requests (tests, Octane).
+        // Queue workers already reset scoped services before each job.
+        $this->app->rebinding('request', function (Application $app): void {
+            foreach (array_keys(self::PER_REQUEST) as $abstract) {
+                $app->forgetInstance($abstract);
+            }
+        });
+
         $this->app->when(CreateInvoice::class)
             ->needs('$testTypeHandlers')
             ->giveTagged(InvoiceTestTypeHandler::TAG);

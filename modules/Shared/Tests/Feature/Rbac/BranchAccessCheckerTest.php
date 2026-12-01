@@ -32,6 +32,14 @@ it('forbids the route in another branch session for the same permission', functi
         ->assertExactJson(['message' => 'This action is unauthorized.', 'code' => 'FORBIDDEN']);
 });
 
+it('applies a grant saved after a refused request on the very next request', function () {
+    signInToBranch($this, $this->user, $this->branchA)->getJson('/api/access/users')->assertForbidden();
+
+    grantInBranch($this->user, $this->branchA, SharedPermission::UserView);
+
+    signInToBranch($this, $this->user, $this->branchA)->getJson('/api/access/users')->assertOk();
+});
+
 it('refuses records of another branch even when the user holds the permission there too', function () {
     grantInBranch($this->user, $this->branchA, SharedPermission::UserView);
     grantInBranch($this->user, $this->branchB, SharedPermission::UserView);

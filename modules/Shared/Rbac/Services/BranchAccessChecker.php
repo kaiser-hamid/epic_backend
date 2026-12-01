@@ -12,9 +12,15 @@ use Modules\Shared\Rbac\Models\UserBranchPermission;
 /**
  * A permission of an optional module (e.g. Blood Bank) allows nothing in a branch that does not run that
  * module, not even for a super admin; grants left over from before the module was switched off stay inert.
+ *
+ * Bound per request (scoped): a user's grants in a branch are read once per request and then answered from
+ * memory. Nothing is cached across requests, so a saved grant applies on the user's very next request.
  */
 final class BranchAccessChecker implements AccessChecker
 {
+    /** @var array<string, list<string>> "user id|branch id" => granted permission names, by name */
+    private array $granted = [];
+
     public function __construct(
         private readonly CurrentBranch $currentBranch,
         private readonly PermissionRegistry $registry,
@@ -42,11 +48,7 @@ final class BranchAccessChecker implements AccessChecker
             return false;
         }
 
-        return UserBranchPermission::query()
-            ->where('user_id', $user->getKey())
-            ->where('branch_id', $branchId)
-            ->whereRelation('permission', 'name', $name)
-            ->exists();
+        return in_array($name, $this->grantedNames($user, $branchId), true);
     }
 
     public function allowsOnRecord(User $user, BackedEnum|string $permission, int $recordBranchId): bool
@@ -62,16 +64,7 @@ final class BranchAccessChecker implements AccessChecker
 
     public function permissionsIn(User $user, int $branchId): array
     {
-        $names = $user->is_super_admin
-            ? $this->registry->names()
-            : UserBranchPermission::query()
-                ->join('sh_permissions', 'sh_permissions.id', '=', 'sh_user_branch_permissions.permission_id')
-                ->where('sh_user_branch_permissions.user_id', $user->getKey())
-                ->where('sh_user_branch_permissions.branch_id', $branchId)
-                ->orderBy('sh_permissions.name')
-                ->pluck('sh_permissions.name')
-                ->all();
-
+        $names = $user->is_super_admin ? $this->registry->names() : $this->grantedNames($user, $branchId);
         $enabledModules = $this->branchModules->enabledIn($branchId);
 
         return array_values(array_filter($names, function (string $name) use ($enabledModules): bool {
@@ -79,6 +72,20 @@ final class BranchAccessChecker implements AccessChecker
 
             return $module === null || in_array($module, $enabledModules, true);
         }));
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function grantedNames(User $user, int $branchId): array
+    {
+        return $this->granted[$user->getKey().'|'.$branchId] ??= UserBranchPermission::query()
+            ->join('sh_permissions', 'sh_permissions.id', '=', 'sh_user_branch_permissions.permission_id')
+            ->where('sh_user_branch_permissions.user_id', $user->getKey())
+            ->where('sh_user_branch_permissions.branch_id', $branchId)
+            ->orderBy('sh_permissions.name')
+            ->pluck('sh_permissions.name')
+            ->all();
     }
 
     private function moduleRunsIn(string $permission, int $branchId): bool

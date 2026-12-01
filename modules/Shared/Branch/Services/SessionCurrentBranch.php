@@ -6,9 +6,15 @@ use Illuminate\Http\Request;
 use Modules\Shared\Branch\Contracts\CurrentBranch;
 use Modules\Shared\Branch\Models\Branch;
 
+/**
+ * Bound per request (scoped): the session's branch is loaded once per request, however many middleware,
+ * Actions and Policies ask for it.
+ */
 final class SessionCurrentBranch implements CurrentBranch
 {
     public const SESSION_KEY = 'branch_id';
+
+    private ?Branch $branch = null;
 
     public function __construct(private readonly Request $request) {}
 
@@ -27,6 +33,14 @@ final class SessionCurrentBranch implements CurrentBranch
     {
         $branchId = $this->id();
 
-        return $branchId === null ? null : Branch::query()->find($branchId);
+        if ($branchId === null) {
+            return null;
+        }
+
+        if ($this->branch?->getKey() !== $branchId) {
+            $this->branch = Branch::query()->find($branchId);
+        }
+
+        return $this->branch;
     }
 }
