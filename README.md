@@ -388,7 +388,8 @@ The existing vendor system has no API or database access. Until it is replaced:
 - PHP 8.4 with extensions: `pdo_pgsql`, `pgsql`, `redis`, `mbstring`, `xml`, `curl`, `zip`, `bcmath`, `intl`, `gd`
 - Composer 2
 - PostgreSQL 18.6
-- Redis
+- Redis (Memurai on Windows dev, see [Redis setup](#redis-setup))
+- Meilisearch (see [Search](#search-meilisearch))
 
 ### Setup
 
@@ -459,15 +460,37 @@ php artisan schedule:work    # scheduler
 | Queue | Used for | Priority |
 |---|---|---|
 | `documents` | PDF generation, WhatsApp documents | Hight |
+| `search` | Scout search-index updates (Meilisearch) | Normal |
 | `default` | Everything else | Normal |
+
+Cache and queue run on Redis (`CACHE_STORE=redis`, `QUEUE_CONNECTION=redis`); sessions stay in the database so users can see and revoke their devices. Redis queue jobs are dispatched after the transaction commits (`after_commit`).
 
 Worker order (also configured in Horizon):
 
 ```bash
-php artisan queue:work redis --queue=sms,documents,default
+php artisan queue:work redis --queue=sms,documents,search,default
 ```
 
-In production, Horizon runs under Supervisor and is restarted on every deploy (`php artisan horizon:terminate`).
+In production, Horizon runs under Supervisor and is restarted on every deploy (`php artisan horizon:terminate`). Horizon needs `pcntl`, which Windows lacks, so on a Windows dev machine run the `queue:work` command above instead.
+
+#### Redis setup
+
+- **Windows (dev)**: install [Memurai Developer](https://www.memurai.com/get-memurai) (Redis-compatible Windows service on `127.0.0.1:6379`). Add the phpredis extension: download `php_redis.dll` (PECL `redis` 6.x, PHP 8.4, **TS x64**) from https://downloads.php.net/~windows/pecl/releases/redis/, copy it to the PHP `ext` folder and add `extension=redis` to `php.ini`. Check with `php -m | findstr redis` and `memurai-cli ping`.
+- **Linux (prod)**: `apt install redis-server php8.4-redis`; keep `bind 127.0.0.1` and set `requirepass` (then `REDIS_PASSWORD` in `.env`).
+
+### Search (Meilisearch)
+
+Typo-tolerant search runs on a self-hosted [Meilisearch](https://github.com/meilisearch/meilisearch) through Laravel Scout. Today only the referring-doctor picker (`GET /api/doctors/lookup`) uses it; index settings (searchable attributes, typo rules, name synonyms) are in `config/scout.php`. Index updates go through the `search` queue after the transaction commits. If Meilisearch is down, the doctor picker falls back to a plain database match and logs a warning. Tests use Scout's `collection` driver and need no Meilisearch.
+
+- **Windows (dev)**: download `meilisearch-windows-amd64.exe` from the [releases page](https://github.com/meilisearch/meilisearch/releases) and run it: `meilisearch-windows-amd64.exe --master-key=<dev key> --db-path ./meili_data`. Put the same key in `MEILISEARCH_KEY`.
+- **Linux (prod)**: install the binary and run it under systemd with `--env production --master-key <16+ bytes> --http-addr 127.0.0.1:7700 --db-path /var/lib/meilisearch`. Keep it reachable only from the app server.
+
+After a fresh install, a `migrate:fresh --seed`, or a change to the index settings:
+
+```bash
+php artisan scout:sync-index-settings
+php artisan scout:import "Modules\Shared\Doctor\Models\Doctor"
+```
 
 ### Scheduled tasks
 

@@ -11,7 +11,8 @@ use Modules\Shared\Doctor\Services\DoctorCode;
 /**
  * 500 demo referring doctors spread over the doctor departments, about 1 in 20 inactive. Codes come from
  * `DoctorCode`, so each department's counter continues after them. Needs the departments
- * (`DoctorDepartmentSeeder`); skipped when doctors exist.
+ * (`DoctorDepartmentSeeder`); skipped when doctors exist. They are not sent to the search index one by one; run
+ * `php artisan scout:import "Modules\Shared\Doctor\Models\Doctor"` after seeding.
  */
 final class DoctorSeeder extends Seeder
 {
@@ -28,16 +29,18 @@ final class DoctorSeeder extends Seeder
         $degrees = ['MBBS', 'MBBS, FCPS (Medicine)', 'MBBS, MD (Cardiology)', 'MBBS, MS (Surgery)', 'MBBS, FCPS (Gynae & Obs)', 'MBBS, DCH', 'MBBS, FRCS'];
         $creatorId = User::query()->orderBy('id')->value('id');
 
-        for ($index = 0; $index < self::COUNT; $index++) {
-            $department = $departments->random();
+        Doctor::withoutSyncingToSearch(function () use ($departments, $degrees, $creatorId, $doctorCode): void {
+            for ($index = 0; $index < self::COUNT; $index++) {
+                $department = $departments->random();
 
-            Doctor::factory()->create([
-                'code' => $doctorCode->next($department),
-                'department_id' => $department->id,
-                'degree' => fake()->randomElement($degrees),
-                'is_active' => fake()->boolean(95),
-                'created_by' => $creatorId,
-            ]);
-        }
+                Doctor::factory()->create([
+                    'code' => $doctorCode->next($department),
+                    'department_id' => $department->id,
+                    'degree' => fake()->randomElement($degrees),
+                    'is_active' => fake()->boolean(95),
+                    'created_by' => $creatorId,
+                ]);
+            }
+        });
     }
 }
