@@ -9,7 +9,7 @@ use Modules\Shared\Billing\Http\Resources\InvoiceResource;
 use Modules\Shared\Billing\Models\Billing;
 
 /**
- * The online payment of a saved bill: Refresh Invoice and Resend Link on the bill form.
+ * The online payment of a saved bill: Refresh Invoice and Resend Link.
  */
 final class InvoicePaymentController
 {

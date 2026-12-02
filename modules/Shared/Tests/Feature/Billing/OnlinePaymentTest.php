@@ -10,6 +10,7 @@ use Modules\Shared\Billing\Data\GatewayPayment;
 use Modules\Shared\Billing\Data\PaymentLink;
 use Modules\Shared\Billing\Enums\PaymentStatus;
 use Modules\Shared\Billing\Events\OnlineInvoiceIssued;
+use Modules\Shared\Billing\Exceptions\PaymentGatewayRejected;
 use Modules\Shared\Billing\Exceptions\PaymentLinkNotAllowed;
 use Modules\Shared\Billing\Models\Billing;
 use Modules\Shared\Billing\Models\BillingItem;
@@ -98,7 +99,7 @@ it('refuses an online bill paid at the counter, or for a patient without a phone
 
 it('records what the gateway received on refresh, printing only once fully paid', function () {
     $billing = awaitingOnlineInvoice($this);
-    $this->gateway->shouldReceive('paymentStatus')->andReturn(
+    $this->gateway->shouldReceive('verifyPayment')->andReturn(
         new GatewayPayment(0, null),
         new GatewayPayment(20000, 'TRX-1'),
         new GatewayPayment(50000, 'TRX-2'),
@@ -162,6 +163,16 @@ it('leaves the first payment link to a Resend Link already under way instead of 
     expect($billing->refresh()->payment_status)->toBe(PaymentStatus::AwaitingPayment);
 });
 
+it('expires the link at once when the gateway refuses a new bill, so the form offers Resend Link', function () {
+    $billing = awaitingOnlineInvoice($this);
+    $billing->update(['gateway_reference' => null]);
+    $this->gateway->shouldReceive('requestPayment')->once()->andThrow(new PaymentGatewayRejected('INVOICE_CONFLICT'));
+
+    OnlineInvoiceIssued::dispatch($billing->id);
+
+    expect($billing->refresh()->payment_status)->toBe(PaymentStatus::LinkExpired);
+});
+
 it('does not reopen a bill paid while Resend Link was on its way', function () {
     $billing = awaitingOnlineInvoice($this);
     Billing::query()->whereKey($billing->id)->update(['paid_amount' => 50000, 'payment_status' => PaymentStatus::Paid]);
@@ -174,7 +185,7 @@ it('does not reopen a bill paid while Resend Link was on its way', function () {
 it('limits payment refreshes per bill, leaving the cashier\'s other bills free', function () {
     $billing = awaitingOnlineInvoice($this);
     $otherBilling = awaitingOnlineInvoice($this);
-    $this->gateway->shouldReceive('paymentStatus')->andReturn(new GatewayPayment(0, null));
+    $this->gateway->shouldReceive('verifyPayment')->andReturn(new GatewayPayment(0, null));
     $refresh = fn (Billing $bill) => signInToBranch($this, $this->cashier, $this->branch)
         ->postJson("/api/billing/invoices/{$bill->id}/payment/refresh");
 

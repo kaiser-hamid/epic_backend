@@ -1,0 +1,101 @@
+<?php
+
+namespace Modules\Shared\Billing\Actions;
+
+use Illuminate\Support\Facades\DB;
+use Modules\Shared\Audit\Contracts\AuditLogger;
+use Modules\Shared\Audit\Enums\AuditAction;
+use Modules\Shared\Auth\Models\User;
+use Modules\Shared\Billing\Data\GatewayPayment;
+use Modules\Shared\Billing\Enums\PaymentLinkStatus;
+use Modules\Shared\Billing\Enums\PaymentStatus;
+use Modules\Shared\Billing\Models\Billing;
+
+/**
+ * Records on an online bill what the gateway reported (on Refresh, or the minute sync, where
+ * `$actor` is null for the system):
+ *
+ * - money received: `Paid` once all of it arrived, `Partially paid` for less, with the transaction number. The paid
+ *   amount never goes down and never exceeds the payable.
+ * - nothing received: `Awaiting payment` while the link is open; `Link expired` once it expired with no payment
+ *   under way, or when the gateway does not know the bill, so the form offers Resend Link. A link staff disabled is
+ *   left to the flow that disabled it.
+ *
+ * A bill no longer waiting for money is left as it is. The bill is re-read under a row lock, so a payment recorded
+ * meanwhile is never overwritten. Returns whether the bill changed.
+ */
+final class RecordGatewayPayment
+{
+    private const array PAYMENT_FIELDS = ['paid_amount', 'payment_status', 'gateway_transaction_no'];
+
+    public function __construct(private readonly AuditLogger $auditLogger) {}
+
+    public function handle(?User $actor, int $billingId, GatewayPayment $payment): bool
+    {
+        return DB::transaction(function () use ($actor, $billingId, $payment): bool {
+            $billing = Billing::query()->lockForUpdate()->findOrFail($billingId);
+
+            if (! $billing->awaitsOnlinePayment()) {
+                return false;
+            }
+
+            $paidAmount = min(max($payment->paidAmount, $billing->paid_amount), $billing->amount);
+
+            if ($paidAmount > $billing->paid_amount) {
+                $this->recordPaid($actor, $billing, $paidAmount, $payment->transactionNo);
+
+                return true;
+            }
+
+            $status = $this->unpaidStatus($billing, $payment);
+
+            if ($status === null || $status === $billing->payment_status) {
+                return false;
+            }
+
+            $oldValues = $billing->only(['payment_status']);
+
+            $billing->update(['payment_status' => $status]);
+
+            $this->auditLogger->record(
+                $status === PaymentStatus::LinkExpired ? AuditAction::PaymentLinkExpired : AuditAction::InvoicePaymentUpdated,
+                $billing,
+                $oldValues,
+                $billing->only(['payment_status']),
+                $actor,
+            );
+
+            return true;
+        });
+    }
+
+    private function recordPaid(?User $actor, Billing $billing, int $paidAmount, ?string $transactionNo): void
+    {
+        $oldValues = $billing->only(self::PAYMENT_FIELDS);
+
+        $billing->update([
+            'paid_amount' => $paidAmount,
+            'payment_status' => $paidAmount === $billing->amount ? PaymentStatus::Paid : PaymentStatus::PartiallyPaid,
+            'gateway_transaction_no' => $transactionNo ?? $billing->gateway_transaction_no,
+        ]);
+
+        $this->auditLogger->record(AuditAction::InvoicePaymentUpdated, $billing, $oldValues, $billing->only(self::PAYMENT_FIELDS), $actor);
+    }
+
+    /**
+     * The status of a bill that received nothing new, from its link; null leaves it as it is. A part-paid bill
+     * stays part-paid.
+     */
+    private function unpaidStatus(Billing $billing, GatewayPayment $payment): ?PaymentStatus
+    {
+        if ($billing->paid_amount > 0) {
+            return null;
+        }
+
+        return match ($payment->linkStatus) {
+            PaymentLinkStatus::Active => PaymentStatus::AwaitingPayment,
+            PaymentLinkStatus::Expired, PaymentLinkStatus::Unregistered => $payment->inProgress ? null : PaymentStatus::LinkExpired,
+            PaymentLinkStatus::Disabled => null,
+        };
+    }
+}

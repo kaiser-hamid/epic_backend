@@ -13,7 +13,6 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Modules\Shared\Auth\Models\User;
-use Modules\Shared\Billing\Data\OnlinePaymentRequest;
 use Modules\Shared\Billing\Database\Factories\BillingFactory;
 use Modules\Shared\Billing\Enums\BillingStatus;
 use Modules\Shared\Billing\Enums\InvoiceAction;
@@ -100,21 +99,6 @@ final class Billing extends Model
                 InvoiceAction::ResendLink,
             ],
         };
-    }
-
-    /**
-     * What the payment gateway is told about the bill. Needs `patient` loaded.
-     */
-    public function onlinePaymentRequest(): OnlinePaymentRequest
-    {
-        return new OnlinePaymentRequest(
-            billingId: $this->id,
-            invoiceNo: $this->invoice_no,
-            amount: $this->amount,
-            dueAmount: $this->dueAmount(),
-            phone: $this->patient->phone,
-            gatewayReference: $this->gateway_reference,
-        );
     }
 
     /**

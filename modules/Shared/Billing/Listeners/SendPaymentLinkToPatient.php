@@ -7,15 +7,18 @@ use Illuminate\Queue\InteractsWithQueue;
 use Modules\Shared\Billing\Actions\ExpirePaymentLink;
 use Modules\Shared\Billing\Actions\SendPaymentLink;
 use Modules\Shared\Billing\Events\OnlineInvoiceIssued;
+use Modules\Shared\Billing\Exceptions\OnlinePaymentInProgress;
+use Modules\Shared\Billing\Exceptions\PaymentGatewayRejected;
 use Modules\Shared\Billing\Exceptions\PaymentLinkNotAllowed;
 use Modules\Shared\Billing\Models\Billing;
 use Modules\Shared\Support\Exceptions\RequestInProgress;
 use Throwable;
 
 /**
- * Texts a new online bill's payment link, on the `payments` queue. When Resend Link is talking to the gateway for
- * the same bill the job waits and tries again (up to `$tries` attempts in all); after `$maxExceptions` gateway
- * failures the link is marked expired, so the bill form offers Resend Link.
+ * Registers a new online bill with the gateway, which has its link texted, on the `payments` queue. When Resend
+ * Link is talking to the gateway for the same bill the job waits and tries again (up to `$tries` attempts in all);
+ * after `$maxExceptions` gateway failures, or at once when the gateway refuses the bill (retrying cannot help), the
+ * link is marked expired, so the bill form offers Resend Link.
  */
 final class SendPaymentLinkToPatient implements ShouldQueue
 {
@@ -48,10 +51,12 @@ final class SendPaymentLinkToPatient implements ShouldQueue
 
         try {
             $this->sendPaymentLink->handle(null, $billing, unlessSent: true);
-        } catch (RequestInProgress) {
+        } catch (RequestInProgress|OnlinePaymentInProgress) {
             $this->release(30);
         } catch (PaymentLinkNotAllowed) {
             // Paid in full meanwhile.
+        } catch (PaymentGatewayRejected $exception) {
+            $this->fail($exception);
         }
     }
 

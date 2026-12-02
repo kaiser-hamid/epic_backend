@@ -2,19 +2,31 @@
 
 namespace Modules\Shared\Billing\Data;
 
+use Carbon\CarbonImmutable;
+
 /**
- * What the payment gateway needs to know about a bill. Money is integer paisa: `amount` is the bill's payable
- * and `dueAmount` what is still to be paid. `gatewayReference` is the bill's current link, null before one
- * was opened.
+ * A read-only snapshot of a saved online bill for the payment relay, which shows it to the patient and charges
+ * `totalAmount` (the payable). Built only from the saved bill (see OnlinePaymentRequestBuilder), so sending it
+ * again sends the same values. Money is integer paisa: `subtotalAmount` − `discountAmount` + `roundingAmount` =
+ * `totalAmount`. `lines` keep the bill's line order.
  */
 final readonly class OnlinePaymentRequest
 {
+    /**
+     * @param  list<PaymentLine>  $lines
+     */
     public function __construct(
         public int $billingId,
         public string $invoiceNo,
-        public int $amount,
-        public int $dueAmount,
-        public ?string $phone,
-        public ?string $gatewayReference,
+        public CarbonImmutable $billedAt,
+        public ?string $branchName,
+        public PaymentPatient $patient,
+        public ?string $referredBy,
+        public array $lines,
+        public int $subtotalAmount,
+        public int $discountAmount,
+        public ?string $discountLabel,
+        public int $roundingAmount,
+        public int $totalAmount,
     ) {}
 }

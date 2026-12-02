@@ -28,6 +28,16 @@ return [
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
     ],
 
+    /*
+    | EPRS, the payment gateway relay. Its API is `{base_url}/api/v1/...` and the patient link `{base_url}/i/{uuid}`.
+    | Every request is signed with the shared secret (EPRS's `LIS_SHARED_SECRET`).
+    */
+    'eprs' => [
+        'base_url' => env('EPRS_BASE_URL', 'http://127.0.0.1:8010'),
+        'shared_secret' => env('EPRS_SHARED_SECRET', ''),
+        'timeout' => (int) env('EPRS_TIMEOUT', 10),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

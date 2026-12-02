@@ -3,6 +3,7 @@
 namespace Modules\Shared\Patient\Models;
 
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Table;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
@@ -56,13 +57,7 @@ final class PatientMaster extends Model
      */
     public function currentAge(): array
     {
-        if ($this->date_of_birth === null) {
-            return ['years' => $this->age_years, 'months' => $this->age_months, 'days' => $this->age_days];
-        }
-
-        $age = $this->date_of_birth->toImmutable()->startOfDay()->diff(CarbonImmutable::today());
-
-        return ['years' => $age->y, 'months' => $age->m, 'days' => $age->d];
+        return $this->ageOn(CarbonImmutable::today());
     }
 
     /**
@@ -70,8 +65,30 @@ final class PatientMaster extends Model
      */
     public function ageLabel(): ?string
     {
-        $age = $this->currentAge();
+        return $this->ageLabelOn(CarbonImmutable::today());
+    }
+
+    /**
+     * The age as it was on a given day (e.g. a bill's date), formatted like `ageLabel()`.
+     */
+    public function ageLabelOn(CarbonInterface $date): ?string
+    {
+        $age = $this->ageOn($date);
 
         return AgeLabel::format($age['years'], $age['months'], $age['days']);
+    }
+
+    /**
+     * @return array{years: ?int, months: ?int, days: ?int}
+     */
+    private function ageOn(CarbonInterface $date): array
+    {
+        if ($this->date_of_birth === null) {
+            return ['years' => $this->age_years, 'months' => $this->age_months, 'days' => $this->age_days];
+        }
+
+        $age = $this->date_of_birth->toImmutable()->startOfDay()->diff($date->toImmutable()->startOfDay());
+
+        return ['years' => $age->y, 'months' => $age->m, 'days' => $age->d];
     }
 }

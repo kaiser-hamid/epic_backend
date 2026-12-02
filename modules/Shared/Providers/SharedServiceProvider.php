@@ -28,15 +28,19 @@ use Modules\Shared\Auth\Models\User;
 use Modules\Shared\Auth\Policies\UserPolicy;
 use Modules\Shared\Auth\Services\BranchAwareDatabaseSessionHandler;
 use Modules\Shared\Billing\Actions\CreateInvoice;
+use Modules\Shared\Billing\Console\SyncOnlinePaymentsCommand;
 use Modules\Shared\Billing\Contracts\DiscountReferenceDirectory;
 use Modules\Shared\Billing\Contracts\InvoiceDirectory;
 use Modules\Shared\Billing\Contracts\InvoiceTestTypeHandler;
 use Modules\Shared\Billing\Contracts\PaymentGateway;
 use Modules\Shared\Billing\Events\OnlineInvoiceIssued;
+use Modules\Shared\Billing\Events\PaymentLinkOpened;
 use Modules\Shared\Billing\Listeners\SendPaymentLinkToPatient;
+use Modules\Shared\Billing\Listeners\TextPaymentLinkToPatient;
 use Modules\Shared\Billing\Models\Billing;
 use Modules\Shared\Billing\Services\EloquentInvoiceDirectory;
-use Modules\Shared\Billing\Services\PlaceholderPaymentGateway;
+use Modules\Shared\Billing\Services\EprsPaymentGateway;
+use Modules\Shared\Billing\Services\EprsRequestSigner;
 use Modules\Shared\Billing\Services\StaticDiscountReferenceDirectory;
 use Modules\Shared\Branch\Contracts\BranchModules;
 use Modules\Shared\Branch\Contracts\CurrentBranch;
@@ -44,6 +48,8 @@ use Modules\Shared\Branch\Models\Branch;
 use Modules\Shared\Branch\Services\DatabaseBranchModules;
 use Modules\Shared\Branch\Services\SessionCurrentBranch;
 use Modules\Shared\Doctor\Models\Doctor;
+use Modules\Shared\Notification\Contracts\SmsSender;
+use Modules\Shared\Notification\Services\LogSmsSender;
 use Modules\Shared\Numbering\Contracts\NumberGenerator;
 use Modules\Shared\Numbering\Services\DatabaseNumberGenerator;
 use Modules\Shared\Patient\Contracts\PatientDirectory;
@@ -84,11 +90,12 @@ final class SharedServiceProvider extends ServiceProvider
         AuditLogger::class => EloquentAuditLogger::class,
         NumberGenerator::class => DatabaseNumberGenerator::class,
         InvoiceDirectory::class => EloquentInvoiceDirectory::class,
-        // Swap for the payment relay service's client once it exists.
-        PaymentGateway::class => PlaceholderPaymentGateway::class,
+        PaymentGateway::class => EprsPaymentGateway::class,
         DiscountReferenceDirectory::class => StaticDiscountReferenceDirectory::class,
         PatientDirectory::class => EloquentPatientDirectory::class,
         RecordLock::class => CacheRecordLock::class,
+        // Log-only until an SMS provider is chosen.
+        SmsSender::class => LogSmsSender::class,
         IdempotencyGuard::class => CacheIdempotencyGuard::class,
     ];
 
@@ -132,6 +139,10 @@ final class SharedServiceProvider extends ServiceProvider
             ->needs('$testTypeHandlers')
             ->giveTagged(InvoiceTestTypeHandler::TAG);
 
+        $this->app->when(EprsPaymentGateway::class)->needs('$baseUrl')->giveConfig('services.eprs.base_url');
+        $this->app->when(EprsPaymentGateway::class)->needs('$timeout')->giveConfig('services.eprs.timeout');
+        $this->app->when(EprsRequestSigner::class)->needs('$secret')->giveConfig('services.eprs.shared_secret');
+
         $this->app->scoped(UserPolicy::class);
 
         $this->app->tag([SharedTransactionalData::class], TransactionalData::TAG);
@@ -170,6 +181,7 @@ final class SharedServiceProvider extends ServiceProvider
         $permissions->registerRoleTemplates(SharedRoleTemplate::class);
 
         Event::listen(OnlineInvoiceIssued::class, SendPaymentLinkToPatient::class);
+        Event::listen(PaymentLinkOpened::class, TextPaymentLinkToPatient::class);
         Event::listen(DiagnosingHealth::class, CheckInfrastructure::class);
 
         $this->bootAuthorization();
@@ -178,7 +190,7 @@ final class SharedServiceProvider extends ServiceProvider
         $this->bootPagination();
 
         if ($this->app->runningInConsole()) {
-            $this->commands([SyncPermissionsCommand::class, SuperAdminCommand::class, ResetTransactionalDataCommand::class]);
+            $this->commands([SyncPermissionsCommand::class, SuperAdminCommand::class, ResetTransactionalDataCommand::class, SyncOnlinePaymentsCommand::class]);
         }
     }
 
