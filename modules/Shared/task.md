@@ -57,9 +57,16 @@ Source: the LIS ↔ EPRS reference (EPRS code is the source of truth). EPRS chan
 - [x] 10. EPRS: `invoices.lis_sync_status` / `lis_synced_at` (edited into the create migration), set `pending` when
       paid; `payment-updates` and `payment-updates/confirm` endpoints; stale-payment re-check shared with the batch
       status. Tests run; dev database rebuilt (`migrate:fresh`).
+- [x] 11. Cancel Invoice (`POST /api/billing/invoices/{billing}/cancel`, permission `sh.billing.cancel`, limiter
+      `billing-cancel`): reason required; only an active bill with nothing paid (`INVOICE_HAS_PAYMENT`) that opened
+      no module record (`INVOICE_OPENED_RECORD`). An online bill's link is closed at EPRS first (`disable-link`);
+      EPRS `INVOICE_ALREADY_PAID` records the payment and refuses the cancel. Runs under `billing:{id}:gateway`;
+      audited `billing.invoice_cancelled`; `cancellation` block on the bill. Frontend: Cancel Invoice button with
+      a reason dialog, cancellation shown on the bill page, detail polling removed.
 
 ## Not in scope (ask first)
 
-- Collect as Cash (`POST /invoices/{no}/disable-link`): not built in LIS yet.
+- Collect as Cash on an online bill (a separate menu: take the cash, mark the bill paid, close the EPRS link).
+- Refunds, and cancelling a bill with money paid on it or with a Blood Bank case.
 - Remote due payments: out of scope for now, built later (EPRS charges the full total today; paying only a due
   needs EPRS to register the due amount).

@@ -6,6 +6,7 @@ use Modules\Shared\Billing\Data\GatewayPayment;
 use Modules\Shared\Billing\Data\OnlinePaymentRequest;
 use Modules\Shared\Billing\Data\PaymentLink;
 use Modules\Shared\Billing\Data\PaymentUpdates;
+use Modules\Shared\Billing\Exceptions\OnlinePaymentAlreadyReceived;
 use Modules\Shared\Billing\Exceptions\OnlinePaymentInProgress;
 use Modules\Shared\Billing\Exceptions\PaymentGatewayRejected;
 use Modules\Shared\Billing\Exceptions\PaymentGatewayUnavailable;
@@ -38,6 +39,17 @@ interface PaymentGateway
      * @throws OnlinePaymentInProgress
      */
     public function verifyPayment(string $invoiceNo): GatewayPayment;
+
+    /**
+     * Closes the bill's payment link for good, so the patient can no longer pay online (the bill was cancelled). A
+     * bill the relay does not know has nothing to close. Safe to repeat.
+     *
+     * @throws OnlinePaymentAlreadyReceived when the patient already paid it
+     * @throws PaymentGatewayUnavailable
+     * @throws PaymentGatewayRejected
+     * @throws OnlinePaymentInProgress while the patient is at the checkout
+     */
+    public function disablePaymentLink(string $invoiceNo): void;
 
     /**
      * The bills paid at the gateway that LIS has not confirmed yet (a page of them, oldest first). The relay also

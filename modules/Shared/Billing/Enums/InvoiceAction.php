@@ -13,4 +13,6 @@ enum InvoiceAction: string
     case Refresh = 'refresh';
     /** Text the patient a fresh payment link. */
     case ResendLink = 'resend_link';
+    /** Cancel a bill nothing was paid on (a reason is required). */
+    case Cancel = 'cancel';
 }

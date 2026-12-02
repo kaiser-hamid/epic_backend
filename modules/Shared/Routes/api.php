@@ -9,6 +9,7 @@ use Modules\Shared\Auth\Http\Controllers\StaffController;
 use Modules\Shared\Auth\Http\Controllers\UserAccountController;
 use Modules\Shared\Auth\Http\Controllers\UserController;
 use Modules\Shared\Billing\Http\Controllers\DiscountReferenceController;
+use Modules\Shared\Billing\Http\Controllers\InvoiceCancellationController;
 use Modules\Shared\Billing\Http\Controllers\InvoiceController;
 use Modules\Shared\Billing\Http\Controllers\InvoicePaymentController;
 use Modules\Shared\Billing\Http\Controllers\PatientTypeController;
@@ -120,4 +121,5 @@ Route::prefix('billing')->name('billing.')->middleware(['erp.auth', 'erp.passwor
     // Each refresh asks the payment gateway live; the form's own cooldown resets on a page reload.
     Route::post('invoices/{billing}/payment/refresh', [InvoicePaymentController::class, 'refresh'])->middleware(['can:collectPayment,billing', 'throttle:billing-payment'])->name('invoices.payment.refresh');
     Route::post('invoices/{billing}/payment/link', [InvoicePaymentController::class, 'resendLink'])->middleware(['can:collectPayment,billing', 'throttle:billing-payment'])->name('invoices.payment.link');
+    Route::post('invoices/{billing}/cancel', [InvoiceCancellationController::class, 'store'])->middleware(['can:cancel,billing', 'throttle:billing-cancel'])->name('invoices.cancel');
 });

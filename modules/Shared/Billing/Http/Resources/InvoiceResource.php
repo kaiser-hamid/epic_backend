@@ -17,6 +17,7 @@ use Modules\Shared\TestCatalog\Enums\TestType;
  * `due_amount` = `amount` − `paid_amount`. `delivery_at` is null only on bills saved before it existed.
  * `payment_method` (`cash`, `online`) and `payment_status` (`PaymentStatus`); `gateway_transaction_no` once an
  * online payment arrived. `allowed_actions` (`InvoiceAction` values) are the buttons the bill form shows.
+ * `cancellation` (when, why and by whom; `cancelled_by` only on the single bill) is null unless the bill was cancelled.
  *
  * @mixin Billing
  */
@@ -36,6 +37,14 @@ final class InvoiceResource extends JsonResource
                 $this->testTypes(),
             )),
             'status' => $this->status->value,
+            'cancellation' => $this->cancelled_at === null ? null : [
+                'cancelled_at' => $this->cancelled_at->toIso8601String(),
+                'reason' => $this->cancellation_reason,
+                'cancelled_by' => $this->whenLoaded('canceller', fn () => $this->canceller === null ? null : [
+                    'id' => $this->canceller->id,
+                    'name' => $this->canceller->name,
+                ]),
+            ],
             'patient_type' => [
                 'value' => $this->patient_type->value,
                 'label' => $this->patient_type->label(),

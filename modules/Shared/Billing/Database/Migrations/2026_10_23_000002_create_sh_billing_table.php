@@ -14,6 +14,9 @@ return new class extends Migration
             $table->foreignId('patient_master_id')->constrained('sh_patient_master');
             $table->unsignedBigInteger('amount')->default(0);
             $table->string('status')->index();
+            $table->timestampTz('cancelled_at')->nullable();
+            $table->foreignId('cancelled_by')->nullable()->constrained('users');
+            $table->string('cancellation_reason', 500)->nullable();
             $table->timestampTz('billed_at');
             $table->foreignId('created_by')->constrained('users');
             $table->timestampsTz();

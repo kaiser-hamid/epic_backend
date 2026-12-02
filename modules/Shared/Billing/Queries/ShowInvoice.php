@@ -18,6 +18,7 @@ final class ShowInvoice
             'referral.secondDoctor',
             'referral.referredByStaff',
             'creator',
+            'canceller',
         ]);
     }
 }

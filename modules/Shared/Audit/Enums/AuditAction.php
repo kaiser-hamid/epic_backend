@@ -31,4 +31,5 @@ enum AuditAction: string
     case InvoicePaymentUpdated = 'billing.invoice_payment_updated';
     case PaymentLinkSent = 'billing.payment_link_sent';
     case PaymentLinkExpired = 'billing.payment_link_expired';
+    case InvoiceCancelled = 'billing.invoice_cancelled';
 }

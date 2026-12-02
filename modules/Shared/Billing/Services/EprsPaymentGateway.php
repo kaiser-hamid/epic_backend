@@ -12,6 +12,7 @@ use Modules\Shared\Billing\Data\PaymentLine;
 use Modules\Shared\Billing\Data\PaymentLink;
 use Modules\Shared\Billing\Data\PaymentUpdates;
 use Modules\Shared\Billing\Enums\PaymentLinkStatus;
+use Modules\Shared\Billing\Exceptions\OnlinePaymentAlreadyReceived;
 use Modules\Shared\Billing\Exceptions\OnlinePaymentInProgress;
 use Modules\Shared\Billing\Exceptions\PaymentGatewayRejected;
 use Modules\Shared\Billing\Exceptions\PaymentGatewayUnavailable;
@@ -71,6 +72,17 @@ final class EprsPaymentGateway implements PaymentGateway
         $this->reportRefunds($data);
 
         return $this->gatewayPayment($data);
+    }
+
+    public function disablePaymentLink(string $invoiceNo): void
+    {
+        $response = $this->call('POST', '/invoices/'.rawurlencode($invoiceNo).'/disable-link');
+
+        match ($response->json('code')) {
+            'INVOICE_NOT_FOUND' => null,
+            'INVOICE_ALREADY_PAID' => throw new OnlinePaymentAlreadyReceived,
+            default => $this->data($response),
+        };
     }
 
     public function paymentUpdates(): PaymentUpdates

@@ -239,6 +239,8 @@ final class SharedServiceProvider extends ServiceProvider
 
         RateLimiter::for('billing-quote', fn (Request $request): Limit => Limit::perMinute(120)->by((string) $request->user()?->getAuthIdentifier()));
 
+        RateLimiter::for('billing-cancel', fn (Request $request): Limit => Limit::perMinute(10)->by((string) $request->user()?->getAuthIdentifier()));
+
         RateLimiter::for('billing-payment', function (Request $request): array {
             $userId = (string) $request->user()?->getAuthIdentifier();
             $billing = $request->route('billing');

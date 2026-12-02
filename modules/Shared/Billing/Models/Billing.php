@@ -30,7 +30,8 @@ use Modules\Shared\TestCatalog\Enums\TestType;
     'invoice_no', 'idempotency_key', 'patient_master_id', 'branch_id', 'patient_type', 'hn_card_no',
     'discount_reference_code', 'discount_reference_name', 'corporate_patient_id', 'discount_employee_id', 'discount_doctor_id',
     'subtotal_amount', 'discount_amount', 'rounding_amount', 'amount', 'paid_amount', 'payment_method', 'payment_status',
-    'gateway_reference', 'gateway_transaction_no', 'status', 'billed_at', 'delivery_at', 'created_by',
+    'gateway_reference', 'gateway_transaction_no', 'status', 'cancelled_at', 'cancelled_by', 'cancellation_reason',
+    'billed_at', 'delivery_at', 'created_by',
 ])]
 #[UseFactory(BillingFactory::class)]
 #[UsePolicy(BillingPolicy::class)]
@@ -49,6 +50,7 @@ final class Billing extends Model
             'status' => BillingStatus::class,
             'payment_method' => PaymentMethod::class,
             'payment_status' => PaymentStatus::class,
+            'cancelled_at' => 'datetime',
             'billed_at' => 'datetime',
             'delivery_at' => 'datetime',
         ];
@@ -81,8 +83,26 @@ final class Billing extends Model
     }
 
     /**
-     * The buttons the bill form shows for this bill, decided here so the form never re-implements the rules.
-     * A cancelled bill has none.
+     * Whether any line opened its test type module's record (a Blood Bank process line opens a Blood Bank case).
+     * Needs `items` loaded.
+     */
+    public function opensRecord(): bool
+    {
+        return $this->items->contains(fn (BillingItem $item): bool => $item->opens_record);
+    }
+
+    /**
+     * Whether the bill may be cancelled: still active, nothing paid on it (refunds are not supported yet), and no
+     * line opened a module's record. Needs `items` loaded.
+     */
+    public function isCancellable(): bool
+    {
+        return $this->status === BillingStatus::Active && $this->paid_amount === 0 && ! $this->opensRecord();
+    }
+
+    /**
+     * The buttons the bill form shows for this bill, decided here so the form never re-implements the rules
+     * (who may press them is the Policy's). A cancelled bill has none. Needs `items` loaded.
      *
      * @return list<InvoiceAction>
      */
@@ -92,13 +112,15 @@ final class Billing extends Model
             return [];
         }
 
-        return match ($this->payment_status) {
+        $actions = match ($this->payment_status) {
             PaymentStatus::Paid, PaymentStatus::Due => [InvoiceAction::Print],
             PaymentStatus::AwaitingPayment, PaymentStatus::PartiallyPaid, PaymentStatus::LinkExpired => [
                 InvoiceAction::Refresh,
                 InvoiceAction::ResendLink,
             ],
         };
+
+        return $this->isCancellable() ? [...$actions, InvoiceAction::Cancel] : $actions;
     }
 
     /**
@@ -137,6 +159,14 @@ final class Billing extends Model
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function canceller(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'cancelled_by');
     }
 
     /**

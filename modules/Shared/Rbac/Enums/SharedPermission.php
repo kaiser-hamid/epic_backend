@@ -21,6 +21,7 @@ enum SharedPermission: string implements PermissionDefinition
     case BillingView = 'sh.billing.view';
     case BillingCreate = 'sh.billing.create';
     case BillingPrint = 'sh.billing.print';
+    case BillingCancel = 'sh.billing.cancel';
     case DoctorCreate = 'sh.doctor.create';
 
     /**
@@ -50,7 +51,7 @@ enum SharedPermission: string implements PermissionDefinition
     private function isBilling(): bool
     {
         return match ($this) {
-            self::PatientView, self::PatientCreate, self::BillingView, self::BillingCreate, self::BillingPrint, self::DoctorCreate => true,
+            self::PatientView, self::PatientCreate, self::BillingView, self::BillingCreate, self::BillingPrint, self::BillingCancel, self::DoctorCreate => true,
             default => false,
         };
     }
@@ -60,7 +61,7 @@ enum SharedPermission: string implements PermissionDefinition
         return match ($this) {
             self::RoleView, self::RoleManage => 'Roles',
             self::PatientView, self::PatientCreate => 'Patients',
-            self::BillingView, self::BillingCreate, self::BillingPrint => 'Billing',
+            self::BillingView, self::BillingCreate, self::BillingPrint, self::BillingCancel => 'Billing',
             self::DoctorCreate => 'Doctors',
             default => 'Users',
         };
@@ -84,6 +85,7 @@ enum SharedPermission: string implements PermissionDefinition
             self::BillingView => 'View the branch\'s invoices',
             self::BillingCreate => 'Create invoices, registering a new patient on the bill if needed',
             self::BillingPrint => 'Print and reprint the branch\'s invoices (a reprint needs a reason)',
+            self::BillingCancel => 'Cancel the branch\'s unpaid invoices (a reason is required)',
             self::DoctorCreate => 'Add referring doctors (anyone who creates bills may also add one from the bill)',
         };
     }

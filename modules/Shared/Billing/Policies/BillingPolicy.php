@@ -25,6 +25,15 @@ final class BillingPolicy
     }
 
     /**
+     * Cancel a bill: staff granted `sh.billing.cancel` in the bill's branch. Whether the bill itself may be cancelled
+     * is the Action's rule (`Billing::isCancellable()`).
+     */
+    public function cancel(User $user, Billing $billing): bool
+    {
+        return $this->accessChecker->allowsOnRecord($user, SharedPermission::BillingCancel, $billing->branch_id);
+    }
+
+    /**
      * Follow up an online bill's payment (refresh it, resend its link): the counter staff who bill.
      */
     public function collectPayment(User $user, Billing $billing): bool
