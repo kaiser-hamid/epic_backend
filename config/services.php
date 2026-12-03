@@ -38,6 +38,22 @@ return [
         'timeout' => (int) env('EPRS_TIMEOUT', 10),
     ],
 
+    /*
+    | SMS. `driver` picks the provider behind `SmsSender`: `log` (written to the app log, nothing sent) or
+    | `sms_net_bd`. A new provider is a class implementing `SmsSender`, a block here, and one entry in
+    | `SharedServiceProvider::SMS_DRIVERS`. `sender_id` is optional: empty uses the account's default sender.
+    */
+    'sms' => [
+        'driver' => env('SMS_DRIVER', 'log'),
+
+        'sms_net_bd' => [
+            'base_url' => env('SMS_URL') ?: 'https://api.sms.net.bd',
+            'api_key' => (string) env('SMS_API_KEY', ''),
+            'sender_id' => env('SMS_SENDER_ID') ?: null,
+            'timeout' => (int) (env('SMS_TIMEOUT') ?: 10),
+        ],
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

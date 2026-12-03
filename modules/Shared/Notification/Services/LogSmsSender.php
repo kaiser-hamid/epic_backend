@@ -6,7 +6,8 @@ use Modules\Shared\Notification\Contracts\SmsSender;
 use Psr\Log\LoggerInterface;
 
 /**
- * Stand-in until an SMS provider is chosen: the message is written to the application log instead of being sent.
+ * The `log` SMS driver (local development, or no provider wanted): the message is written to the application log
+ * instead of being sent.
  */
 final class LogSmsSender implements SmsSender
 {
@@ -14,6 +15,6 @@ final class LogSmsSender implements SmsSender
 
     public function send(string $phone, string $message): void
     {
-        $this->logger->info('SMS (not sent: no SMS provider yet)', ['phone' => $phone, 'message' => $message]);
+        $this->logger->info('SMS (not sent: SMS_DRIVER is log)', ['phone' => $phone, 'message' => $message]);
     }
 }

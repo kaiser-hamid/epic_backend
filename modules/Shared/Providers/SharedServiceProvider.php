@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
+use InvalidArgumentException;
 use Modules\Shared\Audit\Contracts\AuditLogger;
 use Modules\Shared\Audit\Services\EloquentAuditLogger;
 use Modules\Shared\Auth\Console\SuperAdminCommand;
@@ -50,6 +51,7 @@ use Modules\Shared\Branch\Services\SessionCurrentBranch;
 use Modules\Shared\Doctor\Models\Doctor;
 use Modules\Shared\Notification\Contracts\SmsSender;
 use Modules\Shared\Notification\Services\LogSmsSender;
+use Modules\Shared\Notification\Services\SmsNetBdSmsSender;
 use Modules\Shared\Numbering\Contracts\NumberGenerator;
 use Modules\Shared\Numbering\Services\DatabaseNumberGenerator;
 use Modules\Shared\Patient\Contracts\PatientDirectory;
@@ -94,8 +96,6 @@ final class SharedServiceProvider extends ServiceProvider
         DiscountReferenceDirectory::class => StaticDiscountReferenceDirectory::class,
         PatientDirectory::class => EloquentPatientDirectory::class,
         RecordLock::class => CacheRecordLock::class,
-        // Log-only until an SMS provider is chosen.
-        SmsSender::class => LogSmsSender::class,
         IdempotencyGuard::class => CacheIdempotencyGuard::class,
     ];
 
@@ -104,6 +104,17 @@ final class SharedServiceProvider extends ServiceProvider
      */
     public array $singletons = [
         PermissionRegistry::class => PermissionRegistry::class,
+    ];
+
+    /**
+     * The SMS providers `services.sms.driver` picks from. A new provider: a class implementing `SmsSender`, its
+     * config under `services.sms`, and an entry here.
+     *
+     * @var array<string, class-string<SmsSender>>
+     */
+    private const array SMS_DRIVERS = [
+        'log' => LogSmsSender::class,
+        'sms_net_bd' => SmsNetBdSmsSender::class,
     ];
 
     /**
@@ -142,6 +153,8 @@ final class SharedServiceProvider extends ServiceProvider
         $this->app->when(EprsPaymentGateway::class)->needs('$baseUrl')->giveConfig('services.eprs.base_url');
         $this->app->when(EprsPaymentGateway::class)->needs('$timeout')->giveConfig('services.eprs.timeout');
         $this->app->when(EprsRequestSigner::class)->needs('$secret')->giveConfig('services.eprs.shared_secret');
+
+        $this->registerSmsSender();
 
         $this->app->scoped(UserPolicy::class);
 
@@ -192,6 +205,27 @@ final class SharedServiceProvider extends ServiceProvider
         if ($this->app->runningInConsole()) {
             $this->commands([SyncPermissionsCommand::class, SuperAdminCommand::class, ResetTransactionalDataCommand::class, SyncOnlinePaymentsCommand::class]);
         }
+    }
+
+    /**
+     * `SmsSender` is the provider `services.sms.driver` names, resolved on use so a config change takes effect
+     * without touching code. An unknown driver fails loudly instead of quietly not sending.
+     */
+    private function registerSmsSender(): void
+    {
+        $this->app->bind(SmsSender::class, function (Application $app): SmsSender {
+            $driver = (string) $app->make('config')->get('services.sms.driver');
+
+            return $app->make(self::SMS_DRIVERS[$driver] ?? throw new InvalidArgumentException(
+                "Unknown SMS driver [{$driver}]. Set SMS_DRIVER to one of: ".implode(', ', array_keys(self::SMS_DRIVERS)).'.',
+            ));
+        });
+
+        $netBd = SmsNetBdSmsSender::class;
+        $this->app->when($netBd)->needs('$baseUrl')->giveConfig('services.sms.sms_net_bd.base_url');
+        $this->app->when($netBd)->needs('$apiKey')->giveConfig('services.sms.sms_net_bd.api_key');
+        $this->app->when($netBd)->needs('$senderId')->giveConfig('services.sms.sms_net_bd.sender_id');
+        $this->app->when($netBd)->needs('$timeout')->giveConfig('services.sms.sms_net_bd.timeout');
     }
 
     /**

@@ -426,9 +426,13 @@ QUEUE_CONNECTION=redis
 # database: the sessions table lets users see and revoke their devices
 SESSION_DRIVER=database
 
-SMS_URL=
+# SMS provider: log (written to the app log, nothing sent) or sms_net_bd (https://sms.net.bd)
+SMS_DRIVER=log
+SMS_URL=https://api.sms.net.bd
 SMS_API_KEY=
+# empty: the account's default sender; set only once sms.net.bd has approved a sender ID
 SMS_SENDER_ID=
+SMS_TIMEOUT=10
 
 WHATSAPP_TOKEN=
 WHATSAPP_PHONE_NUMBER_ID=
