@@ -3,21 +3,18 @@
 namespace Modules\Shared\Billing\Listeners;
 
 use Illuminate\Contracts\Queue\ShouldQueue;
-use Illuminate\Queue\InteractsWithQueue;
+use Modules\Shared\Billing\Enums\BillingSmsPurpose;
 use Modules\Shared\Billing\Events\PaymentLinkOpened;
 use Modules\Shared\Billing\Models\Billing;
-use Modules\Shared\Notification\Contracts\SmsSender;
-use Modules\Shared\Notification\Exceptions\SmsRejected;
+use Modules\Shared\Notification\Contracts\SmsOutbox;
+use Modules\Shared\Notification\Data\OutgoingSms;
 
 /**
- * Texts an online bill's payment link to the patient, on the `sms` queue. Skipped when the bill was paid meanwhile
- * or the patient has no phone. A provider outage is retried; a refused SMS (bad number, no balance) fails the job
- * at once, since trying again cannot help.
+ * Texts an online bill's payment link to the patient, through the SMS log (sent on the `sms` queue, outcome shown in
+ * the SMS log). Skipped when the bill was paid meanwhile or the patient has no phone.
  */
 final class TextPaymentLinkToPatient implements ShouldQueue
 {
-    use InteractsWithQueue;
-
     public string $queue = 'sms';
 
     public int $tries = 3;
@@ -25,7 +22,7 @@ final class TextPaymentLinkToPatient implements ShouldQueue
     /** @var list<int> */
     public array $backoff = [10, 60];
 
-    public function __construct(private readonly SmsSender $smsSender) {}
+    public function __construct(private readonly SmsOutbox $smsOutbox) {}
 
     public function handle(PaymentLinkOpened $event): void
     {
@@ -36,15 +33,18 @@ final class TextPaymentLinkToPatient implements ShouldQueue
             return;
         }
 
-        try {
-            $this->smsSender->send($phone, sprintf(
+        $this->smsOutbox->queue(new OutgoingSms(
+            branchId: $billing->branch_id,
+            phone: $phone,
+            message: sprintf(
                 'Invoice %s: please pay Tk %s online at %s',
                 $billing->invoice_no,
                 number_format($billing->dueAmount() / 100, 2),
                 $event->url,
-            ));
-        } catch (SmsRejected $rejected) {
-            $this->fail($rejected);
-        }
+            ),
+            purpose: BillingSmsPurpose::PaymentLink,
+            subject: $billing,
+            subjectLabel: $billing->invoice_no,
+        ));
     }
 }

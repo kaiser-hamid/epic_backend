@@ -18,6 +18,7 @@ use Modules\Shared\Branch\Http\Controllers\BranchOptionController;
 use Modules\Shared\Doctor\Http\Controllers\DoctorController;
 use Modules\Shared\Doctor\Http\Controllers\DoctorDepartmentOptionController;
 use Modules\Shared\Doctor\Models\Doctor;
+use Modules\Shared\Notification\Http\Controllers\SmsLogController;
 use Modules\Shared\Patient\Http\Controllers\PatientController;
 use Modules\Shared\Rbac\Http\Controllers\PermissionController;
 use Modules\Shared\Rbac\Http\Controllers\RoleController;
@@ -122,4 +123,8 @@ Route::prefix('billing')->name('billing.')->middleware(['erp.auth', 'erp.passwor
     Route::post('invoices/{billing}/payment/refresh', [InvoicePaymentController::class, 'refresh'])->middleware(['can:collectPayment,billing', 'throttle:billing-payment'])->name('invoices.payment.refresh');
     Route::post('invoices/{billing}/payment/link', [InvoicePaymentController::class, 'resendLink'])->middleware(['can:collectPayment,billing', 'throttle:billing-payment'])->name('invoices.payment.link');
     Route::post('invoices/{billing}/cancel', [InvoiceCancellationController::class, 'store'])->middleware(['can:cancel,billing', 'throttle:billing-cancel'])->name('invoices.cancel');
+});
+
+Route::prefix('notifications')->name('notifications.')->middleware(['erp.auth', 'erp.password-changed'])->group(function (): void {
+    Route::get('sms-logs', [SmsLogController::class, 'index'])->middleware('can:sh.sms_log.view')->name('sms-logs.index');
 });

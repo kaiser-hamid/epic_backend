@@ -23,24 +23,37 @@ enum SharedPermission: string implements PermissionDefinition
     case BillingPrint = 'sh.billing.print';
     case BillingCancel = 'sh.billing.cancel';
     case DoctorCreate = 'sh.doctor.create';
+    case SmsLogView = 'sh.sms_log.view';
 
     /**
-     * Shared code serves two screens: billing (with patient registration, which happens on the bill) and
-     * user & permission administration.
+     * Shared code serves three screens: billing (with patient registration, which happens on the bill),
+     * user & permission administration, and the Miscellaneous menu (the SMS log).
      */
     public function module(): string
     {
-        return $this->isBilling() ? 'billing' : 'access';
+        return match (true) {
+            $this->isBilling() => 'billing',
+            $this->isMiscellaneous() => 'misc',
+            default => 'access',
+        };
     }
 
     public function moduleLabel(): string
     {
-        return $this->isBilling() ? 'Billing' : 'User & Permission';
+        return match (true) {
+            $this->isBilling() => 'Billing',
+            $this->isMiscellaneous() => 'Miscellaneous',
+            default => 'User & Permission',
+        };
     }
 
     public function moduleOrder(): int
     {
-        return $this->isBilling() ? 20 : 30;
+        return match (true) {
+            $this->isBilling() => 20,
+            $this->isMiscellaneous() => 90,
+            default => 30,
+        };
     }
 
     public function isOptionalModule(): bool
@@ -56,6 +69,11 @@ enum SharedPermission: string implements PermissionDefinition
         };
     }
 
+    private function isMiscellaneous(): bool
+    {
+        return $this === self::SmsLogView;
+    }
+
     public function group(): string
     {
         return match ($this) {
@@ -63,6 +81,7 @@ enum SharedPermission: string implements PermissionDefinition
             self::PatientView, self::PatientCreate => 'Patients',
             self::BillingView, self::BillingCreate, self::BillingPrint, self::BillingCancel => 'Billing',
             self::DoctorCreate => 'Doctors',
+            self::SmsLogView => 'SMS',
             default => 'Users',
         };
     }
@@ -87,6 +106,7 @@ enum SharedPermission: string implements PermissionDefinition
             self::BillingPrint => 'Print and reprint the branch\'s invoices (a reprint needs a reason)',
             self::BillingCancel => 'Cancel the branch\'s unpaid invoices (a reason is required)',
             self::DoctorCreate => 'Add referring doctors (anyone who creates bills may also add one from the bill)',
+            self::SmsLogView => 'View the branch\'s SMS log (sent and failed texts)',
         };
     }
 }

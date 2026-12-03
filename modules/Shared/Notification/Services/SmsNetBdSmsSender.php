@@ -6,6 +6,7 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Http\Client\Response;
 use Modules\Shared\Notification\Contracts\SmsSender;
+use Modules\Shared\Notification\Data\SmsReceipt;
 use Modules\Shared\Notification\Exceptions\SmsProviderUnavailable;
 use Modules\Shared\Notification\Exceptions\SmsRejected;
 use Modules\Shared\Support\Validation\BangladeshiMobile;
@@ -22,6 +23,11 @@ use Psr\Log\LoggerInterface;
  */
 final class SmsNetBdSmsSender implements SmsSender
 {
+    /**
+     * Its `services.sms.driver` name, recorded as the SMS log's `provider`.
+     */
+    public const string PROVIDER = 'sms_net_bd';
+
     /**
      * sms.net.bd error codes that pass with time.
      */
@@ -41,7 +47,7 @@ final class SmsNetBdSmsSender implements SmsSender
         private readonly int $timeout,
     ) {}
 
-    public function send(string $phone, string $message): void
+    public function send(string $phone, string $message): SmsReceipt
     {
         if (preg_match(BangladeshiMobile::PATTERN, $phone) !== 1) {
             throw new SmsRejected('INVALID_PHONE', "Not a Bangladeshi mobile number: {$phone}.");
@@ -57,9 +63,9 @@ final class SmsNetBdSmsSender implements SmsSender
         $code = $this->errorCode($response);
 
         if ($code === 0) {
-            $this->logger->info('SMS sent through sms.net.bd.', ['phone' => $phone, 'request_id' => $response->json('data.request_id')]);
+            $requestId = $response->json('data.request_id');
 
-            return;
+            return new SmsReceipt(self::PROVIDER, is_scalar($requestId) ? (string) $requestId : null);
         }
 
         if ($code === null || in_array($code, self::TEMPORARY_CODES, true)) {

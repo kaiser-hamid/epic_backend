@@ -17,6 +17,7 @@ use Modules\Shared\Billing\Services\EprsRequestSigner;
 use Modules\Shared\Branch\Models\Branch;
 use Modules\Shared\Doctor\Models\Doctor;
 use Modules\Shared\Notification\Contracts\SmsSender;
+use Modules\Shared\Notification\Data\SmsReceipt;
 use Modules\Shared\Patient\Enums\Gender;
 use Modules\Shared\Patient\Models\PatientMaster;
 use Modules\Shared\Rbac\Enums\SharedPermission;
@@ -100,7 +101,7 @@ it('registers the bill with EPRS in a signed request and texts the link it retur
         'link_status' => 'active', 'link_disabled_reason' => null, 'link_expires_at' => '2026-12-03T10:15:02+06:00',
         'payment_status' => 'unpaid',
     ]], 201)]);
-    $this->mock(SmsSender::class)->shouldReceive('send')->once()->with('01712345678', "Invoice INV-2026-000123: please pay Tk 1,050.00 online at {$url}");
+    $this->mock(SmsSender::class)->shouldReceive('send')->once()->with('01712345678', "Invoice INV-2026-000123: please pay Tk 1,050.00 online at {$url}")->andReturn(new SmsReceipt('sms_net_bd', '1234'));
 
     app(SendPaymentLink::class)->handle(null, $billing);
 
@@ -139,7 +140,7 @@ it('sends EPRS the same bill on Resend Link, even after the patient had a birthd
     Http::fake(['eprs.test/api/v1/invoices' => Http::response(['data' => [
         'id' => 'UUID-1', 'payment_url' => 'http://eprs.test/i/UUID-1', 'link_status' => 'active',
     ]])]);
-    $this->mock(SmsSender::class)->shouldReceive('send')->twice();
+    $this->mock(SmsSender::class)->shouldReceive('send')->twice()->andReturn(new SmsReceipt('sms_net_bd'));
     app(SendPaymentLink::class)->handle(null, $billing);
     $this->travelTo(now()->parse('2027-06-02 10:20:00'));
 
