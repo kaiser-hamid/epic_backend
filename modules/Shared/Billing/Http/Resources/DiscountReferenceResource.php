@@ -4,14 +4,15 @@ namespace Modules\Shared\Billing\Http\Resources;
 
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
-use Modules\Shared\Billing\Models\DiscountMember;
+use Modules\Shared\Billing\Data\DiscountReferenceEntry;
 
 /**
- * A member of a discount list as the bill form shows it: its code and name.
+ * A record a discount can be given for, as the bill form picks it: `id` (sent as `discount_reference_id`), `code` and
+ * `name`.
  *
- * @mixin DiscountMember
+ * @mixin DiscountReferenceEntry
  */
-final class DiscountMemberResource extends JsonResource
+final class DiscountReferenceResource extends JsonResource
 {
     /**
      * @return array<string, mixed>
@@ -19,6 +20,7 @@ final class DiscountMemberResource extends JsonResource
     public function toArray(Request $request): array
     {
         return [
+            'id' => $this->id,
             'code' => $this->code,
             'name' => $this->name,
         ];

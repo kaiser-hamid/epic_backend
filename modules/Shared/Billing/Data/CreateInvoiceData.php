@@ -29,8 +29,9 @@ use Spatie\LaravelData\Support\Validation\ValidationContext;
  * - `idempotency_key`: one UUID per form; resubmitting it returns the bill already saved instead of a second one.
  * - `invoice_no`: the vendor's number while both billing systems run; when blank the branch's next number is used.
  * - `hn_card_no`: required by the patient types that use it (`PatientType::fields()`), refused otherwise.
- * - `discount_member_code`: the code from the policy's list (`DiscountMemberList`: employee, lab, special doctor or
- *   ward), required when the policy has one and refused otherwise; checked by `CreateInvoice`.
+ * - `discount_reference_id`: the record the discount is given for, of the policy's `DiscountReferenceType` (a staff
+ *   account, lab, special doctor or ward), required when the policy has one and refused otherwise; checked by
+ *   `CreateInvoice`.
  * - `custom_discount_amount` (paisa) or `custom_discount_rate_bp` (basis points): the discount typed for a custom
  *   policy (Requested Discount, Known Customer / VIP), one of them; refused for other policies.
  * - `test_type_details`: fields owned by the modules that open a record from the bill (a Blood Bank process item
@@ -75,8 +76,8 @@ final class CreateInvoiceData extends Data
         #[AfterOrEqual('today')]
         public ?CarbonImmutable $deliveryAt = null,
         public ?int $discountPolicyId = null,
-        #[Max(30)]
-        public ?string $discountMemberCode = null,
+        #[Min(1)]
+        public ?int $discountReferenceId = null,
         #[Min(0), Prohibits('custom_discount_rate_bp')]
         public ?int $customDiscountAmount = null,
         #[Min(0), Max(10_000)]

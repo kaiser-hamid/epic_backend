@@ -54,7 +54,7 @@ Source: `brief.md` (scope) and `CLAUDE.md` / `README.md` (conventions). **[Qn]**
 - **Patient types get a table** (`sh_patient_types`) for their name, order and `is_active`; the behaviour (fields, due allowed) stays in the `PatientType` enum. Disabled types still appear in the dropdown, greyed out, and the server refuses them. HN Card, Hospital Staff (no rates yet) and the Thesis policy are disabled. This supersedes "Patient type is an enum, not a table" (2026-11-29) for the list itself.
 - **New patient types:** Lab to Lab (30 % on every discount group), Special Doctor & Medical Ward (40 % on every group), Known Customer / VIP / Political Figure (custom amount or %), Hospital Staff (disabled). **Under General Patient:** Requested Discount (custom amount or %) and Thesis Policy (disabled).
 - **Custom discount:** Discount (Amt) and Discount (%) on the form fill each other on Enter; the request sends the one typed and the server computes the other. It covers every test and service line of every department (not urgent delivery items or consumables), shared in proportion to the line amounts; the 10-taka floor comes after it, so the patient gets a round payable.
-- **Need backend check** = the policy's code is looked up in a list kept in `sh_discount_members` (Staff: employee; Lab to Lab: lab; Special Doctor & Ward: doctor or ward; Thesis: thesis). The form shows a code and a name field; the name comes from the list; the bill keeps both for the reports. The marketing team keeps the lists from their own dashboard ("Next: discount member lists dashboard"); for now they are seeded. The cashier can still add only a referring doctor on the fly.
+- **Need backend check** = the discount is given for a record, its discount reference: Staff/Family/Relatives an active staff account (`users`, by employee id, like the marketing employee), Lab to Lab a lab (`sh_labs`), Special Doctor & Ward a special doctor or medical ward (`sh_special_doctor_wards`). The form shows a code and a name field, both searching; the bill links the picked record polymorphically (`sh_billing.discount_reference_type` / `_id`) so the discount reports group bills by it, and snapshots its code and name. Policies without a reference take none. The marketing team keeps labs and special doctors / wards from their own dashboard ("Next: discount references dashboard"); for now they are seeded. Thesis is out of scope. The cashier can still add only a referring doctor on the fly.
 - **No code or name** for Doctor, Director, Corporate, Sister Concern and Vendor: the patient shows an ID card and the cashier checks it by hand. `discount_reference_code`/`_name`, `corporate_patient_id`, `discount_doctor_id`, `discount_employee_id` and the placeholder reference list go. This supersedes "Discount reference employee" (2026-11-29).
 - **Need approval** = the bill is saved with the discount, and the cash in-charge approves it afterwards. The cashier takes the money for the discounted payable (or leaves a due) and prints; the bill shows "Discount pending approval". The cash in-charge approves as is, approves with a changed amount or % (smaller, or larger by at most the bill's due), or rejects; the decision is final. Whatever is not approved becomes due. One approval per bill; the approver can't change the policy. Each discount has its own approval permission. Approver's name, time and remark are kept.
 - **Online payment may be partial:** the form sends the typed Paid Amount for online bills too (Paid, Given and Change stay on the form); that is what the bKash link charges, and the rest is due or the pending discount. EPRS gets it as a separate `payable_amount`, plus a flag to show "Discount pending approval" on its invoice page. Re-sending changed bills to EPRS is out of scope.
@@ -177,22 +177,22 @@ Goal: the server times each line's delivery, checks the urgent delivery item, an
 
 ## Phase 4b: Discount update, approval, partial online payment
 
-Goal: the counter offers the discounts of `docs/discount/discount-policy-updates.csv`; a policy may need a code from a list and/or the cash in-charge's approval; custom discounts are typed as amount or %; online bills may charge part of the payable. Decisions: "Decisions taken (2026-12-05, discount update)". Task list: `task.md`.
+Goal: the counter offers the discounts of `docs/discount/discount-policy-updates.csv`; a policy may be given for a record (its discount reference) and/or need the cash in-charge's approval; custom discounts are typed as amount or %; online bills may charge part of the payable. Decisions: "Decisions taken (2026-12-05, discount update)". Task list: `task.md`.
 
 ### 4b.1 Patient types and policies
 
-| CSV row | Patient type | Policy (code) | Approval | List |
+| CSV row | Patient type | Policy (code) | Approval | Reference |
 |---|---|---|---|---|
 | General Patient | General | `GENERAL` 25 % (exists) | – | – |
 | Requested Discount | General | `REQUESTED` custom | `requested` | – |
-| Thesis Policy | General | `THESIS` **disabled**, no rates | – | `thesis` |
+| Thesis Policy | General | `THESIS` **disabled**, no rates | – | – (out of scope) |
 | Staff/Family/Relatives | Staff | `EMPLOYEE_*` ×3 (exist) | `staff` | `staff` |
 | Doctor | Doctors | 3 policies (exist); `CONCERN_DOCTOR_SPECIAL` stays disabled | – | – |
 | Corporate Patient | Corporate | `CORPORATE` disabled (no rates; no due as today) | – | – |
 | Lab to Lab | **Lab to Lab** (new) | `LAB_TO_LAB` 30 % on every group | – | `lab` |
 | Epic Sister Concern | Sister Concern | exists | `sister_concern` | – |
 | Epic Vendor and Service Provider | Vendor | exists | `vendor` | – |
-| Special Doctor & Medical Ward | **Special Doctor & Medical Ward** (new) | `SPECIAL_DOCTOR_WARD` 40 % on every group | – | `special_doctor` |
+| Special Doctor & Medical Ward | **Special Doctor & Medical Ward** (new) | `SPECIAL_DOCTOR_WARD` 40 % on every group | – | `special_doctor_ward` |
 | Known Customer / VIP / Political Figure | **Known Customer / VIP / Political Figure** (new) | `KNOWN_CUSTOMER` custom | `known_customer` | – |
 | Director & Shareholder | Director | 3 policies (exist) | – | – |
 | Hospital Staff | **Hospital Staff** (new, **disabled**) | `HOSPITAL_STAFF` disabled, no rates | – | – |
@@ -202,16 +202,16 @@ Goal: the counter offers the discounts of `docs/discount/discount-policy-updates
 |---|---|
 | `PatientType` enum | New cases `lab_to_lab`, `special_doctor`, `known_customer`, `hospital_staff`. `fields()` keeps only `hn_card_no` (HN Card); `allowsDue()` unchanged (Corporate no due). |
 | `sh_patient_types` (new) | `code` (enum value, unique), `name`, `sort_order`, `is_active`. Seeded by `PatientTypeSeeder` in the CSV order, HN Card last; HN Card and Hospital Staff inactive. |
-| `sh_discount_policies` | Adds `is_custom` (amount/% typed on the bill; no group rates), `member_list` (`DiscountMemberList`, nullable), `approval` (`DiscountApproval`, nullable: `staff`, `sister_concern`, `vendor`, `requested`, `known_customer`; each maps to a permission). Seeder rows per the table above. |
-| API | `GET billing/patient-types` returns every type in order with `is_active`, and per active policy `is_custom`, `member_list` (with its code and name labels) and `requires_approval`. Quote and save refuse an inactive type (`PATIENT_TYPE_INACTIVE`) and keep refusing an inactive or foreign policy (`DISCOUNT_POLICY_NOT_ALLOWED`). |
+| `sh_discount_policies` | Adds `is_custom` (amount/% typed on the bill; no group rates), `reference_type` (`DiscountReferenceType`, nullable), `approval` (`DiscountApproval`, nullable: `staff`, `sister_concern`, `vendor`, `requested`, `known_customer`; each maps to a permission). Seeder rows per the table above. |
+| API | `GET billing/patient-types` returns every type in order with `is_active`, and per active policy `is_custom`, `reference` (its type with the code and name labels) and `requires_approval`. Quote and save refuse an inactive type (`PATIENT_TYPE_INACTIVE`) and keep refusing an inactive or foreign policy (`DISCOUNT_POLICY_NOT_ALLOWED`). |
 | Removed | `discount_reference_code`, `discount_reference_name`, `corporate_patient_id`, `discount_employee_id`, `discount_doctor_id` (bill columns, fields, rules, audit); `DiscountReferenceDirectory`, `StaticDiscountReferenceDirectory`, `DiscountReference`, `GET billing/discount-references/lookup`. |
 
 ### 4b.2 Member lists (backend check)
 
-- `DiscountMemberList` enum: `staff` (Employee Code / Employee Name), `lab` (Lab Code / Lab Name), `special_doctor` (Code / Doctor or Ward Name), `thesis` (Thesis Code / Name).
-- `sh_discount_members`: `list`, `code`, `name`, `remark`, `is_active`, soft deletes; unique (`list`, `code`). `DiscountMemberSeeder` adds sample rows outside production. Maintenance is the marketing team's dashboard (later).
-- `GET billing/discount-members/lookup?discount_policy_id=&code=` (`sh.billing.create`): the active member of the policy's list with that code (case-insensitive), else 404 `DISCOUNT_MEMBER_NOT_FOUND`.
-- Save: `discount_member_code` is required when the policy has a list and prohibited otherwise; an unknown or inactive code is refused (`DISCOUNT_MEMBER_NOT_FOUND`, 422). `sh_billing_discounts` keeps `member_list`, `member_code`, `member_name`.
+- `DiscountReferenceType` enum: `staff` (Employee Code / Name, `users`, morph `sh.user`), `lab` (Lab Code / Name, `sh_labs`, morph `sh.lab`), `special_doctor_ward` (Doctor / Ward Code / Name, `sh_special_doctor_wards`, morph `sh.special_doctor_ward`).
+- `sh_labs`: `code` (unique), `name`, `address`, `phone`, `is_active`, soft deletes. `sh_special_doctor_wards`: `kind` (`SpecialDoctorWardKind`: doctor, ward), `code` (unique), `name`, `remark`, `is_active`, soft deletes. `DiscountReferenceSeeder` adds sample rows outside production. Maintenance is the marketing team's dashboard (later).
+- `GET billing/discount-references/lookup?discount_policy_id=&search=` (`sh.billing.create`): up to 20 active records of the policy's reference type whose code or name contains the search (case-insensitive), an exact code first (`DiscountReferenceDirectory`): `{id, code, name}`.
+- Save: `discount_reference_id` is required when the policy has a reference type and prohibited otherwise; an inactive or unknown record is refused (`DISCOUNT_REFERENCE_NOT_FOUND`, 422). `sh_billing` keeps the morph (`discount_reference_type`, `discount_reference_id`; `Billing::discountReference()`, `Lab`/`SpecialDoctorWard::discountedBills()`); `sh_billing_discounts` keeps `reference_type`, `reference_code`, `reference_name` as billed.
 
 ### 4b.3 Custom discount (amount or %)
 
@@ -252,9 +252,9 @@ Goal: the counter offers the discounts of `docs/discount/discount-policy-updates
 - Approval: save leaves it pending; approve as is; approve smaller (due grows) and larger (up to the due; past it refused); reject (all becomes due); decided twice refused; wrong permission or branch refused; the list shows only the user's approvals.
 - Online: partial link amount saved and sent as `payable_amount`; the status after the link is paid with a due left; Corporate partial refused.
 
-## Next: discount member lists dashboard (after Phase 4b)
+## Next: discount references dashboard (after Phase 4b)
 
-The marketing team's menu to keep `sh_discount_members`: list, add, edit, deactivate members per list, with its own permission and audit. Until then the lists are seeded.
+The marketing team's menu to keep `sh_labs` and `sh_special_doctor_wards`: list, add, edit, deactivate, with its own permission and audit. Until then they are seeded. Also the admin discount report by reference (grouping bills on `discount_reference_type` / `_id`).
 
 ## Next: consumables per exam (after Phase 4; the user builds it)
 

@@ -12,6 +12,7 @@ use Modules\Shared\Auth\Exceptions\BranchInactive;
 use Modules\Shared\Auth\Models\User;
 use Modules\Shared\Billing\Contracts\InvoiceTestTypeHandler;
 use Modules\Shared\Billing\Data\CreateInvoiceData;
+use Modules\Shared\Billing\Data\DiscountReferenceEntry;
 use Modules\Shared\Billing\Data\IssuedInvoice;
 use Modules\Shared\Billing\Data\IssuedInvoiceLine;
 use Modules\Shared\Billing\Data\PricedInvoice;
@@ -21,8 +22,8 @@ use Modules\Shared\Billing\Enums\DiscountApprovalStatus;
 use Modules\Shared\Billing\Enums\PaymentMethod;
 use Modules\Shared\Billing\Enums\PaymentStatus;
 use Modules\Shared\Billing\Events\OnlineInvoiceIssued;
-use Modules\Shared\Billing\Exceptions\DiscountMemberNotFound;
 use Modules\Shared\Billing\Exceptions\DiscountPolicyNotAllowed;
+use Modules\Shared\Billing\Exceptions\DiscountReferenceNotFound;
 use Modules\Shared\Billing\Exceptions\DueNotAllowed;
 use Modules\Shared\Billing\Exceptions\IdempotencyKeyReused;
 use Modules\Shared\Billing\Exceptions\InvoiceNoTaken;
@@ -30,8 +31,8 @@ use Modules\Shared\Billing\Exceptions\PaidAmountExceedsPayable;
 use Modules\Shared\Billing\Exceptions\PatientTypeInactive;
 use Modules\Shared\Billing\Exceptions\UrgentDeliveryMismatch;
 use Modules\Shared\Billing\Models\Billing;
-use Modules\Shared\Billing\Models\DiscountMember;
 use Modules\Shared\Billing\Queries\ShowInvoice;
+use Modules\Shared\Billing\Services\DiscountReferenceDirectory;
 use Modules\Shared\Billing\Services\InvoiceNumber;
 use Modules\Shared\Billing\Services\InvoicePricer;
 use Modules\Shared\Branch\Contracts\CurrentBranch;
@@ -49,7 +50,8 @@ use Spatie\LaravelData\Data;
  *
  * - The bill is raised under an offered patient type with that type's fields, and may apply one of the type's
  *   discount policies. A type that allows no due (Corporate) must be paid in full. A custom policy needs the typed
- *   discount; a policy with a list needs an active member's code, whose name is snapshotted. A policy needing
+ *   discount; a policy with a reference type needs an active record of it (a staff account, lab, special doctor or
+ *   ward), linked to the bill polymorphically (`discount_reference`) with its code and name snapshotted. A policy needing
  *   approval saves its discount as pending: the cash in-charge decides it later (`ApproveInvoiceDiscount`,
  *   `RejectInvoiceDiscount`), and what is not approved becomes due.
  * - A bill may mix items of any test type. Each line snapshots the catalog rate, the item's kind and test type,
@@ -82,6 +84,7 @@ final class CreateInvoice
         private readonly ShowInvoice $showInvoice,
         private readonly iterable $testTypeHandlers,
         private readonly IdempotencyGuard $idempotency,
+        private readonly DiscountReferenceDirectory $discountReferences,
     ) {}
 
     /**
@@ -89,7 +92,7 @@ final class CreateInvoice
      * @throws IdempotencyKeyReused
      * @throws PatientTypeInactive
      * @throws DiscountPolicyNotAllowed
-     * @throws DiscountMemberNotFound
+     * @throws DiscountReferenceNotFound
      * @throws DueNotAllowed
      * @throws InvoiceNoTaken
      * @throws PaidAmountExceedsPayable
@@ -117,7 +120,7 @@ final class CreateInvoice
      * @throws IdempotencyKeyReused
      * @throws PatientTypeInactive
      * @throws DiscountPolicyNotAllowed
-     * @throws DiscountMemberNotFound
+     * @throws DiscountReferenceNotFound
      * @throws DueNotAllowed
      * @throws InvoiceNoTaken
      * @throws PaidAmountExceedsPayable
@@ -167,12 +170,12 @@ final class CreateInvoice
             throw new DueNotAllowed;
         }
 
-        $member = $this->discountMember($priced, $data->discountMemberCode);
+        $reference = $this->discountReference($priced, $data->discountReferenceId);
         $handlers = $this->handlersFor($priced->recordTestTypes());
         $details = $this->testTypeDetails($handlers, $data->testTypeDetails);
 
         try {
-            $billing = DB::transaction(fn (): Billing => $this->save($actor, $data, $branch, $priced, $member, $handlers, $details));
+            $billing = DB::transaction(fn (): Billing => $this->save($actor, $data, $branch, $priced, $reference, $handlers, $details));
         } catch (UniqueConstraintViolationException $exception) {
             return $this->afterUniqueViolation($actor, $data, $exception);
         }
@@ -214,7 +217,7 @@ final class CreateInvoice
         CreateInvoiceData $data,
         Branch $branch,
         PricedInvoice $priced,
-        ?DiscountMember $member,
+        ?DiscountReferenceEntry $reference,
         array $handlers,
         array $details,
     ): Billing {
@@ -237,6 +240,8 @@ final class CreateInvoice
             'patient_type' => $priced->patientType,
             ...$data->patientTypeFields(),
             'remarks' => $data->remarks,
+            'discount_reference_type' => $reference?->type->morphAlias(),
+            'discount_reference_id' => $reference?->id,
             'subtotal_amount' => $totals->subtotalAmount,
             'discount_amount' => $totals->discountAmount,
             'amount' => $totals->amount,
@@ -278,9 +283,9 @@ final class CreateInvoice
             'rates' => $policy->rates()->toArray(),
             'custom_rate_bp' => $priced->customDiscount?->typedAsRate ? $priced->customDiscount->rateBp : null,
             'amount' => $totals->policyDiscountAmount,
-            'member_list' => $policy->member_list,
-            'member_code' => $member?->code,
-            'member_name' => $member?->name,
+            'reference_type' => $reference?->type,
+            'reference_code' => $reference?->code,
+            'reference_name' => $reference?->name,
             'approval' => $policy->approval,
             'approval_status' => $policy->approval !== null && $totals->policyDiscountAmount > 0
                 ? DiscountApprovalStatus::Pending
@@ -297,7 +302,7 @@ final class CreateInvoice
                 'id' => $policy->id,
                 'name' => $policy->name,
                 'rates' => $policy->rates()->toArray(),
-                ...$discount->only(['custom_rate_bp', 'amount', 'member_list', 'member_code', 'member_name', 'approval', 'approval_status']),
+                ...$discount->only(['custom_rate_bp', 'amount', 'reference_type', 'reference_code', 'reference_name', 'approval', 'approval_status']),
             ],
             'items' => $lines,
             'referral' => $data->referral->toArray(),
@@ -346,29 +351,28 @@ final class CreateInvoice
     }
 
     /**
-     * The member of the policy's list the code names; null when the policy has no list (a code is then refused).
+     * The record the discount is given for; null when the policy takes no reference (one is then refused).
      *
      * @throws ValidationException
-     * @throws DiscountMemberNotFound
+     * @throws DiscountReferenceNotFound
      */
-    private function discountMember(PricedInvoice $priced, ?string $code): ?DiscountMember
+    private function discountReference(PricedInvoice $priced, ?int $id): ?DiscountReferenceEntry
     {
-        $list = $priced->discountPolicy?->member_list;
-        $code = blank($code) ? null : $code;
+        $type = $priced->discountPolicy?->reference_type;
 
-        if ($list === null) {
-            if ($code !== null) {
-                throw ValidationException::withMessages(['discount_member_code' => 'This discount takes no code.']);
+        if ($type === null) {
+            if ($id !== null) {
+                throw ValidationException::withMessages(['discount_reference_id' => 'This discount takes no reference.']);
             }
 
             return null;
         }
 
-        if ($code === null) {
-            throw ValidationException::withMessages(['discount_member_code' => "Enter the {$list->codeLabel()}."]);
+        if ($id === null) {
+            throw ValidationException::withMessages(['discount_reference_id' => "Pick the {$type->codeLabel()}."]);
         }
 
-        return DiscountMember::findActive($list, $code) ?? throw new DiscountMemberNotFound($list);
+        return $this->discountReferences->find($type, $id) ?? throw new DiscountReferenceNotFound($type);
     }
 
     /**

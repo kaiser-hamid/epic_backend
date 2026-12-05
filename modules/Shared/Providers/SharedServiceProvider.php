@@ -38,6 +38,8 @@ use Modules\Shared\Billing\Events\PaymentLinkOpened;
 use Modules\Shared\Billing\Listeners\SendPaymentLinkToPatient;
 use Modules\Shared\Billing\Listeners\TextPaymentLinkToPatient;
 use Modules\Shared\Billing\Models\Billing;
+use Modules\Shared\Billing\Models\Lab;
+use Modules\Shared\Billing\Models\SpecialDoctorWard;
 use Modules\Shared\Billing\Services\EloquentInvoiceDirectory;
 use Modules\Shared\Billing\Services\EprsPaymentGateway;
 use Modules\Shared\Billing\Services\EprsRequestSigner;
@@ -189,6 +191,8 @@ final class SharedServiceProvider extends ServiceProvider
             'sh.patient' => PatientMaster::class,
             'sh.billing' => Billing::class,
             'sh.doctor' => Doctor::class,
+            'sh.lab' => Lab::class,
+            'sh.special_doctor_ward' => SpecialDoctorWard::class,
         ]);
 
         $permissions->register(SharedPermission::class);

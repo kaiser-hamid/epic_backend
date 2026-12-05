@@ -6,11 +6,12 @@ use Modules\Shared\Audit\Enums\AuditAction;
 use Modules\Shared\Audit\Models\AuditLog;
 use Modules\Shared\Auth\Models\User;
 use Modules\Shared\Billing\Enums\DiscountApproval;
-use Modules\Shared\Billing\Enums\DiscountMemberList;
+use Modules\Shared\Billing\Enums\DiscountReferenceType;
 use Modules\Shared\Billing\Enums\PatientType;
 use Modules\Shared\Billing\Models\Billing;
-use Modules\Shared\Billing\Models\DiscountMember;
 use Modules\Shared\Billing\Models\DiscountPolicy;
+use Modules\Shared\Billing\Models\Lab;
+use Modules\Shared\Billing\Models\SpecialDoctorWard;
 use Modules\Shared\Branch\Models\Branch;
 use Modules\Shared\Doctor\Models\Doctor;
 use Modules\Shared\Patient\Models\PatientMaster;
@@ -386,11 +387,11 @@ it('requires the fields of the patient type and refuses those it does not use', 
 })->with([
     'HN card without its number' => [fn () => ['patient_type' => 'hn_card'], 'hn_card_no'],
     'general with a card number' => [fn () => ['hn_card_no' => 'HN-1001'], 'hn_card_no'],
-    'a code for a discount without a list' => [fn () => ['discount_policy_id' => DiscountPolicy::factory()->percent(25)->create()->id, 'discount_member_code' => 'EMP-1'], 'discount_member_code'],
-    'no code for a discount with a list' => [fn () => [
+    'a reference for a discount without one' => [fn () => ['discount_policy_id' => DiscountPolicy::factory()->percent(25)->create()->id, 'discount_reference_id' => 1], 'discount_reference_id'],
+    'no reference for a discount that needs one' => [fn () => [
         'patient_type' => 'lab_to_lab',
-        'discount_policy_id' => DiscountPolicy::factory()->ofType(PatientType::LabToLab)->percent(30)->withMemberList(DiscountMemberList::Lab)->create()->id,
-    ], 'discount_member_code'],
+        'discount_policy_id' => DiscountPolicy::factory()->ofType(PatientType::LabToLab)->percent(30)->withReference(DiscountReferenceType::Lab)->create()->id,
+    ], 'discount_reference_id'],
     'no amount for a custom discount' => [fn () => ['discount_policy_id' => DiscountPolicy::factory()->custom()->create()->id], 'custom_discount_amount'],
     'an amount for a discount with rates' => [fn () => ['discount_policy_id' => DiscountPolicy::factory()->percent(25)->create()->id, 'custom_discount_amount' => 10000], 'custom_discount_amount'],
     'both amount and percent' => [fn () => ['discount_policy_id' => DiscountPolicy::factory()->custom()->create()->id, 'custom_discount_amount' => 10000, 'custom_discount_rate_bp' => 1000], 'custom_discount_amount'],
@@ -407,41 +408,71 @@ it('refuses a disabled patient type, which the list still shows greyed out', fun
     expect(Billing::count())->toBe(0);
 });
 
-it('keeps the listed code and its name on the bill, refusing an unknown or inactive one', function () {
-    $policy = DiscountPolicy::factory()->ofType(PatientType::LabToLab)->percent(30)->withMemberList(DiscountMemberList::Lab)->create(['name' => 'Lab to Lab']);
-    DiscountMember::factory()->inList(DiscountMemberList::Lab)->create(['code' => 'LAB001', 'name' => 'Chattogram Diagnostic Lab']);
-    DiscountMember::factory()->inList(DiscountMemberList::Lab)->create(['code' => 'LAB009', 'is_active' => false]);
-    DiscountMember::factory()->inList(DiscountMemberList::Staff)->create(['code' => 'EMP-0101']);
-    $bill = fn (string $code) => createInvoice($this, [
+it('links the bill to the record its discount is given for, refusing an inactive one', function () {
+    $policy = DiscountPolicy::factory()->ofType(PatientType::LabToLab)->percent(30)->withReference(DiscountReferenceType::Lab)->create(['name' => 'Lab to Lab']);
+    $lab = Lab::factory()->create(['code' => 'LAB001', 'name' => 'Chattogram Diagnostic Lab']);
+    $closedLab = Lab::factory()->inactive()->create();
+    $bill = fn (int $referenceId) => createInvoice($this, [
         'patient_id' => PatientMaster::factory()->create()->id,
         'items' => [['test_item_id' => TestItem::factory()->create(['rate' => 100000])->id]],
         'referral' => ['is_self_referral' => true],
         'patient_type' => 'lab_to_lab',
         'discount_policy_id' => $policy->id,
-        'discount_member_code' => $code,
+        'discount_reference_id' => $referenceId,
     ]);
 
-    $bill('LAB009')->assertUnprocessable()->assertJson(['code' => 'DISCOUNT_MEMBER_NOT_FOUND']);
-    $bill('EMP-0101')->assertUnprocessable()->assertJson(['code' => 'DISCOUNT_MEMBER_NOT_FOUND']);
+    $bill($closedLab->id)->assertUnprocessable()->assertJson(['code' => 'DISCOUNT_REFERENCE_NOT_FOUND']);
     expect(Billing::count())->toBe(0);
 
-    $bill(' lab001 ')->assertCreated()
+    $id = $bill($lab->id)->assertCreated()
         ->assertJsonPath('data.amount', 70000)
-        ->assertJsonPath('data.discount.member', [
-            'list' => 'lab', 'code_label' => 'Lab Code', 'name_label' => 'Lab Name', 'code' => 'LAB001', 'name' => 'Chattogram Diagnostic Lab',
+        ->assertJsonPath('data.discount.reference', [
+            'type' => 'lab', 'code_label' => 'Lab Code', 'name_label' => 'Lab Name', 'code' => 'LAB001', 'name' => 'Chattogram Diagnostic Lab',
         ])
-        ->assertJsonPath('data.discount.approval_status', 'not_required');
+        ->json('data.id');
+
+    expect(Billing::findOrFail($id)->discountReference->is($lab))->toBeTrue()
+        ->and($lab->discountedBills()->pluck('id')->all())->toBe([$id]);
 });
 
-it('looks up a listed code for the bill form', function () {
-    $policy = DiscountPolicy::factory()->ofType(PatientType::LabToLab)->withMemberList(DiscountMemberList::Lab)->create();
-    DiscountMember::factory()->inList(DiscountMemberList::Lab)->create(['code' => 'LAB001', 'name' => 'Chattogram Diagnostic Lab']);
-    $lookup = fn (int $policyId, string $code) => signInToBranch($this, $this->cashier, $this->branch)
-        ->getJson('/api/billing/discount-members/lookup?'.http_build_query(['discount_policy_id' => $policyId, 'code' => $code]));
+it('searches the policy\'s references by code or name for the bill form, an exact code first', function () {
+    $labPolicy = DiscountPolicy::factory()->ofType(PatientType::LabToLab)->withReference(DiscountReferenceType::Lab)->create();
+    Lab::factory()->create(['code' => 'LAB001', 'name' => 'Chattogram Diagnostic Lab']);
+    $agrabad = Lab::factory()->create(['code' => 'LAB002', 'name' => 'Agrabad Lab']);
+    SpecialDoctorWard::factory()->create(['code' => 'SDW001', 'name' => 'Lab Ward']);
+    $lookup = fn (int $policyId, string $search) => signInToBranch($this, $this->cashier, $this->branch)
+        ->getJson('/api/billing/discount-references/lookup?'.http_build_query(['discount_policy_id' => $policyId, 'search' => $search]));
 
-    $lookup($policy->id, 'lab001')->assertOk()->assertExactJson(['data' => ['code' => 'LAB001', 'name' => 'Chattogram Diagnostic Lab']]);
-    $lookup($policy->id, 'LAB002')->assertNotFound()->assertJson(['code' => 'DISCOUNT_MEMBER_NOT_FOUND']);
+    $lookup($labPolicy->id, 'lab002')->assertOk()->assertJsonPath('data.0', ['id' => $agrabad->id, 'code' => 'LAB002', 'name' => 'Agrabad Lab']);
+    expect($lookup($labPolicy->id, 'agrabad')->json('data.*.code'))->toBe(['LAB002'])
+        ->and($lookup($labPolicy->id, 'LAB009')->assertOk()->json('data'))->toBe([]);
     $lookup(DiscountPolicy::factory()->create()->id, 'LAB001')->assertUnprocessable()->assertJsonValidationErrors('discount_policy_id');
+});
+
+it('gives a staff discount for an active staff account, found by employee id or name', function () {
+    $policy = DiscountPolicy::factory()->ofType(PatientType::Staff)->percent(50)->withReference(DiscountReferenceType::Staff)->create();
+    $karim = User::factory()->create(['employee_id' => 'EMP-0101', 'name' => 'Abdul Karim']);
+    $halim = User::factory()->inactive()->create(['employee_id' => 'EMP-0102', 'name' => 'Abdul Halim']);
+    $lookup = fn (string $search) => signInToBranch($this, $this->cashier, $this->branch)
+        ->getJson('/api/billing/discount-references/lookup?'.http_build_query(['discount_policy_id' => $policy->id, 'search' => $search]));
+
+    expect($lookup('abdul')->assertOk()->json('data'))->toBe([['id' => $karim->id, 'code' => 'EMP-0101', 'name' => 'Abdul Karim']])
+        ->and($lookup('emp-0101')->json('data.*.name'))->toBe(['Abdul Karim']);
+
+    $bill = fn (User $staff) => createInvoice($this, [
+        'patient_id' => PatientMaster::factory()->create()->id,
+        'items' => [['test_item_id' => TestItem::factory()->create(['rate' => 100000])->id]],
+        'referral' => ['is_self_referral' => true],
+        'patient_type' => 'staff',
+        'discount_policy_id' => $policy->id,
+        'discount_reference_id' => $staff->id,
+    ]);
+    $bill($halim)->assertUnprocessable()->assertJson(['code' => 'DISCOUNT_REFERENCE_NOT_FOUND']);
+    $id = $bill($karim)->assertCreated()->assertJsonPath('data.discount.reference.code', 'EMP-0101')
+        ->assertJsonPath('data.discount.reference.name', 'Abdul Karim')
+        ->json('data.id');
+
+    expect(Billing::findOrFail($id)->discountReference->is($karim))->toBeTrue();
 });
 
 it('shares a typed discount over every test line in proportion to its amount, the floor to 10 taka coming after', function (array $typed) {
@@ -505,7 +536,7 @@ it('refuses a corporate bill that is not paid in full', function () {
 });
 
 it('lists every patient type in dropdown order, disabled ones greyed out, with the active discount policies', function () {
-    DiscountPolicy::factory()->ofType(PatientType::Staff)->percents(['pathology_regular' => 65])->withMemberList(DiscountMemberList::Staff)
+    DiscountPolicy::factory()->ofType(PatientType::Staff)->percents(['pathology_regular' => 65])->withReference(DiscountReferenceType::Staff)
         ->needsApproval(DiscountApproval::Staff)->create(['name' => 'EHCL Employee & Family']);
     DiscountPolicy::factory()->ofType(PatientType::Staff)->create(['is_active' => false]);
     DiscountPolicy::factory()->ofType(PatientType::HnCard)->percent(10)->create();
@@ -524,7 +555,7 @@ it('lists every patient type in dropdown order, disabled ones greyed out, with t
         ->and(array_column($staff['discount_policies'], 'name'))->toBe(['EHCL Employee & Family'])
         ->and($staff['discount_policies'][0])->toMatchArray([
             'is_custom' => false,
-            'member_list' => ['value' => 'staff', 'code_label' => 'Employee Code', 'name_label' => 'Employee Name'],
+            'reference' => ['type' => 'staff', 'code_label' => 'Employee Code', 'name_label' => 'Employee Name'],
             'requires_approval' => true,
         ])
         ->and($staff['discount_policies'][0]['rates'][0])->toBe(['discount_group' => 'pathology_regular', 'label' => 'Pathology Regular', 'discount_percent' => 65]);

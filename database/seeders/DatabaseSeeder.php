@@ -11,8 +11,8 @@ use Modules\BloodBank\Database\Seeders\ComponentTypeSeeder;
 use Modules\BloodBank\Database\Seeders\StorageLocationSeeder;
 use Modules\Shared\Auth\Database\Seeders\UserSeeder;
 use Modules\Shared\Auth\Models\User;
-use Modules\Shared\Billing\Database\Seeders\DiscountMemberSeeder;
 use Modules\Shared\Billing\Database\Seeders\DiscountPolicySeeder;
+use Modules\Shared\Billing\Database\Seeders\DiscountReferenceSeeder;
 use Modules\Shared\Branch\Models\Branch;
 use Modules\Shared\Branch\Models\BranchModule;
 use Modules\Shared\Doctor\Database\Seeders\DoctorDepartmentSeeder;
@@ -70,7 +70,7 @@ class DatabaseSeeder extends Seeder
         // Demo staff (password `password`), made-up doctors and sample discount lists never reach production.
         // After the super admin: staff numbers continue from EMP-0002, and doctors are created by the first user.
         if (! $app->isProduction()) {
-            $this->call([UserSeeder::class, DoctorSeeder::class, DiscountMemberSeeder::class]);
+            $this->call([UserSeeder::class, DoctorSeeder::class, DiscountReferenceSeeder::class]);
         }
     }
 }

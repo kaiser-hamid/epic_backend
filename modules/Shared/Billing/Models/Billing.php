@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Modules\Shared\Auth\Models\User;
 use Modules\Shared\Billing\Database\Factories\BillingFactory;
@@ -27,6 +28,7 @@ use Modules\Shared\TestCatalog\Enums\TestType;
 #[Table('sh_billing')]
 #[Fillable([
     'invoice_no', 'idempotency_key', 'patient_master_id', 'branch_id', 'patient_type', 'hn_card_no', 'remarks',
+    'discount_reference_type', 'discount_reference_id',
     'subtotal_amount', 'discount_amount', 'amount', 'paid_amount', 'online_payable_amount', 'payment_method', 'payment_status',
     'gateway_reference', 'gateway_transaction_no', 'status', 'cancelled_at', 'cancelled_by', 'cancellation_reason',
     'billed_at', 'delivery_at', 'created_by',
@@ -252,5 +254,16 @@ final class Billing extends Model
     public function discount(): HasOne
     {
         return $this->hasOne(BillingDiscount::class, 'billing_id');
+    }
+
+    /**
+     * The record the discount was given for (`DiscountReferenceType`: a staff account `sh.user`, a lab `sh.lab`, a
+     * special doctor or ward `sh.special_doctor_ward`), for the discount reports; null when the policy takes none.
+     *
+     * @return MorphTo<Model, $this>
+     */
+    public function discountReference(): MorphTo
+    {
+        return $this->morphTo();
     }
 }

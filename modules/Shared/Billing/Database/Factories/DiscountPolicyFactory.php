@@ -4,7 +4,7 @@ namespace Modules\Shared\Billing\Database\Factories;
 
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Modules\Shared\Billing\Enums\DiscountApproval;
-use Modules\Shared\Billing\Enums\DiscountMemberList;
+use Modules\Shared\Billing\Enums\DiscountReferenceType;
 use Modules\Shared\Billing\Enums\PatientType;
 use Modules\Shared\Billing\Models\DiscountPolicy;
 use Modules\Shared\TestCatalog\Enums\DiscountGroup;
@@ -66,9 +66,9 @@ final class DiscountPolicyFactory extends Factory
         return $this->state(['is_custom' => true]);
     }
 
-    public function withMemberList(DiscountMemberList $list): self
+    public function withReference(DiscountReferenceType $type): self
     {
-        return $this->state(['member_list' => $list]);
+        return $this->state(['reference_type' => $type]);
     }
 
     public function needsApproval(DiscountApproval $approval): self

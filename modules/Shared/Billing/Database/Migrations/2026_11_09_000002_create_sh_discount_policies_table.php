@@ -10,8 +10,8 @@ use Illuminate\Support\Facades\Schema;
  * means that group is not discounted. A bill under a patient type may apply one of that type's active policies.
  * Seeded by `DiscountPolicySeeder`.
  *
- * `is_custom`: the cashier types the discount (amount or %) on the bill instead of the group rates. `member_list`
- * (`DiscountMemberList`, nullable): the bill must carry a code from that list. `approval` (`DiscountApproval`,
+ * `is_custom`: the cashier types the discount (amount or %) on the bill instead of the group rates. `reference_type`
+ * (`DiscountReferenceType`, nullable): the bill must name the record the discount is given for. `approval` (`DiscountApproval`,
  * nullable): the bill's discount waits for the cash in-charge holding that approval's permission.
  */
 return new class extends Migration
@@ -38,7 +38,7 @@ return new class extends Migration
             }
 
             $table->boolean('is_custom')->default(false);
-            $table->string('member_list')->nullable();
+            $table->string('reference_type')->nullable();
             $table->string('approval')->nullable();
             $table->boolean('is_active')->default(true);
             $table->timestampsTz();

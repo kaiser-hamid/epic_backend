@@ -14,9 +14,9 @@ use Modules\Shared\Billing\Models\DiscountPolicy;
  * due, and the discount policies staff may pick from.
  *
  * Per policy: its percent per discount group; `is_custom` (the cashier types Discount (Amt) or Discount (%), sent as
- * `custom_discount_amount` or `custom_discount_rate_bp`); `member_list` with the labels of its code and name fields
- * when the bill must give a listed code (`discount_member_code`, looked up with
- * `GET billing/discount-members/lookup`); `requires_approval` when the discount waits for the cash in-charge.
+ * `custom_discount_amount` or `custom_discount_rate_bp`); `reference` (type and the labels of its code and name fields)
+ * when the bill must name the record the discount is given for (`discount_reference_id`, searched with
+ * `GET billing/discount-references/lookup`); `requires_approval` when the discount waits for the cash in-charge.
  *
  * @property PatientTypeOption $resource
  */
@@ -44,10 +44,10 @@ final class PatientTypeResource extends JsonResource
                 'name' => $policy->name,
                 'rates' => DiscountRatesResource::make($policy->rates()->toArray()),
                 'is_custom' => $policy->is_custom,
-                'member_list' => $policy->member_list === null ? null : [
-                    'value' => $policy->member_list->value,
-                    'code_label' => $policy->member_list->codeLabel(),
-                    'name_label' => $policy->member_list->nameLabel(),
+                'reference' => $policy->reference_type === null ? null : [
+                    'type' => $policy->reference_type->value,
+                    'code_label' => $policy->reference_type->codeLabel(),
+                    'name_label' => $policy->reference_type->nameLabel(),
                 ],
                 'requires_approval' => $policy->approval !== null,
             ], $this->resource->discountPolicies),

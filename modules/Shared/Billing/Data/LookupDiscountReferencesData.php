@@ -8,14 +8,14 @@ use Spatie\LaravelData\Data;
 use Spatie\LaravelData\Mappers\SnakeCaseMapper;
 
 /**
- * The code typed on the bill for a discount policy with a list (`GET billing/discount-members/lookup`).
+ * A code or name typed on the bill for a discount policy with a reference (`GET billing/discount-references/lookup`).
  */
 #[MapName(SnakeCaseMapper::class)]
-final class LookupDiscountMemberData extends Data
+final class LookupDiscountReferencesData extends Data
 {
     public function __construct(
         public int $discountPolicyId,
-        #[Max(30)]
-        public string $code,
+        #[Max(150)]
+        public string $search,
     ) {}
 }

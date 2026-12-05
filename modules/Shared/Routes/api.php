@@ -8,7 +8,7 @@ use Modules\Shared\Auth\Http\Controllers\SessionController;
 use Modules\Shared\Auth\Http\Controllers\StaffController;
 use Modules\Shared\Auth\Http\Controllers\UserAccountController;
 use Modules\Shared\Auth\Http\Controllers\UserController;
-use Modules\Shared\Billing\Http\Controllers\DiscountMemberController;
+use Modules\Shared\Billing\Http\Controllers\DiscountReferenceController;
 use Modules\Shared\Billing\Http\Controllers\InvoiceCancellationController;
 use Modules\Shared\Billing\Http\Controllers\InvoiceController;
 use Modules\Shared\Billing\Http\Controllers\InvoiceDiscountController;
@@ -117,7 +117,7 @@ Route::prefix('billing')->name('billing.')->middleware(['erp.auth', 'erp.passwor
     Route::post('invoices', [InvoiceController::class, 'store'])->middleware(['can:sh.billing.create', 'throttle:billing-create'])->name('invoices.store');
     Route::post('invoices/quote', [InvoiceController::class, 'quote'])->middleware(['can:sh.billing.create', 'throttle:billing-quote'])->name('invoices.quote');
     Route::get('patient-types', [PatientTypeController::class, 'index'])->middleware('can:sh.billing.create')->name('patient-types.index');
-    Route::get('discount-members/lookup', [DiscountMemberController::class, 'lookup'])->middleware('can:sh.billing.create')->name('discount-members.lookup');
+    Route::get('discount-references/lookup', [DiscountReferenceController::class, 'lookup'])->middleware('can:sh.billing.create')->name('discount-references.lookup');
     Route::get('discount-approvals', [InvoiceDiscountController::class, 'index'])->can('viewDiscountApprovals', Billing::class)->name('discount-approvals.index');
     Route::get('invoices/{billing}', [InvoiceController::class, 'show'])->middleware('can:view,billing')->name('invoices.show');
     Route::get('invoices/{billing}/preview', [InvoiceController::class, 'preview'])->middleware('can:view,billing')->name('invoices.preview');

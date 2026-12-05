@@ -8,8 +8,8 @@ use Modules\Shared\Billing\Models\BillingDiscount;
 
 /**
  * The discount policy a bill applied: its snapshot (name, rate per discount group; `custom_percent` when the cashier
- * typed a %), `amount` (the policy's part of the bill's discount now in force, paisa), the listed code and name
- * (`member`, when the policy has a list), and its approval: `approval_status` (`not_required`, `pending`,
+ * typed a %), `amount` (the policy's part of the bill's discount now in force, paisa), the record it was given for
+ * (`reference`: type, field labels, the bill's `id` of it, code and name as billed; when the policy has one), and its approval: `approval_status` (`not_required`, `pending`,
  * `approved`, `rejected`), the `requested_amount` the cashier saved, the `approved_amount`, and who decided, when,
  * with what remark. `decided_by` needs `discount.decider` loaded.
  *
@@ -28,12 +28,12 @@ final class BillingDiscountResource extends JsonResource
             'rates' => DiscountRatesResource::make($this->rates),
             'custom_percent' => $this->custom_rate_bp === null ? null : $this->custom_rate_bp / 100,
             'amount' => $this->amount,
-            'member' => $this->member_list === null ? null : [
-                'list' => $this->member_list->value,
-                'code_label' => $this->member_list->codeLabel(),
-                'name_label' => $this->member_list->nameLabel(),
-                'code' => $this->member_code,
-                'name' => $this->member_name,
+            'reference' => $this->reference_type === null ? null : [
+                'type' => $this->reference_type->value,
+                'code_label' => $this->reference_type->codeLabel(),
+                'name_label' => $this->reference_type->nameLabel(),
+                'code' => $this->reference_code,
+                'name' => $this->reference_name,
             ],
             'approval' => $this->approval?->value,
             'approval_status' => $this->approval_status->value,
