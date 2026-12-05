@@ -15,9 +15,12 @@ use Modules\Shared\Billing\Models\Billing;
  * Records on an online bill what the gateway reported (on Refresh, or the minute sync, where
  * `$actor` is null for the system):
  *
- * - money received: `Partially paid` while less than the link amount (`online_payable_amount`) arrived; once it all
- *   arrived, `Paid` when nothing is owed, else `Due` (the rest of the bill, or a pending discount, stays due), with
- *   the transaction number. The paid amount never goes down and never exceeds the link amount.
+ * - the gateway says the link is paid (`isPaid`, final): what it received is recorded as paid, as if paid at the
+ *   counter, and settles the online part (`online_payable_amount` becomes that amount, so the bill prints); `Paid`
+ *   when nothing is owed, else `Due` for the rest, with the transaction number. Never more than the bill's amount.
+ * - money received without that: `Partially paid` while less than the link amount (`online_payable_amount`)
+ *   arrived; once it all arrived, `Paid` when nothing is owed, else `Due` (the rest of the bill, or a pending
+ *   discount, stays due). The paid amount never goes down and never exceeds the link amount.
  * - nothing received: `Awaiting payment` while the link is open; `Link expired` once it expired with no payment
  *   under way, or when the gateway does not know the bill, so the form offers Resend Link. A link staff disabled is
  *   left to the flow that disabled it.
@@ -38,6 +41,12 @@ final class RecordGatewayPayment
 
             if (! $billing->awaitsOnlinePayment()) {
                 return false;
+            }
+
+            if ($payment->isPaid && $payment->paidAmount > 0) {
+                $this->recordSettled($actor, $billing, $payment);
+
+                return true;
             }
 
             $paidAmount = min(max($payment->paidAmount, $billing->paid_amount), $billing->linkAmount());
@@ -85,6 +94,30 @@ final class RecordGatewayPayment
         ]);
 
         $this->auditLogger->record(AuditAction::InvoicePaymentUpdated, $billing, $oldValues, $billing->only(self::PAYMENT_FIELDS), $actor);
+    }
+
+    /**
+     * The link is paid: what arrived is the bill's paid amount and the whole online part, the rest due at the counter.
+     */
+    private function recordSettled(?User $actor, Billing $billing, GatewayPayment $payment): void
+    {
+        $oldValues = $billing->only([...self::PAYMENT_FIELDS, 'online_payable_amount']);
+        $paidAmount = min(max($payment->paidAmount, $billing->paid_amount), $billing->amount);
+
+        $billing->update([
+            'paid_amount' => $paidAmount,
+            'online_payable_amount' => $paidAmount,
+            'payment_status' => $paidAmount >= $billing->amount ? PaymentStatus::Paid : PaymentStatus::Due,
+            'gateway_transaction_no' => $payment->transactionNo ?? $billing->gateway_transaction_no,
+        ]);
+
+        $this->auditLogger->record(
+            AuditAction::InvoicePaymentUpdated,
+            $billing,
+            $oldValues,
+            $billing->only([...self::PAYMENT_FIELDS, 'online_payable_amount']),
+            $actor,
+        );
     }
 
     /**

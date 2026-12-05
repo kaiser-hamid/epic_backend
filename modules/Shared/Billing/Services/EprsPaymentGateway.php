@@ -39,6 +39,11 @@ final class EprsPaymentGateway implements PaymentGateway
      */
     private const array IN_PROGRESS_STATUSES = ['payment_initiated', 'pending'];
 
+    /**
+     * EPRS `payment_status` once the gateway confirmed the link paid (final).
+     */
+    private const string PAID_STATUS = 'paid';
+
     private const int BATCH_SIZE = 100;
 
     public function __construct(
@@ -194,6 +199,7 @@ final class EprsPaymentGateway implements PaymentGateway
             transactionNo: $status['gateway_trx_id'] ?? null,
             linkStatus: PaymentLinkStatus::from($status['link_status']),
             inProgress: in_array($status['payment_status'], self::IN_PROGRESS_STATUSES, true),
+            isPaid: $status['payment_status'] === self::PAID_STATUS,
         );
     }
 

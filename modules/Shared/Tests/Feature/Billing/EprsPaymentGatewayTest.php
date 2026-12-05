@@ -165,6 +165,7 @@ it('records what EPRS reports on Refresh', function (PaymentStatus $before, int 
         ->assertJsonPath('data.payment_status', $after);
 })->with([
     'paid' => [PaymentStatus::AwaitingPayment, 200, ['payment_status' => 'paid', 'link_status' => 'disabled', 'paid_amount' => 50000, 'gateway_trx_id' => 'FAKETRX1'], 'paid'],
+    'paid, less than the link amount' => [PaymentStatus::AwaitingPayment, 200, ['payment_status' => 'paid', 'link_status' => 'disabled', 'paid_amount' => 30000, 'gateway_trx_id' => 'FAKETRX1'], 'due'],
     'link reopened, patient at the checkout' => [PaymentStatus::LinkExpired, 200, ['payment_status' => 'payment_initiated'], 'awaiting_payment'],
     'link expired unpaid' => [PaymentStatus::AwaitingPayment, 200, ['link_status' => 'expired'], 'link_expired'],
     'link expired while a payment is confirming' => [PaymentStatus::AwaitingPayment, 200, ['payment_status' => 'pending', 'link_status' => 'expired'], 'awaiting_payment'],

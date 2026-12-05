@@ -144,6 +144,21 @@ it('charges only the typed amount through the link, the rest staying due once it
     signInToBranch($this, $this->cashier, $this->branch)->postJson("/api/billing/invoices/{$billing->id}/print")->assertOk();
 });
 
+it('settles the bill with what the gateway confirmed as paid, the rest due as at the counter, even below the link amount', function () {
+    $billing = awaitingOnlineInvoice($this);
+    $billing->update(['online_payable_amount' => 40000]);
+    $this->gateway->shouldReceive('verifyPayment')->andReturn(new GatewayPayment(30000, 'TRX-1', isPaid: true));
+
+    signInToBranch($this, $this->cashier, $this->branch)->postJson("/api/billing/invoices/{$billing->id}/payment/refresh")->assertOk()
+        ->assertJsonPath('data.payment_status', 'due')
+        ->assertJsonPath('data.paid_amount', 30000)
+        ->assertJsonPath('data.online_payable_amount', 30000)
+        ->assertJsonPath('data.due_amount', 20000)
+        ->assertJsonPath('data.gateway_transaction_no', 'TRX-1')
+        ->assertJsonPath('data.allowed_actions', ['print']);
+    signInToBranch($this, $this->cashier, $this->branch)->postJson("/api/billing/invoices/{$billing->id}/print")->assertOk();
+});
+
 it('resends the link of an expired online bill, but not of a paid one', function () {
     $billing = awaitingOnlineInvoice($this);
     $billing->update(['payment_status' => PaymentStatus::LinkExpired]);
