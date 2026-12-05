@@ -20,6 +20,10 @@ use Modules\Shared\TestCatalog\Enums\TestType;
  * `shows_delivery_time` (it is ready after the bill's time, so the form shows its own). `discount_percent` is the
  * line's effective rate, its share of the rounding included (`rounding_discount_amount`).
  *
+ * For a custom policy, `custom_discount` gives the typed discount as both `amount` (paisa) and `percent` of
+ * `base_amount` (the amount of the lines it reaches), so the form fills the field the cashier did not type; null
+ * until one is typed. `discount_policy.requires_approval`: saving leaves the discount pending approval.
+ *
  * `warnings` (`[{code, message}]`) lists what saving would refuse: `URGENT_DELIVERY_MISMATCH`.
  *
  * @property PricedInvoice $resource
@@ -44,6 +48,13 @@ final class InvoiceQuoteResource extends JsonResource
                 'id' => $policy->id,
                 'name' => $policy->name,
                 'rates' => DiscountRatesResource::make($policy->rates()->toArray()),
+                'is_custom' => $policy->is_custom,
+                'requires_approval' => $policy->approval !== null,
+            ],
+            'custom_discount' => $priced->customDiscount === null ? null : [
+                'amount' => $priced->customDiscount->amount,
+                'percent' => $priced->customDiscount->rateBp / 100,
+                'base_amount' => $priced->customDiscount->baseAmount,
             ],
             'subtotal_amount' => $totals->subtotalAmount,
             'discount_amount' => $totals->discountAmount,

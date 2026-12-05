@@ -3,16 +3,25 @@
 namespace Modules\Shared\Billing\Database\Seeders;
 
 use Illuminate\Database\Seeder;
+use Modules\Shared\Billing\Enums\DiscountApproval;
+use Modules\Shared\Billing\Enums\DiscountMemberList;
 use Modules\Shared\Billing\Enums\PatientType;
 use Modules\Shared\Billing\Models\DiscountPolicy;
 use Modules\Shared\Billing\Queries\ListPatientTypes;
 use Modules\Shared\TestCatalog\Enums\DiscountGroup;
 
 /**
- * The discount table, transcribed from `docs/discount/epic_discount_policy.csv` (rows 1–14, SL kept as the sort
- * order), plus the General Patient policy (25 % on Pathology Regular, Pathology Special, Imaging and MRI & CT Scan;
- * not in the CSV). Each row is offered under one patient type. The rows the CSV leaves blank (Dignitaries, Corporate
- * Customers, Concern Doctors) have their rates set per HN card, company or case later, so they are seeded inactive.
+ * The discount table.
+ *
+ * - Rates: `docs/discount/epic_discount_policy.csv` (rows 1–14, SL kept as the sort order), plus the General Patient
+ *   policy (25 % on Pathology Regular, Pathology Special, Imaging and MRI & CT Scan; not in the CSV).
+ * - Which discounts are offered, which need a listed code ("Need backend check") and which need the cash
+ *   in-charge's approval ("Need approval"): `docs/discount/discount-policy-updates.csv` (2026-12-05). Lab to Lab is
+ *   30 % and Special Doctor & Medical Ward 40 % on every group; Requested Discount and Known Customer / VIP are typed
+ *   on the bill (custom).
+ * - Rows without rates (Dignitaries, Corporate Customers, Concern Doctors, Thesis, Hospital Staff) are inactive
+ *   until their rates are set.
+ *
  * Matched on `code`: re-running adds missing rows and leaves an edited row alone.
  */
 final class DiscountPolicySeeder extends Seeder
@@ -28,8 +37,14 @@ final class DiscountPolicySeeder extends Seeder
         DiscountGroup::Outsourcing,
     ];
 
+    private const array ALL_30 = [30, 30, 30, 30, 30, 30, 30, 30, 30];
+
+    private const array ALL_40 = [40, 40, 40, 40, 40, 40, 40, 40, 40];
+
     /**
-     * @var list<array{0: int, 1: string, 2: string, 3: PatientType, 4: list<int>|null}> [sort order, code, name, patient type, percents or null]
+     * `percents`: in the column order; null = no rates (inactive unless custom).
+     *
+     * @var list<array{0: int, 1: string, 2: string, 3: PatientType, 4: list<int>|null, 5?: array{custom?: bool, list?: DiscountMemberList, approval?: DiscountApproval, active?: bool}}>
      */
     private const array POLICIES = [
         [0, 'GENERAL', 'General Patient', PatientType::General, [25, 25, 25, 25, 0, 0, 0, 0, 0]],
@@ -39,21 +54,38 @@ final class DiscountPolicySeeder extends Seeder
         [4, 'INHOUSE_PHYSICIAN_FAMILY', 'In House Physician & Family', PatientType::Doctor, [60, 35, 35, 35, 100, 30, 20, 20, 30]],
         [5, 'OUTDOOR_PHYSICIAN', 'Outdoor Physician, Reporting Consultant & Intern Doctor with Family and CMCH Students', PatientType::Doctor, [50, 30, 30, 30, 50, 20, 15, 15, 30]],
         [6, 'MEDICAL_STUDENT_STAFF', 'Medical Students & Medical Staff with Family', PatientType::Doctor, [40, 25, 30, 30, 50, 15, 15, 15, 25]],
-        [7, 'EMPLOYEE_FAMILY', 'EHCL Employee & Family', PatientType::Staff, [65, 35, 35, 35, 50, 30, 25, 20, 30]],
-        [8, 'EMPLOYEE_CLOSE_RELATIVE', 'EHCL Employee Close Relatives', PatientType::Staff, [40, 25, 30, 30, 50, 15, 20, 15, 25]],
-        [9, 'EMPLOYEE_RELATIVE', 'EHCL Employee Relatives', PatientType::Staff, [30, 25, 25, 25, 50, 15, 10, 10, 25]],
-        [10, 'SISTER_CONCERN_FAMILY', 'EHCL Sister Concern Members & Family', PatientType::SisterConcern, [55, 30, 30, 30, 50, 15, 15, 15, 25]],
-        [11, 'VENDOR_FAMILY', 'EHCL Vendors with Family', PatientType::Vendor, [40, 30, 30, 30, 50, 15, 10, 10, 25]],
+        [7, 'EMPLOYEE_FAMILY', 'EHCL Employee & Family', PatientType::Staff, [65, 35, 35, 35, 50, 30, 25, 20, 30],
+            ['list' => DiscountMemberList::Staff, 'approval' => DiscountApproval::Staff]],
+        [8, 'EMPLOYEE_CLOSE_RELATIVE', 'EHCL Employee Close Relatives', PatientType::Staff, [40, 25, 30, 30, 50, 15, 20, 15, 25],
+            ['list' => DiscountMemberList::Staff, 'approval' => DiscountApproval::Staff]],
+        [9, 'EMPLOYEE_RELATIVE', 'EHCL Employee Relatives', PatientType::Staff, [30, 25, 25, 25, 50, 15, 10, 10, 25],
+            ['list' => DiscountMemberList::Staff, 'approval' => DiscountApproval::Staff]],
+        [10, 'SISTER_CONCERN_FAMILY', 'EHCL Sister Concern Members & Family', PatientType::SisterConcern, [55, 30, 30, 30, 50, 15, 15, 15, 25],
+            ['approval' => DiscountApproval::SisterConcern]],
+        [11, 'VENDOR_FAMILY', 'EHCL Vendors with Family', PatientType::Vendor, [40, 30, 30, 30, 50, 15, 10, 10, 25],
+            ['approval' => DiscountApproval::Vendor]],
         [12, 'DIGNITARY', 'Person under Special Considerations (Dignitaries)', PatientType::HnCard, null],
         [13, 'CORPORATE', 'Corporate Customers', PatientType::Corporate, null],
         [14, 'CONCERN_DOCTOR_SPECIAL', 'Special Rate for Concern Doctors (Thesis/Study & Research)', PatientType::Doctor, null],
+        [15, 'REQUESTED', 'Requested Discount', PatientType::General, null,
+            ['custom' => true, 'approval' => DiscountApproval::Requested]],
+        [16, 'THESIS', 'Thesis Policy', PatientType::General, null, ['list' => DiscountMemberList::Thesis]],
+        [17, 'LAB_TO_LAB', 'Lab to Lab', PatientType::LabToLab, self::ALL_30, ['list' => DiscountMemberList::Lab]],
+        [18, 'SPECIAL_DOCTOR_WARD', 'Special Doctor & Medical Ward', PatientType::SpecialDoctor, self::ALL_40,
+            ['list' => DiscountMemberList::SpecialDoctor]],
+        [19, 'KNOWN_CUSTOMER', 'Known Customer / VIP / Political Figure', PatientType::KnownCustomer, null,
+            ['custom' => true, 'approval' => DiscountApproval::KnownCustomer]],
+        [20, 'HOSPITAL_STAFF', 'Hospital Staff', PatientType::HospitalStaff, null],
     ];
 
     public function __construct(private readonly ListPatientTypes $patientTypes) {}
 
     public function run(): void
     {
-        foreach (self::POLICIES as [$sortOrder, $code, $name, $patientType, $percents]) {
+        foreach (self::POLICIES as $policy) {
+            [$sortOrder, $code, $name, $patientType, $percents] = $policy;
+            $options = $policy[5] ?? [];
+            $isCustom = $options['custom'] ?? false;
             $rates = [];
 
             foreach (self::COLUMNS as $index => $group) {
@@ -66,7 +98,10 @@ final class DiscountPolicySeeder extends Seeder
                 'patient_type' => $patientType,
                 'sort_order' => $sortOrder,
                 ...$rates,
-                'is_active' => $percents !== null,
+                'is_custom' => $isCustom,
+                'member_list' => $options['list'] ?? null,
+                'approval' => $options['approval'] ?? null,
+                'is_active' => $isCustom || $percents !== null,
             ]);
         }
 

@@ -14,7 +14,8 @@ use Modules\Shared\TestCatalog\Models\TestItem;
  *
  * `deliveryAt` is the time the user picked, else `defaultDeliveryAt` (the earliest exam line's), else null when no
  * line has a delivery time. `urgentDeliveryMismatch` says why the urgent lines don't match the urgent delivery item:
- * a warning on the quote, a refusal on save.
+ * a warning on the quote, a refusal on save. `customDiscount` is the custom discount typed for a custom policy, resolved
+ * to an amount and a rate (null when none was typed).
  */
 final readonly class PricedInvoice
 {
@@ -32,6 +33,7 @@ final readonly class PricedInvoice
         public ?CarbonImmutable $defaultDeliveryAt,
         public ?CarbonImmutable $deliveryAt,
         public ?string $urgentDeliveryMismatch,
+        public ?CustomDiscount $customDiscount = null,
     ) {}
 
     public function testTypeOf(int $testItemId): TestType

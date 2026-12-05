@@ -10,26 +10,27 @@ use Modules\Shared\Audit\Contracts\AuditLogger;
 use Modules\Shared\Audit\Enums\AuditAction;
 use Modules\Shared\Auth\Exceptions\BranchInactive;
 use Modules\Shared\Auth\Models\User;
-use Modules\Shared\Billing\Contracts\DiscountReferenceDirectory;
 use Modules\Shared\Billing\Contracts\InvoiceTestTypeHandler;
 use Modules\Shared\Billing\Data\CreateInvoiceData;
-use Modules\Shared\Billing\Data\DiscountReference;
 use Modules\Shared\Billing\Data\IssuedInvoice;
 use Modules\Shared\Billing\Data\IssuedInvoiceLine;
 use Modules\Shared\Billing\Data\PricedInvoice;
 use Modules\Shared\Billing\Data\PricedLine;
 use Modules\Shared\Billing\Enums\BillingStatus;
-use Modules\Shared\Billing\Enums\PatientTypeField;
+use Modules\Shared\Billing\Enums\DiscountApprovalStatus;
 use Modules\Shared\Billing\Enums\PaymentMethod;
 use Modules\Shared\Billing\Enums\PaymentStatus;
 use Modules\Shared\Billing\Events\OnlineInvoiceIssued;
+use Modules\Shared\Billing\Exceptions\DiscountMemberNotFound;
 use Modules\Shared\Billing\Exceptions\DiscountPolicyNotAllowed;
 use Modules\Shared\Billing\Exceptions\DueNotAllowed;
 use Modules\Shared\Billing\Exceptions\IdempotencyKeyReused;
 use Modules\Shared\Billing\Exceptions\InvoiceNoTaken;
 use Modules\Shared\Billing\Exceptions\PaidAmountExceedsPayable;
+use Modules\Shared\Billing\Exceptions\PatientTypeInactive;
 use Modules\Shared\Billing\Exceptions\UrgentDeliveryMismatch;
 use Modules\Shared\Billing\Models\Billing;
+use Modules\Shared\Billing\Models\DiscountMember;
 use Modules\Shared\Billing\Queries\ShowInvoice;
 use Modules\Shared\Billing\Services\InvoiceNumber;
 use Modules\Shared\Billing\Services\InvoicePricer;
@@ -46,9 +47,11 @@ use Spatie\LaravelData\Data;
 /**
  * Bills tests to a patient in the session's branch, registering the patient first when they are new.
  *
- * - The bill is raised under a patient type with that type's fields, and may apply one of the type's discount
- *   policies. A type that allows no due (Corporate) must be paid in full. A discount reference (the corporate,
- *   director or shareholder, sister concern or vendor) must be on the type's list; its name is snapshotted.
+ * - The bill is raised under an offered patient type with that type's fields, and may apply one of the type's
+ *   discount policies. A type that allows no due (Corporate) must be paid in full. A custom policy needs the typed
+ *   discount; a policy with a list needs an active member's code, whose name is snapshotted. A policy needing
+ *   approval saves its discount as pending: the cash in-charge decides it later (`ApproveInvoiceDiscount`,
+ *   `RejectInvoiceDiscount`), and what is not approved becomes due.
  * - A bill may mix items of any test type. Each line snapshots the catalog rate, the item's kind and test type,
  *   whether it opens a record, its discount group and the discount it got (with its share of the bill's rounding),
  *   and the bill snapshots its discount policy's rates, so later catalog or policy changes never alter an issued
@@ -61,8 +64,9 @@ use Spatie\LaravelData\Data;
  *   in the same transaction: the bill and the record exist together or not at all.
  * - Resubmitting the same `idempotency_key` returns the bill already saved, so a double click or a retry never
  *   creates a second bill (or a second case, or a second payment link).
- * - A cash bill records what was paid at the counter (`Paid` or `Due`). An online bill takes nothing there and
- *   waits for payment: once saved, its payment link is texted to the patient in the background.
+ * - A cash bill records what was paid at the counter (`Paid` or `Due`). An online bill takes nothing there: its
+ *   payment link charges the paid amount typed (`online_payable_amount`; the rest stays due) and, once saved, is
+ *   texted to the patient in the background.
  */
 final class CreateInvoice
 {
@@ -76,7 +80,6 @@ final class CreateInvoice
         private readonly CurrentBranch $currentBranch,
         private readonly AuditLogger $auditLogger,
         private readonly ShowInvoice $showInvoice,
-        private readonly DiscountReferenceDirectory $discountReferences,
         private readonly iterable $testTypeHandlers,
         private readonly IdempotencyGuard $idempotency,
     ) {}
@@ -84,7 +87,9 @@ final class CreateInvoice
     /**
      * @throws BranchInactive
      * @throws IdempotencyKeyReused
+     * @throws PatientTypeInactive
      * @throws DiscountPolicyNotAllowed
+     * @throws DiscountMemberNotFound
      * @throws DueNotAllowed
      * @throws InvoiceNoTaken
      * @throws PaidAmountExceedsPayable
@@ -110,7 +115,9 @@ final class CreateInvoice
      * Runs once per form at a time (see IdempotencyGuard); a resubmitted form finds its bill already saved.
      *
      * @throws IdempotencyKeyReused
+     * @throws PatientTypeInactive
      * @throws DiscountPolicyNotAllowed
+     * @throws DiscountMemberNotFound
      * @throws DueNotAllowed
      * @throws InvoiceNoTaken
      * @throws PaidAmountExceedsPayable
@@ -125,7 +132,18 @@ final class CreateInvoice
             return $saved;
         }
 
-        $priced = $this->pricer->price($data->items, $data->patientType, $data->discountPolicyId, $data->deliveryAt);
+        $priced = $this->pricer->price(
+            $data->items,
+            $data->patientType,
+            $data->discountPolicyId,
+            $data->deliveryAt,
+            $data->customDiscountAmount,
+            $data->customDiscountRateBp,
+        );
+
+        if ($priced->discountPolicy?->is_custom && $priced->customDiscount === null) {
+            throw ValidationException::withMessages(['custom_discount_amount' => 'Enter the discount amount or percent.']);
+        }
 
         if ($priced->urgentDeliveryMismatch !== null) {
             throw new UrgentDeliveryMismatch($priced->urgentDeliveryMismatch);
@@ -143,16 +161,18 @@ final class CreateInvoice
 
         if ($data->paymentMethod === PaymentMethod::Online) {
             $this->ensurePayableOnline($data);
-        } elseif ($data->paidAmount < $priced->totals->amount && ! $data->patientType->allowsDue()) {
+        }
+
+        if ($data->paidAmount < $priced->totals->amount && ! $data->patientType->allowsDue()) {
             throw new DueNotAllowed;
         }
 
-        $reference = $this->discountReference($data);
+        $member = $this->discountMember($priced, $data->discountMemberCode);
         $handlers = $this->handlersFor($priced->recordTestTypes());
         $details = $this->testTypeDetails($handlers, $data->testTypeDetails);
 
         try {
-            $billing = DB::transaction(fn (): Billing => $this->save($actor, $data, $branch, $priced, $reference, $handlers, $details));
+            $billing = DB::transaction(fn (): Billing => $this->save($actor, $data, $branch, $priced, $member, $handlers, $details));
         } catch (UniqueConstraintViolationException $exception) {
             return $this->afterUniqueViolation($actor, $data, $exception);
         }
@@ -194,7 +214,7 @@ final class CreateInvoice
         CreateInvoiceData $data,
         Branch $branch,
         PricedInvoice $priced,
-        ?DiscountReference $reference,
+        ?DiscountMember $member,
         array $handlers,
         array $details,
     ): Billing {
@@ -207,6 +227,7 @@ final class CreateInvoice
             : $this->registerPatient->handle($actor, $data->patient);
 
         $totals = $priced->totals;
+        $isOnline = $data->paymentMethod === PaymentMethod::Online;
 
         $billing = Billing::create([
             'invoice_no' => $data->invoiceNo ?? $this->invoiceNumber->next($branch),
@@ -215,14 +236,14 @@ final class CreateInvoice
             'branch_id' => $branch->id,
             'patient_type' => $priced->patientType,
             ...$data->patientTypeFields(),
-            'discount_reference_code' => $reference?->code,
-            'discount_reference_name' => $reference?->name,
+            'remarks' => $data->remarks,
             'subtotal_amount' => $totals->subtotalAmount,
             'discount_amount' => $totals->discountAmount,
             'amount' => $totals->amount,
-            'paid_amount' => $data->paidAmount,
+            'paid_amount' => $isOnline ? 0 : $data->paidAmount,
+            'online_payable_amount' => $isOnline ? $data->paidAmount : null,
             'payment_method' => $data->paymentMethod,
-            'payment_status' => PaymentStatus::initial($data->paymentMethod, $totals->amount, $data->paidAmount),
+            'payment_status' => PaymentStatus::initial($data->paymentMethod, $totals->amount, $isOnline ? 0 : $data->paidAmount),
             'status' => BillingStatus::Active,
             'billed_at' => $priced->billedAt,
             'delivery_at' => $priced->deliveryAt,
@@ -251,22 +272,33 @@ final class CreateInvoice
 
         $policy = $priced->discountPolicy;
 
-        if ($policy !== null) {
-            $billing->discount()->create([
-                'discount_policy_id' => $policy->id,
-                'name' => $policy->name,
-                'rates' => $policy->rates()->toArray(),
-                'amount' => $totals->policyDiscountAmount,
-            ]);
-        }
+        $discount = $policy === null ? null : $billing->discount()->create([
+            'discount_policy_id' => $policy->id,
+            'name' => $policy->name,
+            'rates' => $policy->rates()->toArray(),
+            'custom_rate_bp' => $priced->customDiscount?->typedAsRate ? $priced->customDiscount->rateBp : null,
+            'amount' => $totals->policyDiscountAmount,
+            'member_list' => $policy->member_list,
+            'member_code' => $member?->code,
+            'member_name' => $member?->name,
+            'approval' => $policy->approval,
+            'approval_status' => $policy->approval !== null && $totals->policyDiscountAmount > 0
+                ? DiscountApprovalStatus::Pending
+                : DiscountApprovalStatus::NotRequired,
+            'requested_amount' => $totals->policyDiscountAmount,
+        ]);
 
         $this->auditLogger->record(AuditAction::InvoiceCreated, $billing, newValues: [
             ...$billing->only([
-                'invoice_no', 'patient_master_id', 'patient_type', 'hn_card_no', 'discount_reference_code',
-                'discount_reference_name', 'corporate_patient_id', 'discount_employee_id', 'discount_doctor_id', 'subtotal_amount', 'discount_amount', 'amount', 'paid_amount',
-                'payment_method', 'payment_status', 'delivery_at',
+                'invoice_no', 'patient_master_id', 'patient_type', 'hn_card_no', 'remarks', 'subtotal_amount', 'discount_amount',
+                'amount', 'paid_amount', 'online_payable_amount', 'payment_method', 'payment_status', 'delivery_at',
             ]),
-            'discount_policy' => $policy === null ? null : ['id' => $policy->id, 'name' => $policy->name, 'rates' => $policy->rates()->toArray()],
+            'discount_policy' => $discount === null ? null : [
+                'id' => $policy->id,
+                'name' => $policy->name,
+                'rates' => $policy->rates()->toArray(),
+                ...$discount->only(['custom_rate_bp', 'amount', 'member_list', 'member_code', 'member_name', 'approval', 'approval_status']),
+            ],
             'items' => $lines,
             'referral' => $data->referral->toArray(),
         ]);
@@ -289,16 +321,16 @@ final class CreateInvoice
     }
 
     /**
-     * An online bill is paid only through its link: nothing is taken at the counter, and the link needs the
-     * patient's phone.
+     * An online bill is paid only through its link, which charges the paid amount typed (the rest stays due), and
+     * the link needs the patient's phone.
      *
      * @throws ValidationException
      */
     private function ensurePayableOnline(CreateInvoiceData $data): void
     {
-        if ($data->paidAmount > 0) {
+        if ($data->paidAmount === 0) {
             throw ValidationException::withMessages([
-                'paid_amount' => 'An online invoice is paid through the payment link; leave the paid amount at 0.',
+                'paid_amount' => 'Enter the amount the patient pays through the online payment link.',
             ]);
         }
 
@@ -314,23 +346,29 @@ final class CreateInvoice
     }
 
     /**
-     * The discount reference picked for the bill, as listed for its patient type; null when the type uses none.
+     * The member of the policy's list the code names; null when the policy has no list (a code is then refused).
      *
      * @throws ValidationException
+     * @throws DiscountMemberNotFound
      */
-    private function discountReference(CreateInvoiceData $data): ?DiscountReference
+    private function discountMember(PricedInvoice $priced, ?string $code): ?DiscountMember
     {
-        if ($data->discountReferenceCode === null) {
+        $list = $priced->discountPolicy?->member_list;
+        $code = blank($code) ? null : $code;
+
+        if ($list === null) {
+            if ($code !== null) {
+                throw ValidationException::withMessages(['discount_member_code' => 'This discount takes no code.']);
+            }
+
             return null;
         }
 
-        return $this->discountReferences->find($data->patientType, $data->discountReferenceCode)
-            ?? throw ValidationException::withMessages([
-                PatientTypeField::DiscountReference->value => sprintf(
-                    'Pick the %s from the list.',
-                    mb_strtolower($data->patientType->fieldLabel(PatientTypeField::DiscountReference)),
-                ),
-            ]);
+        if ($code === null) {
+            throw ValidationException::withMessages(['discount_member_code' => "Enter the {$list->codeLabel()}."]);
+        }
+
+        return DiscountMember::findActive($list, $code) ?? throw new DiscountMemberNotFound($list);
     }
 
     /**

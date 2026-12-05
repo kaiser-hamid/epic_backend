@@ -21,15 +21,13 @@ use Modules\Shared\Billing\Enums\PaymentMethod;
 use Modules\Shared\Billing\Enums\PaymentStatus;
 use Modules\Shared\Billing\Policies\BillingPolicy;
 use Modules\Shared\Branch\Models\Branch;
-use Modules\Shared\Doctor\Models\Doctor;
 use Modules\Shared\Patient\Models\PatientMaster;
 use Modules\Shared\TestCatalog\Enums\TestType;
 
 #[Table('sh_billing')]
 #[Fillable([
-    'invoice_no', 'idempotency_key', 'patient_master_id', 'branch_id', 'patient_type', 'hn_card_no',
-    'discount_reference_code', 'discount_reference_name', 'corporate_patient_id', 'discount_employee_id', 'discount_doctor_id',
-    'subtotal_amount', 'discount_amount', 'amount', 'paid_amount', 'payment_method', 'payment_status',
+    'invoice_no', 'idempotency_key', 'patient_master_id', 'branch_id', 'patient_type', 'hn_card_no', 'remarks',
+    'subtotal_amount', 'discount_amount', 'amount', 'paid_amount', 'online_payable_amount', 'payment_method', 'payment_status',
     'gateway_reference', 'gateway_transaction_no', 'status', 'cancelled_at', 'cancelled_by', 'cancellation_reason',
     'billed_at', 'delivery_at', 'created_by',
 ])]
@@ -39,6 +37,9 @@ final class Billing extends Model
 {
     /** @use HasFactory<BillingFactory> */
     use HasFactory, SoftDeletes;
+
+    /** The payable is floored to 10 taka (paisa). */
+    private const int PAYABLE_STEP = 1_000;
 
     /**
      * @return array<string, string>
@@ -65,21 +66,81 @@ final class Billing extends Model
     }
 
     /**
-     * Cash bills print with or without a due; online bills only once the gateway reported them fully paid.
+     * What the online bill's payment link charges: the paid amount the cashier typed (the rest is due or a pending
+     * discount). 0 on a cash bill.
      */
-    public function isPrintable(): bool
+    public function linkAmount(): int
     {
-        return $this->payment_method === PaymentMethod::Cash || $this->dueAmount() === 0;
+        if ($this->payment_method !== PaymentMethod::Online) {
+            return 0;
+        }
+
+        return $this->online_payable_amount ?? $this->amount;
     }
 
     /**
-     * An online bill still waiting for (part of) its money: its link may be (re)sent and its payment asked.
+     * What the patient has paid or is being charged on the payment link: the payable may not drop below it (a
+     * larger approved discount never makes a refund).
+     */
+    public function committedAmount(): int
+    {
+        return max($this->paid_amount, $this->linkAmount());
+    }
+
+    /**
+     * For deciding a pending discount: `base_amount`, the amount of the lines the requested discount reached (a
+     * typed % is a share of it), and `max_amount`, the largest discount allowed: never past those lines, and never
+     * so large that the payable (floored to 10 taka) drops below `committedAmount()`. Needs `items` loaded.
+     *
+     * @return array{base_amount: int, max_amount: int}
+     */
+    public function discountLimits(): array
+    {
+        $base = $this->items->sum(
+            fn (BillingItem $item): int => $item->discount_amount - $item->rounding_discount_amount > 0 ? $item->amount : 0,
+        );
+        $committed = intdiv($this->committedAmount() + self::PAYABLE_STEP - 1, self::PAYABLE_STEP) * self::PAYABLE_STEP;
+
+        return ['base_amount' => $base, 'max_amount' => max(0, min($base, $this->subtotal_amount - $committed))];
+    }
+
+    /**
+     * Cash bills print with or without a due; online bills only once the gateway reported the link amount paid.
+     */
+    public function isPrintable(): bool
+    {
+        return $this->payment_method === PaymentMethod::Cash || $this->paid_amount >= $this->linkAmount();
+    }
+
+    /**
+     * An online bill still waiting for (part of) its link amount: its link may be (re)sent and its payment asked.
      */
     public function awaitsOnlinePayment(): bool
     {
         return $this->status === BillingStatus::Active
             && $this->payment_method === PaymentMethod::Online
-            && $this->dueAmount() > 0;
+            && $this->paid_amount < $this->linkAmount();
+    }
+
+    /**
+     * The payment status from what is paid: an online bill still waiting for its link amount keeps its link status;
+     * otherwise `Paid` when nothing is owed, else `Due`.
+     */
+    public function settledPaymentStatus(): PaymentStatus
+    {
+        if ($this->awaitsOnlinePayment()) {
+            return $this->payment_status;
+        }
+
+        return $this->paid_amount >= $this->amount ? PaymentStatus::Paid : PaymentStatus::Due;
+    }
+
+    /**
+     * Whether the bill's discount waits for the cash in-charge. Needs `discount` loaded.
+     */
+    public function hasPendingDiscount(): bool
+    {
+        return $this->discount?->isPending() ?? false;
     }
 
     /**
@@ -167,26 +228,6 @@ final class Billing extends Model
     public function canceller(): BelongsTo
     {
         return $this->belongsTo(User::class, 'cancelled_by');
-    }
-
-    /**
-     * The staff member whose discount the patient used (`PatientTypeField::DiscountEmployee`).
-     *
-     * @return BelongsTo<User, $this>
-     */
-    public function discountEmployee(): BelongsTo
-    {
-        return $this->belongsTo(User::class, 'discount_employee_id');
-    }
-
-    /**
-     * The doctor whose discount the patient used (`PatientTypeField::DiscountDoctor`).
-     *
-     * @return BelongsTo<Doctor, $this>
-     */
-    public function discountDoctor(): BelongsTo
-    {
-        return $this->belongsTo(Doctor::class, 'discount_doctor_id')->withTrashed();
     }
 
     /**

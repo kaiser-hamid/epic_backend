@@ -10,9 +10,7 @@ final class ShowInvoice
     {
         return $billing->load([
             'patient',
-            'discount',
-            'discountEmployee',
-            'discountDoctor',
+            'discount.decider',
             'items.testItem',
             'referral.doctor',
             'referral.secondDoctor',

@@ -58,6 +58,8 @@ final class OnlinePaymentRequestBuilder
             discountLabel: $billing->discount?->name,
             roundingAmount: 0,
             totalAmount: $billing->amount,
+            payableAmount: $billing->linkAmount(),
+            discountPendingApproval: $billing->hasPendingDiscount(),
         );
     }
 

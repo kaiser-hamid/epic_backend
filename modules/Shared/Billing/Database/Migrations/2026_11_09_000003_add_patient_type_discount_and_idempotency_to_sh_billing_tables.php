@@ -5,13 +5,11 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Bills get a patient type (`PatientType`) with its conditional fields, a discount breakdown, and an idempotency key
- * so a resubmitted form never saves a second bill.
+ * Bills get a patient type (`PatientType`) with its conditional field, a discount breakdown, free-text remarks, and
+ * an idempotency key so a resubmitted form never saves a second bill.
  *
- * The patient type's fields (`PatientTypeField`): `hn_card_no` (HN Card); `discount_reference_code` with its
- * `discount_reference_name` snapshot (the corporate, director or shareholder, sister concern or vendor the discount
- * comes through) and `corporate_patient_id` (Corporate); `discount_employee_id` (Staff: the staff member whose
- * discount the patient uses); `discount_doctor_id` (Doctors).
+ * The patient type's field (`PatientTypeField`): `hn_card_no` (HN Card, disabled for now). Other types carry no
+ * code: the patient shows an ID card the cashier checks by hand, or the policy asks for a listed code (below).
  *
  * Each line snapshots its item's test type, item kind (`TestItemKind`), whether it opened the test type module's
  * record (its department was a `process` one) and its discount group, so later catalog changes never alter the bill
@@ -21,8 +19,12 @@ use Illuminate\Support\Facades\Schema;
  * Money stays integer paisa: `amount` remains the payable (floored to 10 taka), so `subtotal_amount` −
  * `discount_amount` = `amount`. The cut-off from flooring is extra line discount: each line's `discount_amount`
  * includes its `rounding_discount_amount`, and its `discount_rate_bp` is the effective rate (discount ÷ amount).
- * `sh_billing_discounts` keeps the applied policy's name and rates (group → bp), and `amount` the policy's part
- * only (without rounding).
+ *
+ * `sh_billing_discounts` keeps the applied policy's name and rates (group → bp), and `amount` the policy's part now
+ * in force (without rounding). A custom policy keeps the typed `custom_rate_bp` when a % was typed. A listed code
+ * keeps `member_list`, `member_code` and `member_name`. A policy needing approval keeps `approval`
+ * (`DiscountApproval`), `approval_status` (`DiscountApprovalStatus`), `requested_amount` (the policy part as saved),
+ * and once decided `approved_amount`, `decided_by`, `decided_at`, `decision_remark`.
  */
 return new class extends Migration
 {
@@ -31,14 +33,10 @@ return new class extends Migration
         Schema::table('sh_billing', function (Blueprint $table) {
             $table->string('patient_type')->after('branch_id')->index();
             $table->string('hn_card_no', 50)->nullable()->after('patient_type');
-            $table->string('discount_reference_code', 30)->nullable()->after('hn_card_no');
-            $table->string('discount_reference_name', 150)->nullable()->after('discount_reference_code');
-            $table->string('corporate_patient_id', 50)->nullable()->after('discount_reference_name');
-            $table->foreignId('discount_employee_id')->nullable()->after('corporate_patient_id')->constrained('users');
-            $table->foreignId('discount_doctor_id')->nullable()->after('discount_employee_id')->constrained('sh_doctors');
             $table->uuid('idempotency_key')->nullable()->unique()->after('invoice_no');
-            $table->unsignedBigInteger('subtotal_amount')->default(0)->after('discount_doctor_id');
+            $table->unsignedBigInteger('subtotal_amount')->default(0)->after('hn_card_no');
             $table->unsignedBigInteger('discount_amount')->default(0)->after('subtotal_amount');
+            $table->text('remarks')->nullable()->after('discount_amount');
         });
 
         Schema::table('sh_billing_items', function (Blueprint $table) {
@@ -60,7 +58,18 @@ return new class extends Migration
             $table->foreignId('discount_policy_id')->constrained('sh_discount_policies');
             $table->string('name');
             $table->jsonb('rates');
+            $table->unsignedSmallInteger('custom_rate_bp')->nullable();
             $table->unsignedBigInteger('amount');
+            $table->string('member_list')->nullable();
+            $table->string('member_code', 30)->nullable();
+            $table->string('member_name', 150)->nullable();
+            $table->string('approval')->nullable();
+            $table->string('approval_status')->default('not_required')->index();
+            $table->unsignedBigInteger('requested_amount')->default(0);
+            $table->unsignedBigInteger('approved_amount')->nullable();
+            $table->foreignId('decided_by')->nullable()->constrained('users');
+            $table->timestampTz('decided_at')->nullable();
+            $table->string('decision_remark', 500)->nullable();
             $table->timestampsTz();
         });
     }
@@ -80,12 +89,7 @@ return new class extends Migration
         Schema::table('sh_billing', function (Blueprint $table) {
             $table->dropUnique(['idempotency_key']);
             $table->dropIndex(['patient_type']);
-            $table->dropConstrainedForeignId('discount_doctor_id');
-            $table->dropConstrainedForeignId('discount_employee_id');
-            $table->dropColumn([
-                'patient_type', 'hn_card_no', 'discount_reference_code', 'discount_reference_name', 'corporate_patient_id', 'idempotency_key',
-                'subtotal_amount', 'discount_amount',
-            ]);
+            $table->dropColumn(['patient_type', 'hn_card_no', 'idempotency_key', 'subtotal_amount', 'discount_amount', 'remarks']);
         });
     }
 };

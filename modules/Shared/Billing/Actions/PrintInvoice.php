@@ -33,7 +33,7 @@ final class PrintInvoice
     public function handle(User $actor, Billing $billing, PrintInvoiceData $data): PdfDocument
     {
         if (! $billing->isPrintable()) {
-            throw new OnlinePaymentIncomplete($billing->paid_amount, $billing->dueAmount());
+            throw new OnlinePaymentIncomplete($billing->paid_amount, $billing->linkAmount() - $billing->paid_amount);
         }
 
         return DB::transaction(function () use ($actor, $billing, $data): PdfDocument {

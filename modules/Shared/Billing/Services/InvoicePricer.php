@@ -5,21 +5,28 @@ namespace Modules\Shared\Billing\Services;
 use Carbon\CarbonImmutable;
 use Illuminate\Validation\ValidationException;
 use Modules\Shared\Billing\Data\BillLineInput;
+use Modules\Shared\Billing\Data\CustomDiscount;
 use Modules\Shared\Billing\Data\InvoiceItemData;
 use Modules\Shared\Billing\Data\LineDelivery;
 use Modules\Shared\Billing\Data\PricedInvoice;
 use Modules\Shared\Billing\Enums\DeliveryStatus;
 use Modules\Shared\Billing\Enums\PatientType;
 use Modules\Shared\Billing\Exceptions\DiscountPolicyNotAllowed;
+use Modules\Shared\Billing\Exceptions\PatientTypeInactive;
 use Modules\Shared\Billing\Models\DiscountPolicy;
+use Modules\Shared\Billing\Models\PatientTypeSetting;
 use Modules\Shared\TestCatalog\Enums\TestItemKind;
 use Modules\Shared\TestCatalog\Models\TestItem;
 
 /**
  * Prices a bill from the catalog, for both the live preview and the saved bill, so they always agree: snapshots
- * each item's rate, kind, discount group, discount override, test type and department kind, checks the policy is an
- * active one of the patient type, then runs the calculator. Items may be of any test type. Items are expected to
- * exist and be active (validated on the request).
+ * each item's rate, kind, discount group, discount override, test type and department kind, checks the patient type
+ * is offered and the policy is an active one of it, then runs the calculator. Items may be of any test type. Items
+ * are expected to exist and be active (validated on the request).
+ *
+ * A custom policy takes the discount the cashier typed, as an amount or a % (`custom_discount_amount` or
+ * `custom_discount_rate_bp`, one of them); the other is worked out here. Left out, the quote shows no discount yet
+ * (saving requires it, see `CreateInvoice`). Other policies refuse a typed discount.
  *
  * It also times each exam line (normal or urgent hours after `billedAt`), proposes the bill's delivery time (the
  * earliest exam line's) unless the user picked one, and checks the urgent lines against the urgent delivery item.
@@ -37,11 +44,22 @@ final class InvoicePricer
      * @param  list<InvoiceItemData>  $items
      * @param  CarbonImmutable|null  $deliveryAt  the bill's delivery time the user picked, if any
      *
+     * @throws PatientTypeInactive
      * @throws DiscountPolicyNotAllowed
      * @throws ValidationException
      */
-    public function price(array $items, PatientType $patientType, ?int $discountPolicyId, ?CarbonImmutable $deliveryAt = null): PricedInvoice
-    {
+    public function price(
+        array $items,
+        PatientType $patientType,
+        ?int $discountPolicyId,
+        ?CarbonImmutable $deliveryAt = null,
+        ?int $customDiscountAmount = null,
+        ?int $customDiscountRateBp = null,
+    ): PricedInvoice {
+        if (! PatientTypeSetting::isActive($patientType)) {
+            throw new PatientTypeInactive;
+        }
+
         $catalog = TestItem::query()->with('department')->findMany(array_column($items, 'testItemId'))->keyBy('id');
 
         $discountPolicy = $discountPolicyId === null ? null : $this->discountPolicy($patientType, $discountPolicyId);
@@ -70,19 +88,57 @@ final class InvoicePricer
             );
         }
 
+        $customDiscount = $this->customDiscount($discountPolicy, $lines, $customDiscountAmount, $customDiscountRateBp);
         $defaultDeliveryAt = $this->earliest($deliveries);
 
         return new PricedInvoice(
             testItems: $testItems,
             patientType: $patientType,
             discountPolicy: $discountPolicy,
-            totals: $this->calculator->calculate($lines, $discountPolicy?->rates()),
+            totals: $discountPolicy?->is_custom
+                ? $this->calculator->calculate($lines, null, $customDiscount->amount ?? 0)
+                : $this->calculator->calculate($lines, $discountPolicy?->rates()),
             deliveries: $deliveries,
             billedAt: $billedAt,
             defaultDeliveryAt: $defaultDeliveryAt,
             deliveryAt: $deliveryAt ?? $defaultDeliveryAt,
             urgentDeliveryMismatch: $this->urgentDeliveryRule->mismatch($urgentLines),
+            customDiscount: $customDiscount,
         );
+    }
+
+    /**
+     * The custom discount the cashier typed, resolved against the lines it reaches; null when none was typed.
+     *
+     * @param  list<BillLineInput>  $lines
+     *
+     * @throws ValidationException
+     */
+    private function customDiscount(?DiscountPolicy $policy, array $lines, ?int $amount, ?int $rateBp): ?CustomDiscount
+    {
+        if ($amount === null && $rateBp === null) {
+            return null;
+        }
+
+        $field = $amount === null ? 'custom_discount_rate_bp' : 'custom_discount_amount';
+
+        if ($policy === null || ! $policy->is_custom) {
+            throw ValidationException::withMessages([$field => 'Only a custom discount takes a typed amount or percent.']);
+        }
+
+        $base = array_sum(array_map(fn (BillLineInput $line): int => $line->takesCustomDiscount() ? $line->amount() : 0, $lines));
+
+        if ($amount === null) {
+            return new CustomDiscount($this->calculator->percentOf($base, (int) $rateBp), (int) $rateBp, true, $base);
+        }
+
+        if ($amount > $base) {
+            throw ValidationException::withMessages([
+                $field => sprintf('The discount can be at most %s tk, the amount of the tests it covers.', number_format($base / 100, 2)),
+            ]);
+        }
+
+        return new CustomDiscount($amount, $this->calculator->rateOf($amount, $base), false, $base);
     }
 
     /**

@@ -4,7 +4,6 @@ namespace Modules\Shared\Billing\Data;
 
 use Carbon\CarbonImmutable;
 use Modules\Shared\Billing\Enums\PatientType;
-use Modules\Shared\Billing\Enums\PatientTypeField;
 use Modules\Shared\Billing\Enums\PaymentMethod;
 use Modules\Shared\Patient\Data\RegisterPatientData;
 use Spatie\LaravelData\Attributes\DataCollectionOf;
@@ -29,8 +28,11 @@ use Spatie\LaravelData\Support\Validation\ValidationContext;
  *
  * - `idempotency_key`: one UUID per form; resubmitting it returns the bill already saved instead of a second one.
  * - `invoice_no`: the vendor's number while both billing systems run; when blank the branch's next number is used.
- * - `hn_card_no`, `discount_reference_code`, `corporate_patient_id`, `discount_employee_id`, `discount_doctor_id`:
- *   required by the patient types that use them (`PatientType::fields()`), refused otherwise.
+ * - `hn_card_no`: required by the patient types that use it (`PatientType::fields()`), refused otherwise.
+ * - `discount_member_code`: the code from the policy's list (`DiscountMemberList`: employee, lab, special doctor or
+ *   ward), required when the policy has one and refused otherwise; checked by `CreateInvoice`.
+ * - `custom_discount_amount` (paisa) or `custom_discount_rate_bp` (basis points): the discount typed for a custom
+ *   policy (Requested Discount, Known Customer / VIP), one of them; refused for other policies.
  * - `test_type_details`: fields owned by the modules that open a record from the bill (a Blood Bank process item
  *   needs `care_type`); validated by those modules, refused when filled on a bill no module opens a record
  *   from (an empty object is ignored).
@@ -39,9 +41,11 @@ use Spatie\LaravelData\Support\Validation\ValidationContext;
  * - `delivery_at`: when the reports will be ready, printed on the bill; today or later. Left out, it is the
  *   earliest exam line's delivery time; required when no line has one.
  * - `paid_amount`: paisa the patient pays now, at most the payable the server computes (all of it when the patient
- *   type allows no due). The counter's "Given" and "Change" are only a convenience on the form and are not sent.
- * - `payment_method`: `cash` (default) or `online`. An online bill takes nothing at the counter (`paid_amount`
- *   0) and needs the patient's phone, where its payment link is texted.
+ *   type allows no due). On an online bill it is what the payment link charges (more than 0); nothing is taken at
+ *   the counter. The counter's "Given" and "Change" are only a convenience on the form and are not sent.
+ * - `payment_method`: `cash` (default) or `online`. An online bill needs the patient's phone, where its payment link
+ *   is texted.
+ * - `remarks`: any note about the bill.
  *
  * Conditionally required properties have no default value: laravel-data skips every rule of a defaulted
  * property that is missing from the payload.
@@ -65,16 +69,20 @@ final class CreateInvoiceData extends Data
         public ?RegisterPatientData $patient,
         public PatientType $patientType,
         public ?string $hnCardNo,
-        public ?string $discountReferenceCode,
-        public ?string $corporatePatientId,
-        public ?int $discountEmployeeId,
-        public ?int $discountDoctorId,
         #[Min(0)]
         public int $paidAmount,
         public PaymentMethod $paymentMethod = PaymentMethod::Cash,
         #[AfterOrEqual('today')]
         public ?CarbonImmutable $deliveryAt = null,
         public ?int $discountPolicyId = null,
+        #[Max(30)]
+        public ?string $discountMemberCode = null,
+        #[Min(0), Prohibits('custom_discount_rate_bp')]
+        public ?int $customDiscountAmount = null,
+        #[Min(0), Max(10_000)]
+        public ?int $customDiscountRateBp = null,
+        #[Max(1_000)]
+        public ?string $remarks = null,
         #[AlphaNumeric, Max(30)]
         public ?string $invoiceNo = null,
         #[ArrayType]
@@ -95,25 +103,12 @@ final class CreateInvoiceData extends Data
     }
 
     /**
-     * The patient type's fields as `sh_billing` columns; those the type does not use are null. The discount
-     * reference goes in as given; `CreateInvoice` replaces it with the listed one and its name.
+     * The patient type's fields as `sh_billing` columns; null when the type does not use them.
      *
-     * @return array<string, string|int|null>
+     * @return array<string, string|null>
      */
     public function patientTypeFields(): array
     {
-        $fields = [];
-
-        foreach (PatientTypeField::cases() as $field) {
-            $fields[$field->value] = match ($field) {
-                PatientTypeField::HnCardNo => $this->hnCardNo,
-                PatientTypeField::DiscountReference => $this->discountReferenceCode,
-                PatientTypeField::CorporatePatientId => $this->corporatePatientId,
-                PatientTypeField::DiscountEmployee => $this->discountEmployeeId,
-                PatientTypeField::DiscountDoctor => $this->discountDoctorId,
-            };
-        }
-
-        return $fields;
+        return ['hn_card_no' => $this->hnCardNo];
     }
 }

@@ -8,9 +8,11 @@ Source: `brief.md` (scope) and `CLAUDE.md` / `README.md` (conventions). **[Qn]**
 |---|---|
 | 1. Patient types, discounts, test types | **Built** |
 | 2. Catalog for billing | Not started. The item fields that Phase 4 needs moved into Phase 4; Phase 2 keeps the admin APIs. |
-| 3. HN cards and corporate clients | Not started (HN Card bills get no discount; references are still `StaticDiscountReferenceDirectory`) |
-| 4. Bill lines | **Built** (2026-12-05, see `task.md`). Consumables per exam were moved out to "Next: consumables per exam". |
+| 3. HN cards and corporate clients | Not started, needs re-scoping (HN Card is disabled and Corporate stores no company code since Phase 4b) |
+| 4. Bill lines | **Built** (2026-12-05). Consumables per exam were moved out to "Next: consumables per exam". |
+| 4b. Discount update, approval, partial online payment | **Built** (2026-12-05, see `task.md`; EPRS side is its Phase 5d) |
 | Next: consumables per exam | Not started; the user builds it after Phase 4 |
+| Next: discount member lists dashboard | Not started (marketing team; after Phase 4b) |
 | 5. Payment methods and online invoices | **Built** (as built differs from the plan, see Phase 5) |
 | 6. Corporate health packages | Not started |
 | 7. Reports | Not started |
@@ -46,6 +48,17 @@ Source: `brief.md` (scope) and `CLAUDE.md` / `README.md` (conventions). **[Qn]**
 - **Q10 Delivery:** each exam holds its normal and urgent delivery hours; an urgent line uses its urgent hours. The bill's delivery time defaults to the earliest exam line time. A line later than the bill shows its own delivery date; once the user sets the bill's time at or after every line's, no line shows one.
 - **Q11 Urgent items:** D001 = exactly 1 urgent line (50 tk), D002 = exactly 2 (100 tk), D010 = 3 or more (150 tk).
 - **Q12 Consumables:** not discountable, not removable, printed on the Customer Copy only, configured per exam. **The user builds consumables per exam later** (see "Next: consumables per exam"); Phase 4 doesn't add them.
+
+## Decisions taken (2026-12-05, discount update; source `docs/discount/discount-policy-updates.csv`)
+
+- **Patient types get a table** (`sh_patient_types`) for their name, order and `is_active`; the behaviour (fields, due allowed) stays in the `PatientType` enum. Disabled types still appear in the dropdown, greyed out, and the server refuses them. HN Card, Hospital Staff (no rates yet) and the Thesis policy are disabled. This supersedes "Patient type is an enum, not a table" (2026-11-29) for the list itself.
+- **New patient types:** Lab to Lab (30 % on every discount group), Special Doctor & Medical Ward (40 % on every group), Known Customer / VIP / Political Figure (custom amount or %), Hospital Staff (disabled). **Under General Patient:** Requested Discount (custom amount or %) and Thesis Policy (disabled).
+- **Custom discount:** Discount (Amt) and Discount (%) on the form fill each other on Enter; the request sends the one typed and the server computes the other. It covers every test and service line of every department (not urgent delivery items or consumables), shared in proportion to the line amounts; the 10-taka floor comes after it, so the patient gets a round payable.
+- **Need backend check** = the policy's code is looked up in a list kept in `sh_discount_members` (Staff: employee; Lab to Lab: lab; Special Doctor & Ward: doctor or ward; Thesis: thesis). The form shows a code and a name field; the name comes from the list; the bill keeps both for the reports. The marketing team keeps the lists from their own dashboard ("Next: discount member lists dashboard"); for now they are seeded. The cashier can still add only a referring doctor on the fly.
+- **No code or name** for Doctor, Director, Corporate, Sister Concern and Vendor: the patient shows an ID card and the cashier checks it by hand. `discount_reference_code`/`_name`, `corporate_patient_id`, `discount_doctor_id`, `discount_employee_id` and the placeholder reference list go. This supersedes "Discount reference employee" (2026-11-29).
+- **Need approval** = the bill is saved with the discount, and the cash in-charge approves it afterwards. The cashier takes the money for the discounted payable (or leaves a due) and prints; the bill shows "Discount pending approval". The cash in-charge approves as is, approves with a changed amount or % (smaller, or larger by at most the bill's due), or rejects; the decision is final. Whatever is not approved becomes due. One approval per bill; the approver can't change the policy. Each discount has its own approval permission. Approver's name, time and remark are kept.
+- **Online payment may be partial:** the form sends the typed Paid Amount for online bills too (Paid, Given and Change stay on the form); that is what the bKash link charges, and the rest is due or the pending discount. EPRS gets it as a separate `payable_amount`, plus a flag to show "Discount pending approval" on its invoice page. Re-sending changed bills to EPRS is out of scope.
+- **Remarks:** a free-text field on every bill.
 
 ---
 
@@ -108,16 +121,16 @@ Goal: staff maintain the catalog and the discount table through the API. The ite
 
 ## Phase 3: HN cards and corporate clients
 
-Goal: the inactive discount rows get their rates per card and per company.
+Goal: the inactive discount rows get their rates per card and per company. Since Phase 4b the HN Card type is disabled and Corporate bills carry no company code (the ID card is checked by hand), so this phase needs re-scoping before it starts.
 
 - `sh_hn_cards`: `card_no` (unique), `holder_name`, `phone`, its own rate per discount group, `valid_from`, `valid_until`, `is_active` **[Q6]**. The bill's `hn_card_no` must match an active card in validity (`HN_CARD_INVALID`), and the card's rates price the bill.
-- `sh_corporate_clients`: `code`, `name`, rates per group (default 30% pathology, 20% imaging), contract dates, contacts, `is_active`. The bill's `discount_reference_code` must match an active client (`CORPORATE_CLIENT_INVALID`) **[Q7]**. Directors and shareholders, sister concerns and vendors get their tables too, replacing `StaticDiscountReferenceDirectory`.
+- Corporate rates (default 30% pathology, 20% imaging) and per-company contracts **[Q7]**.
 - Concern Doctors' special rate: per case, with approval **[Q5]**.
 - API: lookups for the counter, admin with audit.
 
 ## Phase 4: Bill lines (rounding, delivery, urgent, print) (built)
 
-Goal: the server times each line's delivery, checks the urgent delivery item, and floors the payable into the line discounts. The print shows the result. Consumables per exam are not part of this phase (see "Next: consumables per exam"). Task list: `task.md`.
+Goal: the server times each line's delivery, checks the urgent delivery item, and floors the payable into the line discounts. The print shows the result. Consumables per exam are not part of this phase (see "Next: consumables per exam"). Its task list is in git history (commit `33eeeb3`).
 
 ### 4.1 Catalog fields (moved from Phase 2)
 
@@ -162,6 +175,87 @@ Goal: the server times each line's delivery, checks the urgent delivery item, an
 - Urgent rule: each mismatch case from brief §6 (quote warns, save refuses); urgent on a non-exam line is refused.
 - Print: the delivery suffix appears only for a line later than the bill; headings.
 
+## Phase 4b: Discount update, approval, partial online payment
+
+Goal: the counter offers the discounts of `docs/discount/discount-policy-updates.csv`; a policy may need a code from a list and/or the cash in-charge's approval; custom discounts are typed as amount or %; online bills may charge part of the payable. Decisions: "Decisions taken (2026-12-05, discount update)". Task list: `task.md`.
+
+### 4b.1 Patient types and policies
+
+| CSV row | Patient type | Policy (code) | Approval | List |
+|---|---|---|---|---|
+| General Patient | General | `GENERAL` 25 % (exists) | – | – |
+| Requested Discount | General | `REQUESTED` custom | `requested` | – |
+| Thesis Policy | General | `THESIS` **disabled**, no rates | – | `thesis` |
+| Staff/Family/Relatives | Staff | `EMPLOYEE_*` ×3 (exist) | `staff` | `staff` |
+| Doctor | Doctors | 3 policies (exist); `CONCERN_DOCTOR_SPECIAL` stays disabled | – | – |
+| Corporate Patient | Corporate | `CORPORATE` disabled (no rates; no due as today) | – | – |
+| Lab to Lab | **Lab to Lab** (new) | `LAB_TO_LAB` 30 % on every group | – | `lab` |
+| Epic Sister Concern | Sister Concern | exists | `sister_concern` | – |
+| Epic Vendor and Service Provider | Vendor | exists | `vendor` | – |
+| Special Doctor & Medical Ward | **Special Doctor & Medical Ward** (new) | `SPECIAL_DOCTOR_WARD` 40 % on every group | – | `special_doctor` |
+| Known Customer / VIP / Political Figure | **Known Customer / VIP / Political Figure** (new) | `KNOWN_CUSTOMER` custom | `known_customer` | – |
+| Director & Shareholder | Director | 3 policies (exist) | – | – |
+| Hospital Staff | **Hospital Staff** (new, **disabled**) | `HOSPITAL_STAFF` disabled, no rates | – | – |
+| (not in CSV) | HN Card **disabled** | `DIGNITARY` disabled | – | – |
+
+| Change | Detail |
+|---|---|
+| `PatientType` enum | New cases `lab_to_lab`, `special_doctor`, `known_customer`, `hospital_staff`. `fields()` keeps only `hn_card_no` (HN Card); `allowsDue()` unchanged (Corporate no due). |
+| `sh_patient_types` (new) | `code` (enum value, unique), `name`, `sort_order`, `is_active`. Seeded by `PatientTypeSeeder` in the CSV order, HN Card last; HN Card and Hospital Staff inactive. |
+| `sh_discount_policies` | Adds `is_custom` (amount/% typed on the bill; no group rates), `member_list` (`DiscountMemberList`, nullable), `approval` (`DiscountApproval`, nullable: `staff`, `sister_concern`, `vendor`, `requested`, `known_customer`; each maps to a permission). Seeder rows per the table above. |
+| API | `GET billing/patient-types` returns every type in order with `is_active`, and per active policy `is_custom`, `member_list` (with its code and name labels) and `requires_approval`. Quote and save refuse an inactive type (`PATIENT_TYPE_INACTIVE`) and keep refusing an inactive or foreign policy (`DISCOUNT_POLICY_NOT_ALLOWED`). |
+| Removed | `discount_reference_code`, `discount_reference_name`, `corporate_patient_id`, `discount_employee_id`, `discount_doctor_id` (bill columns, fields, rules, audit); `DiscountReferenceDirectory`, `StaticDiscountReferenceDirectory`, `DiscountReference`, `GET billing/discount-references/lookup`. |
+
+### 4b.2 Member lists (backend check)
+
+- `DiscountMemberList` enum: `staff` (Employee Code / Employee Name), `lab` (Lab Code / Lab Name), `special_doctor` (Code / Doctor or Ward Name), `thesis` (Thesis Code / Name).
+- `sh_discount_members`: `list`, `code`, `name`, `remark`, `is_active`, soft deletes; unique (`list`, `code`). `DiscountMemberSeeder` adds sample rows outside production. Maintenance is the marketing team's dashboard (later).
+- `GET billing/discount-members/lookup?discount_policy_id=&code=` (`sh.billing.create`): the active member of the policy's list with that code (case-insensitive), else 404 `DISCOUNT_MEMBER_NOT_FOUND`.
+- Save: `discount_member_code` is required when the policy has a list and prohibited otherwise; an unknown or inactive code is refused (`DISCOUNT_MEMBER_NOT_FOUND`, 422). `sh_billing_discounts` keeps `member_list`, `member_code`, `member_name`.
+
+### 4b.3 Custom discount (amount or %)
+
+- For a custom policy the bill sends exactly one of `custom_discount_amount` (paisa) or `custom_discount_rate_bp`; both are prohibited for other policies. The quote takes the same fields.
+- Base = the amount of the bill's discountable lines: exam and service lines of every department, not urgent delivery items, consumables or items whose own override is 0 (never discounted). A rate gives amount = base × rate, half up to the paisa; an amount gives the rate for display. The discount can't exceed the base.
+- `ProportionalDiscountAllocator` shares it in proportion to the line amounts, in whole taka, the leftover taka to the first lines and the paisa to the first line, never past a line's amount. Then the payable is floored to 10 taka as in Phase 4.
+- The quote returns the computed amount and rate so the form can fill the other field.
+
+### 4b.4 Discount approval
+
+- **On save:** a policy with an `approval` saves its discount as pending: `sh_billing_discounts` gets `approval` (snapshot), `approval_status` (`DiscountApprovalStatus`: `not_required`, `pending`, `approved`, `rejected`), `requested_amount` (the policy part as saved), `approved_amount`, `decided_by` (→ `users`), `decided_at`, `decision_remark`. `amount` stays the policy part now in force. Payment, print and module records work as for any bill.
+- **Permissions:** `sh.billing.discount.approve.staff`, `.sister_concern`, `.vendor`, `.requested`, `.known_customer`, granted per branch. `DiscountApproval::permission()` maps each.
+- **List:** `GET billing/discount-approvals?filter[status]=pending|approved|rejected` (default pending), the session branch's bills whose approval the user may decide, newest first, paginated: invoice no, patient, patient type, policy, member, subtotal, requested and approved discount, payable, paid, due, cashier, billed at, decision.
+- **Decide:** `POST billing/invoices/{id}/discount/approve` with optional `amount` or `rate_bp` (the changed discount, one of them) and optional `remark`; `POST billing/invoices/{id}/discount/reject` with a required `remark`. Under a row lock:
+  - the bill must be active and its discount pending (`DISCOUNT_ALREADY_DECIDED`), and the user must hold the approval's permission in the bill's branch (Policy, 403);
+  - a changed discount may be smaller or larger; larger by at most the due, so the new payable never drops below what is committed (`paid_amount`, or the link amount `online_payable_amount` when larger) (`DISCOUNT_EXCEEDS_DUE`), and never past the base;
+  - the lines are repriced: the new policy part is shared in proportion to each line's requested policy discount (whole taka, leftover to the first lines, paisa to the first line), so lines the policy left at 0 stay at 0; reject sets it to 0. The 10-taka floor is redone. The bill's `discount_amount`, `amount` and `payment_status` (Paid or Due from what is paid; an online bill still waiting for its link amount keeps its status) are updated;
+  - audit `billing.invoice_discount_approved` / `billing.invoice_discount_rejected` with old and new amounts per line.
+- **Print:** while pending, the Customer Copy shows "Discount pending approval" under the discount; after the decision the figures are final.
+- **API:** the invoice resource returns `discount.approval_status`, the requested and approved amounts, the decider and remark; report delivery (a later module) uses it with the due.
+
+### 4b.5 Partial online payment
+
+- On an online bill `paid_amount` in the request is the amount the link charges (more than 0, at most the payable); it is saved as `sh_billing.online_payable_amount` (check: ≤ `amount`), while `paid_amount` stays 0 until EPRS reports money. The rest is due, so Corporate (no due) must still charge the whole payable.
+- The form sends the typed Paid Amount for online bills too. The EPRS payload adds `payable_amount` = `online_payable_amount` (what the link charges) and `discount_pending_approval` (EPRS shows "Discount pending approval" on its invoice page); `total_amount` stays the bill's payable, so the lines still add up.
+- Recording a gateway payment caps it at `online_payable_amount`. Status: below it → `partially_paid`; at it → `paid` when nothing is left, else `due`. `awaitsOnlinePayment()` and Refresh/Resend use `paid_amount < online_payable_amount`. Print waits until the link amount is in.
+- Out of scope: re-sending a bill whose totals changed after an approval decision (EPRS would answer `INVOICE_CONFLICT`); Resend Link on such a bill is left as it is for now.
+
+### 4b.6 Remarks
+
+- `sh_billing.remarks` (text, at most 1,000 characters, optional) on create; returned by the invoice resource and the audit log. Not printed.
+
+### Tests
+
+- Patient types: an inactive type and an inactive policy are refused; the list returns disabled types.
+- Member check: required with a listed policy, prohibited otherwise; unknown or inactive code refused; name kept on the bill; lookup endpoint.
+- Custom discount: amount and % give the same split; proportional whole-taka shares with the floor after; D items and never-discounted items excluded; more than the base refused.
+- Approval: save leaves it pending; approve as is; approve smaller (due grows) and larger (up to the due; past it refused); reject (all becomes due); decided twice refused; wrong permission or branch refused; the list shows only the user's approvals.
+- Online: partial link amount saved and sent as `payable_amount`; the status after the link is paid with a due left; Corporate partial refused.
+
+## Next: discount member lists dashboard (after Phase 4b)
+
+The marketing team's menu to keep `sh_discount_members`: list, add, edit, deactivate members per list, with its own permission and audit. Until then the lists are seeded.
+
 ## Next: consumables per exam (after Phase 4; the user builds it)
 
 Brief §7, configured per exam (decided 2026-12-05). Phase 4 leaves the hooks ready: the `consumable` item kind, rounding and print rules that already skip non-test lines.
@@ -188,7 +282,8 @@ As built (see the payment task history in git and `task.md` before 2026-12-05):
 
 ## Phase 7: Reports
 
-- Discount consumption by discount employee; staff referral (marketing); discount by patient type / policy / card / company; package consumption; collections by payment method.
+- Discount consumption by member (employee, lab, special doctor or ward); discount approvals (by approver, type, cashier; approved, changed and rejected); staff referral (marketing); discount by patient type / policy / card / company; package consumption; collections by payment method.
+- Rates still to come: Hospital Staff, Corporate (then enable them).
 
 ## Phase 8 (proposed, confirm scope): due collection, cancellation, refunds
 
@@ -204,10 +299,11 @@ As built (see the payment task history in git and `task.md` before 2026-12-05):
 ## Phase dependencies
 
 ```
-Phase 1 (built) ──► Phase 4 (lines, rounding, print; includes the catalog fields) ──► Next: consumables per exam ──► Phase 2 (catalog admin)
+Phase 1 (built) ──► Phase 4 (built) ──► Phase 4b (discount update, approval) ──► Next: member lists dashboard
+                         └──► Next: consumables per exam ──► Phase 2 (catalog admin)
         └──► Phase 3 (HN cards, corporate) ──► Phase 6 (packages)
 Phase 5 (built) ──► Phase 8 (due collection, payments table)
 Phases 1–6 ──► Phase 7 (reports) ──► Phase 9 (go-live)
 ```
 
-Questions still open per phase: Phase 4 has none left (Q1, Q10, Q11 and Q12 were answered on 2026-12-05). Phase 3 needs Q5, Q6 and Q7. Phase 6 needs Q8. Phase 8 needs its scope confirmed.
+Questions still open per phase: Phase 4 and Phase 4b have none left (answered on 2026-12-05). Phase 3 needs Q5, Q6 and Q7. Phase 6 needs Q8. Phase 8 needs its scope confirmed.

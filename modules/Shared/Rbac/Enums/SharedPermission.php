@@ -22,6 +22,11 @@ enum SharedPermission: string implements PermissionDefinition
     case BillingCreate = 'sh.billing.create';
     case BillingPrint = 'sh.billing.print';
     case BillingCancel = 'sh.billing.cancel';
+    case BillingDiscountApproveStaff = 'sh.billing.discount.approve.staff';
+    case BillingDiscountApproveSisterConcern = 'sh.billing.discount.approve.sister_concern';
+    case BillingDiscountApproveVendor = 'sh.billing.discount.approve.vendor';
+    case BillingDiscountApproveRequested = 'sh.billing.discount.approve.requested';
+    case BillingDiscountApproveKnownCustomer = 'sh.billing.discount.approve.known_customer';
     case DoctorCreate = 'sh.doctor.create';
     case SmsLogView = 'sh.sms_log.view';
 
@@ -64,7 +69,9 @@ enum SharedPermission: string implements PermissionDefinition
     private function isBilling(): bool
     {
         return match ($this) {
-            self::PatientView, self::PatientCreate, self::BillingView, self::BillingCreate, self::BillingPrint, self::BillingCancel, self::DoctorCreate => true,
+            self::PatientView, self::PatientCreate, self::BillingView, self::BillingCreate, self::BillingPrint, self::BillingCancel, self::DoctorCreate,
+            self::BillingDiscountApproveStaff, self::BillingDiscountApproveSisterConcern, self::BillingDiscountApproveVendor,
+            self::BillingDiscountApproveRequested, self::BillingDiscountApproveKnownCustomer => true,
             default => false,
         };
     }
@@ -80,6 +87,8 @@ enum SharedPermission: string implements PermissionDefinition
             self::RoleView, self::RoleManage => 'Roles',
             self::PatientView, self::PatientCreate => 'Patients',
             self::BillingView, self::BillingCreate, self::BillingPrint, self::BillingCancel => 'Billing',
+            self::BillingDiscountApproveStaff, self::BillingDiscountApproveSisterConcern, self::BillingDiscountApproveVendor,
+            self::BillingDiscountApproveRequested, self::BillingDiscountApproveKnownCustomer => 'Discount approval',
             self::DoctorCreate => 'Doctors',
             self::SmsLogView => 'SMS',
             default => 'Users',
@@ -107,6 +116,11 @@ enum SharedPermission: string implements PermissionDefinition
             self::BillingCancel => 'Cancel the branch\'s unpaid invoices (a reason is required)',
             self::DoctorCreate => 'Add referring doctors (anyone who creates bills may also add one from the bill)',
             self::SmsLogView => 'View the branch\'s SMS log (sent and failed texts)',
+            self::BillingDiscountApproveStaff => 'Approve, change or reject Staff/Family/Relatives discounts on the branch\'s invoices',
+            self::BillingDiscountApproveSisterConcern => 'Approve, change or reject Epic Sister Concern discounts on the branch\'s invoices',
+            self::BillingDiscountApproveVendor => 'Approve, change or reject Epic Vendors & Service Provider discounts on the branch\'s invoices',
+            self::BillingDiscountApproveRequested => 'Approve, change or reject Requested Discounts on the branch\'s invoices',
+            self::BillingDiscountApproveKnownCustomer => 'Approve, change or reject Known Customer / VIP / Political Figure discounts on the branch\'s invoices',
         };
     }
 }

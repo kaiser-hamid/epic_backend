@@ -3,6 +3,8 @@
 namespace Modules\Shared\Billing\Database\Factories;
 
 use Illuminate\Database\Eloquent\Factories\Factory;
+use Modules\Shared\Billing\Enums\DiscountApproval;
+use Modules\Shared\Billing\Enums\DiscountMemberList;
 use Modules\Shared\Billing\Enums\PatientType;
 use Modules\Shared\Billing\Models\DiscountPolicy;
 use Modules\Shared\TestCatalog\Enums\DiscountGroup;
@@ -54,5 +56,23 @@ final class DiscountPolicyFactory extends Factory
     public function percent(int $percent): self
     {
         return $this->percents(array_fill_keys(array_map(fn (DiscountGroup $group): string => $group->value, DiscountGroup::cases()), $percent));
+    }
+
+    /**
+     * The discount is typed on the bill (amount or %).
+     */
+    public function custom(): self
+    {
+        return $this->state(['is_custom' => true]);
+    }
+
+    public function withMemberList(DiscountMemberList $list): self
+    {
+        return $this->state(['member_list' => $list]);
+    }
+
+    public function needsApproval(DiscountApproval $approval): self
+    {
+        return $this->state(['approval' => $approval]);
     }
 }

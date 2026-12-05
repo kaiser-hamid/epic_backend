@@ -8,8 +8,7 @@ use Modules\Shared\Billing\Enums\PatientTypeField;
 
 /**
  * The validation rules of the fields a patient type adds to a bill: required when the type uses them, prohibited
- * otherwise, so the error lands on the field itself. That a discount reference code is on the type's list is
- * checked by `CreateInvoice`.
+ * otherwise, so the error lands on the field itself.
  */
 final class PatientTypeFieldRules
 {
@@ -41,10 +40,7 @@ final class PatientTypeFieldRules
     private static function valueRules(PatientTypeField $field): array
     {
         return match ($field) {
-            PatientTypeField::HnCardNo, PatientTypeField::CorporatePatientId => ['string', 'max:50'],
-            PatientTypeField::DiscountReference => ['string', 'max:30'],
-            PatientTypeField::DiscountEmployee => ['integer', Rule::exists('users', 'id')],
-            PatientTypeField::DiscountDoctor => ['integer', Rule::exists('sh_doctors', 'id')->where('is_active', true)->withoutTrashed()],
+            PatientTypeField::HnCardNo => ['string', 'max:50'],
         };
     }
 }

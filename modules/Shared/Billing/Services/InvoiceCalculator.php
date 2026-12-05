@@ -9,12 +9,16 @@ use Modules\Shared\Billing\Data\PricedLine;
 
 /**
  * The bill arithmetic, in integer paisa. The quote and the save both run it on catalog values, so the client never
- * sends an amount.
+ * sends a line amount.
  *
- * With a discount policy, every line is discounted at the item's own rate when it has one (0 = never discounted),
- * else at the policy's rate for the line's discount group (0 when the item has no group or the policy no rate for
- * it); without a policy nothing is discounted, whatever the item says. Each line's discount is rounded half up to
- * the paisa.
+ * The policy's part of each line's discount comes first:
+ *
+ * - group rates: every line is discounted at the item's own rate when it has one (0 = never discounted), else at the
+ *   policy's rate for the line's discount group (0 when the item has no group or the policy no rate for it), half up
+ *   to the paisa; without a policy nothing is discounted, whatever the item says;
+ * - a custom discount (typed on the bill, already resolved to paisa): shared by `ProportionalDiscountAllocator` in
+ *   proportion to the amounts of the lines it reaches (`BillLineInput::takesCustomDiscount()`);
+ * - given per line (`withPolicyDiscounts`): when the cash in-charge changed a discount on approval.
  *
  * The payable is then floored to the 10 taka below on every bill (1,963.40 → 1,960), and the cut-off becomes extra
  * discount on the lines (`RoundingDiscountAllocator`), so the line discounts always add up to the bill's. A line's
@@ -26,22 +30,72 @@ final class InvoiceCalculator
 
     private const int ROUND_TO_PAISA = 1_000;
 
-    public function __construct(private readonly RoundingDiscountAllocator $roundingAllocator) {}
+    public function __construct(
+        private readonly RoundingDiscountAllocator $roundingAllocator,
+        private readonly ProportionalDiscountAllocator $proportionalAllocator,
+    ) {}
 
     /**
      * @param  list<BillLineInput>  $lines
+     * @param  int|null  $customDiscountAmount  a custom policy's discount in paisa, at most the amount of the lines it reaches
      */
-    public function calculate(array $lines, ?DiscountRates $rates): InvoiceTotals
+    public function calculate(array $lines, ?DiscountRates $rates, ?int $customDiscountAmount = null): InvoiceTotals
     {
+        if ($customDiscountAmount !== null) {
+            $amounts = array_map(fn (BillLineInput $line): int => $line->takesCustomDiscount() ? $line->amount() : 0, $lines);
+
+            return $this->withPolicyDiscounts($lines, $this->proportionalAllocator->allocate($customDiscountAmount, $amounts, $amounts));
+        }
+
         $policyRates = [];
         $policyDiscounts = [];
+
+        foreach ($lines as $index => $line) {
+            $policyRates[$index] = $rates === null ? null : ($line->itemDiscountRateBp ?? $rates->for($line->discountGroup));
+            $policyDiscounts[$index] = $policyRates[$index] === null ? 0 : $this->percentOf($line->amount(), $policyRates[$index]);
+        }
+
+        return $this->totals($lines, $policyRates, $policyDiscounts);
+    }
+
+    /**
+     * The totals of lines whose policy discounts are already known (one per line, in paisa).
+     *
+     * @param  list<BillLineInput>  $lines
+     * @param  list<int>  $policyDiscounts
+     */
+    public function withPolicyDiscounts(array $lines, array $policyDiscounts): InvoiceTotals
+    {
+        return $this->totals($lines, array_fill(0, count($lines), null), $policyDiscounts);
+    }
+
+    /**
+     * `$rateBp` of `$amount`, half up to the paisa.
+     */
+    public function percentOf(int $amount, int $rateBp): int
+    {
+        return intdiv($amount * $rateBp + self::BASIS_POINTS / 2, self::BASIS_POINTS);
+    }
+
+    /**
+     * What share of `$amount` `$discount` is, in basis points, half up.
+     */
+    public function rateOf(int $discount, int $amount): int
+    {
+        return $amount === 0 ? 0 : intdiv(2 * $discount * self::BASIS_POINTS + $amount, 2 * $amount);
+    }
+
+    /**
+     * @param  list<BillLineInput>  $lines
+     * @param  list<int|null>  $policyRates
+     * @param  list<int>  $policyDiscounts
+     */
+    private function totals(array $lines, array $policyRates, array $policyDiscounts): InvoiceTotals
+    {
         $nets = [];
 
         foreach ($lines as $index => $line) {
-            $amount = $line->rate * $line->quantity;
-            $policyRates[$index] = $rates === null ? null : ($line->itemDiscountRateBp ?? $rates->for($line->discountGroup));
-            $policyDiscounts[$index] = $policyRates[$index] === null ? 0 : $this->percentOf($amount, $policyRates[$index]);
-            $nets[$index] = ['kind' => $line->kind, 'net' => $amount - $policyDiscounts[$index]];
+            $nets[$index] = ['kind' => $line->kind, 'net' => $line->amount() - $policyDiscounts[$index]];
         }
 
         $net = array_sum(array_column($nets, 'net'));
@@ -55,13 +109,12 @@ final class InvoiceCalculator
         }
 
         $subtotal = array_sum(array_map(fn (PricedLine $line): int => $line->amount, $pricedLines));
-        $policyDiscount = array_sum($policyDiscounts);
 
         return new InvoiceTotals(
             lines: $pricedLines,
             subtotalAmount: $subtotal,
             discountAmount: $subtotal - $payable,
-            policyDiscountAmount: $policyDiscount,
+            policyDiscountAmount: array_sum($policyDiscounts),
             roundingDiscountAmount: $net - $payable,
             amount: $payable,
         );
@@ -69,7 +122,7 @@ final class InvoiceCalculator
 
     private function line(BillLineInput $line, ?int $policyRateBp, int $policyDiscount, int $roundingShare): PricedLine
     {
-        $amount = $line->rate * $line->quantity;
+        $amount = $line->amount();
         $discount = $policyDiscount + $roundingShare;
 
         return new PricedLine(
@@ -84,21 +137,5 @@ final class InvoiceCalculator
             roundingDiscountAmount: $roundingShare,
             netAmount: $amount - $discount,
         );
-    }
-
-    /**
-     * `$rateBp` of `$amount`, half up to the paisa.
-     */
-    private function percentOf(int $amount, int $rateBp): int
-    {
-        return intdiv($amount * $rateBp + self::BASIS_POINTS / 2, self::BASIS_POINTS);
-    }
-
-    /**
-     * What share of `$amount` `$discount` is, in basis points, half up.
-     */
-    private function rateOf(int $discount, int $amount): int
-    {
-        return intdiv(2 * $discount * self::BASIS_POINTS + $amount, 2 * $amount);
     }
 }

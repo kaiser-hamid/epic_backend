@@ -9,7 +9,9 @@ use Carbon\CarbonImmutable;
  * `totalAmount` (the payable). Built only from the saved bill (see OnlinePaymentRequestBuilder), so sending it
  * again sends the same values. Money is integer paisa: `subtotalAmount` − `discountAmount` + `roundingAmount` =
  * `totalAmount`. `roundingAmount` is always 0: the bill floors its payable into the line discounts, so `discountAmount`
- * includes the rounding. `lines` keep the bill's line order.
+ * includes the rounding. `lines` keep the bill's line order. `payableAmount` is what the link charges (the paid
+ * amount the cashier typed; the rest of `totalAmount` is due or a pending discount), and `discountPendingApproval`
+ * tells EPRS to show "Discount pending approval".
  */
 final readonly class OnlinePaymentRequest
 {
@@ -29,5 +31,7 @@ final readonly class OnlinePaymentRequest
         public ?string $discountLabel,
         public int $roundingAmount,
         public int $totalAmount,
+        public int $payableAmount,
+        public bool $discountPendingApproval,
     ) {}
 }

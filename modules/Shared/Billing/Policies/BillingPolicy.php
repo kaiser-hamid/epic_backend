@@ -3,6 +3,7 @@
 namespace Modules\Shared\Billing\Policies;
 
 use Modules\Shared\Auth\Models\User;
+use Modules\Shared\Billing\Enums\DiscountApproval;
 use Modules\Shared\Billing\Models\Billing;
 use Modules\Shared\Rbac\Contracts\AccessChecker;
 use Modules\Shared\Rbac\Enums\SharedPermission;
@@ -31,6 +32,31 @@ final class BillingPolicy
     public function cancel(User $user, Billing $billing): bool
     {
         return $this->accessChecker->allowsOnRecord($user, SharedPermission::BillingCancel, $billing->branch_id);
+    }
+
+    /**
+     * Approve, change or reject the bill's discount: staff granted the permission of its approval
+     * (`DiscountApproval::permission()`) in the bill's branch. Whether the discount still waits is the Action's rule.
+     */
+    public function decideDiscount(User $user, Billing $billing): bool
+    {
+        $approval = $billing->loadMissing('discount')->discount?->approval;
+
+        return $approval !== null && $this->accessChecker->allowsOnRecord($user, $approval->permission(), $billing->branch_id);
+    }
+
+    /**
+     * Open the discount approval list: staff holding any approval permission in the session's branch.
+     */
+    public function viewDiscountApprovals(User $user): bool
+    {
+        foreach (DiscountApproval::cases() as $approval) {
+            if ($this->accessChecker->allows($user, $approval->permission())) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

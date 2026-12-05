@@ -5,8 +5,11 @@ use Illuminate\Testing\TestResponse;
 use Modules\Shared\Audit\Enums\AuditAction;
 use Modules\Shared\Audit\Models\AuditLog;
 use Modules\Shared\Auth\Models\User;
+use Modules\Shared\Billing\Enums\DiscountApproval;
+use Modules\Shared\Billing\Enums\DiscountMemberList;
 use Modules\Shared\Billing\Enums\PatientType;
 use Modules\Shared\Billing\Models\Billing;
+use Modules\Shared\Billing\Models\DiscountMember;
 use Modules\Shared\Billing\Models\DiscountPolicy;
 use Modules\Shared\Branch\Models\Branch;
 use Modules\Shared\Doctor\Models\Doctor;
@@ -382,32 +385,107 @@ it('requires the fields of the patient type and refuses those it does not use', 
     expect(Billing::count())->toBe(0);
 })->with([
     'HN card without its number' => [fn () => ['patient_type' => 'hn_card'], 'hn_card_no'],
-    'corporate without the patient ID' => [fn () => ['patient_type' => 'corporate', 'discount_reference_code' => 'CORP001'], 'corporate_patient_id'],
-    'corporate without the corporate' => [fn () => ['patient_type' => 'corporate', 'corporate_patient_id' => 'E-7781'], 'discount_reference_code'],
-    'vendor without the vendor' => [fn () => ['patient_type' => 'vendor'], 'discount_reference_code'],
-    'staff without the discount employee' => [fn () => ['patient_type' => 'staff'], 'discount_employee_id'],
-    'doctor without the discount doctor' => [fn () => ['patient_type' => 'doctor'], 'discount_doctor_id'],
-    'HN card with a discount employee' => [fn () => ['patient_type' => 'hn_card', 'hn_card_no' => 'HN-1001', 'discount_employee_id' => User::factory()->create()->id], 'discount_employee_id'],
-    'vendor with a code from another list' => [fn () => ['patient_type' => 'vendor', 'discount_reference_code' => 'CORP001'], 'discount_reference_code'],
     'general with a card number' => [fn () => ['hn_card_no' => 'HN-1001'], 'hn_card_no'],
-    'general with a discount employee' => [fn () => ['discount_employee_id' => User::factory()->create()->id], 'discount_employee_id'],
+    'a code for a discount without a list' => [fn () => ['discount_policy_id' => DiscountPolicy::factory()->percent(25)->create()->id, 'discount_member_code' => 'EMP-1'], 'discount_member_code'],
+    'no code for a discount with a list' => [fn () => [
+        'patient_type' => 'lab_to_lab',
+        'discount_policy_id' => DiscountPolicy::factory()->ofType(PatientType::LabToLab)->percent(30)->withMemberList(DiscountMemberList::Lab)->create()->id,
+    ], 'discount_member_code'],
+    'no amount for a custom discount' => [fn () => ['discount_policy_id' => DiscountPolicy::factory()->custom()->create()->id], 'custom_discount_amount'],
+    'an amount for a discount with rates' => [fn () => ['discount_policy_id' => DiscountPolicy::factory()->percent(25)->create()->id, 'custom_discount_amount' => 10000], 'custom_discount_amount'],
+    'both amount and percent' => [fn () => ['discount_policy_id' => DiscountPolicy::factory()->custom()->create()->id, 'custom_discount_amount' => 10000, 'custom_discount_rate_bp' => 1000], 'custom_discount_amount'],
 ]);
 
-it('keeps the patient type\'s fields on the bill', function () {
-    $employee = User::factory()->create();
-    $policy = DiscountPolicy::factory()->ofType(PatientType::Staff)->percents(['pathology_regular' => 65])->create();
-
+it('refuses a disabled patient type, which the list still shows greyed out', function () {
     createInvoice($this, [
+        'patient_id' => PatientMaster::factory()->create()->id,
+        'items' => [['test_item_id' => TestItem::factory()->create()->id]],
+        'referral' => ['is_self_referral' => true],
+        'patient_type' => 'hospital_staff',
+    ])->assertUnprocessable()->assertJson(['code' => 'PATIENT_TYPE_INACTIVE']);
+
+    expect(Billing::count())->toBe(0);
+});
+
+it('keeps the listed code and its name on the bill, refusing an unknown or inactive one', function () {
+    $policy = DiscountPolicy::factory()->ofType(PatientType::LabToLab)->percent(30)->withMemberList(DiscountMemberList::Lab)->create(['name' => 'Lab to Lab']);
+    DiscountMember::factory()->inList(DiscountMemberList::Lab)->create(['code' => 'LAB001', 'name' => 'Chattogram Diagnostic Lab']);
+    DiscountMember::factory()->inList(DiscountMemberList::Lab)->create(['code' => 'LAB009', 'is_active' => false]);
+    DiscountMember::factory()->inList(DiscountMemberList::Staff)->create(['code' => 'EMP-0101']);
+    $bill = fn (string $code) => createInvoice($this, [
         'patient_id' => PatientMaster::factory()->create()->id,
         'items' => [['test_item_id' => TestItem::factory()->create(['rate' => 100000])->id]],
         'referral' => ['is_self_referral' => true],
-        'patient_type' => 'staff',
-        'discount_employee_id' => $employee->id,
+        'patient_type' => 'lab_to_lab',
         'discount_policy_id' => $policy->id,
-    ])->assertCreated()
-        ->assertJsonPath('data.patient_type.value', 'staff')
-        ->assertJsonPath('data.discount_employee.id', $employee->id)
-        ->assertJsonPath('data.amount', 35000);
+        'discount_member_code' => $code,
+    ]);
+
+    $bill('LAB009')->assertUnprocessable()->assertJson(['code' => 'DISCOUNT_MEMBER_NOT_FOUND']);
+    $bill('EMP-0101')->assertUnprocessable()->assertJson(['code' => 'DISCOUNT_MEMBER_NOT_FOUND']);
+    expect(Billing::count())->toBe(0);
+
+    $bill(' lab001 ')->assertCreated()
+        ->assertJsonPath('data.amount', 70000)
+        ->assertJsonPath('data.discount.member', [
+            'list' => 'lab', 'code_label' => 'Lab Code', 'name_label' => 'Lab Name', 'code' => 'LAB001', 'name' => 'Chattogram Diagnostic Lab',
+        ])
+        ->assertJsonPath('data.discount.approval_status', 'not_required');
+});
+
+it('looks up a listed code for the bill form', function () {
+    $policy = DiscountPolicy::factory()->ofType(PatientType::LabToLab)->withMemberList(DiscountMemberList::Lab)->create();
+    DiscountMember::factory()->inList(DiscountMemberList::Lab)->create(['code' => 'LAB001', 'name' => 'Chattogram Diagnostic Lab']);
+    $lookup = fn (int $policyId, string $code) => signInToBranch($this, $this->cashier, $this->branch)
+        ->getJson('/api/billing/discount-members/lookup?'.http_build_query(['discount_policy_id' => $policyId, 'code' => $code]));
+
+    $lookup($policy->id, 'lab001')->assertOk()->assertExactJson(['data' => ['code' => 'LAB001', 'name' => 'Chattogram Diagnostic Lab']]);
+    $lookup($policy->id, 'LAB002')->assertNotFound()->assertJson(['code' => 'DISCOUNT_MEMBER_NOT_FOUND']);
+    $lookup(DiscountPolicy::factory()->create()->id, 'LAB001')->assertUnprocessable()->assertJsonValidationErrors('discount_policy_id');
+});
+
+it('shares a typed discount over every test line in proportion to its amount, the floor to 10 taka coming after', function (array $typed) {
+    $policy = DiscountPolicy::factory()->ofType(PatientType::KnownCustomer)->custom()->needsApproval(DiscountApproval::KnownCustomer)->create();
+    $cbc = TestItem::factory()->create(['rate' => 60000]);
+    $xray = TestItem::factory()->create(['rate' => 40000]);
+    $neverDiscounted = TestItem::factory()->discountPercent(0)->create(['rate' => 10000]);
+    $urgent = TestItem::factory()->urgentDelivery(1, 1)->create(['rate' => 5000]);
+    $payload = [
+        'items' => [['test_item_id' => $cbc->id, 'delivery_status' => 'urgent'], ['test_item_id' => $xray->id], ['test_item_id' => $neverDiscounted->id], ['test_item_id' => $urgent->id]],
+        'patient_type' => 'known_customer',
+        'discount_policy_id' => $policy->id,
+        ...$typed,
+    ];
+
+    // 12.35 % of the 1,000 tk the two discountable tests cover is 123.50 tk: 74.50 + 49 by line amount. Net 1,026.50
+    // floors to 1,020, its 6.50 tk cut-off shared by the three tests (2.50 + 2 + 2).
+    signInToBranch($this, $this->cashier, $this->branch)->postJson('/api/billing/invoices/quote', $payload)->assertOk()
+        ->assertJsonPath('data.custom_discount', ['amount' => 12350, 'percent' => 12.35, 'base_amount' => 100000])
+        ->assertJsonPath('data.discount_policy.requires_approval', true);
+
+    createInvoice($this, ['patient_id' => PatientMaster::factory()->create()->id, 'referral' => ['is_self_referral' => true], ...$payload])
+        ->assertCreated()
+        ->assertJsonPath('data.items.0.discount_amount', 7450 + 250)
+        ->assertJsonPath('data.items.1.discount_amount', 4900 + 200)
+        ->assertJsonPath('data.items.2.discount_amount', 200)
+        ->assertJsonPath('data.items.3.discount_amount', 0)
+        ->assertJsonPath('data.amount', 102000)
+        ->assertJsonPath('data.discount.amount', 12350)
+        ->assertJsonPath('data.discount.approval_status', 'pending')
+        ->assertJsonPath('data.discount.requested_amount', 12350);
+})->with([
+    'as an amount' => [['custom_discount_amount' => 12350]],
+    'as a percent' => [['custom_discount_rate_bp' => 1235]],
+]);
+
+it('refuses a typed discount larger than the tests it covers', function () {
+    createInvoice($this, [
+        'patient_id' => PatientMaster::factory()->create()->id,
+        'items' => [['test_item_id' => TestItem::factory()->create(['rate' => 50000])->id]],
+        'referral' => ['is_self_referral' => true],
+        'discount_policy_id' => DiscountPolicy::factory()->custom()->create()->id,
+        'custom_discount_amount' => 50100,
+    ])->assertUnprocessable()->assertJsonValidationErrors('custom_discount_amount');
 });
 
 it('refuses a corporate bill that is not paid in full', function () {
@@ -416,44 +494,40 @@ it('refuses a corporate bill that is not paid in full', function () {
         'items' => [['test_item_id' => TestItem::factory()->discountPercent(0)->create(['rate' => 100000])->id]],
         'referral' => ['is_self_referral' => true],
         'patient_type' => 'corporate',
-        'discount_reference_code' => 'corp001',
-        'corporate_patient_id' => 'E-7781',
         'paid_amount' => $paidAmount,
+        'remarks' => 'ID card checked',
     ];
 
     createInvoice($this, $payload(90000))->assertUnprocessable()->assertJson(['code' => 'DUE_NOT_ALLOWED']);
     expect(Billing::count())->toBe(0);
 
-    createInvoice($this, $payload(100000))->assertCreated()
-        ->assertJsonPath('data.discount_reference', ['code' => 'CORP001', 'name' => 'Chattogram Port Logistics Ltd'])
-        ->assertJsonPath('data.corporate_patient_id', 'E-7781');
+    createInvoice($this, $payload(100000))->assertCreated()->assertJsonPath('data.remarks', 'ID card checked');
 });
 
-it('lists every patient type with its fields and active discount policies', function () {
-    DiscountPolicy::factory()->ofType(PatientType::Staff)->percents(['pathology_regular' => 65])->create(['name' => 'EHCL Employee & Family']);
+it('lists every patient type in dropdown order, disabled ones greyed out, with the active discount policies', function () {
+    DiscountPolicy::factory()->ofType(PatientType::Staff)->percents(['pathology_regular' => 65])->withMemberList(DiscountMemberList::Staff)
+        ->needsApproval(DiscountApproval::Staff)->create(['name' => 'EHCL Employee & Family']);
     DiscountPolicy::factory()->ofType(PatientType::Staff)->create(['is_active' => false]);
+    DiscountPolicy::factory()->ofType(PatientType::HnCard)->percent(10)->create();
 
     $types = collect(signInToBranch($this, $this->cashier, $this->branch)->getJson('/api/billing/patient-types')->assertOk()->json('data'));
 
     $staff = $types->firstWhere('value', 'staff');
-    expect($types->pluck('value')->all())->toBe(array_column(PatientType::cases(), 'value'))
+    expect($types->pluck('value')->all())->toBe([
+        'general', 'staff', 'doctor', 'corporate', 'lab_to_lab', 'sister_concern', 'vendor', 'special_doctor',
+        'known_customer', 'director', 'hospital_staff', 'hn_card',
+    ])
+        ->and($types->where('is_active', false)->pluck('value')->all())->toBe(['hospital_staff', 'hn_card'])
+        ->and($types->firstWhere('value', 'hn_card')['discount_policies'])->toBe([])
         ->and($types->firstWhere('value', 'corporate')['allows_due'])->toBeFalse()
-        ->and($staff['fields'])->toBe([['field' => 'discount_employee_id', 'label' => 'Discount Reference Employee']])
-        ->and($types->firstWhere('value', 'corporate')['fields'])->toBe([
-            ['field' => 'discount_reference_code', 'label' => 'Corporate'],
-            ['field' => 'corporate_patient_id', 'label' => 'Patient ID'],
-        ])
+        ->and($staff['fields'])->toBe([])
         ->and(array_column($staff['discount_policies'], 'name'))->toBe(['EHCL Employee & Family'])
+        ->and($staff['discount_policies'][0])->toMatchArray([
+            'is_custom' => false,
+            'member_list' => ['value' => 'staff', 'code_label' => 'Employee Code', 'name_label' => 'Employee Name'],
+            'requires_approval' => true,
+        ])
         ->and($staff['discount_policies'][0]['rates'][0])->toBe(['discount_group' => 'pathology_regular', 'label' => 'Pathology Regular', 'discount_percent' => 65]);
-});
-
-it('looks up the discount references of the patient type', function () {
-    $lookup = fn (string $patientType, string $search) => signInToBranch($this, $this->cashier, $this->branch)
-        ->getJson('/api/billing/discount-references/lookup?'.http_build_query(['patient_type' => $patientType, 'search' => $search]));
-
-    $lookup('vendor', 'lab')->assertOk()->assertExactJson(['data' => [['code' => 'VND002', 'name' => 'Lab Reagent House']]]);
-    $lookup('corporate', 'lab')->assertOk()->assertExactJson(['data' => []]);
-    $lookup('staff', 'a')->assertOk()->assertExactJson(['data' => []]);
 });
 
 it('quotes the totals of a bill being filled in without saving it', function () {

@@ -11,6 +11,7 @@ use Modules\Shared\Rbac\Contracts\RoleTemplateDefinition;
 enum SharedRoleTemplate: string implements RoleTemplateDefinition
 {
     case Cashier = 'Cashier';
+    case CashInCharge = 'Cash in-charge';
     case BillingViewer = 'Billing viewer';
     case UserAdmin = 'User admin';
     case PermissionAdmin = 'Permission admin';
@@ -19,6 +20,7 @@ enum SharedRoleTemplate: string implements RoleTemplateDefinition
     {
         return match ($this) {
             self::Cashier => 'Register patients, create and print bills',
+            self::CashInCharge => 'View the branch\'s bills and approve, change or reject their discounts',
             self::BillingViewer => 'View the branch\'s bills',
             self::UserAdmin => 'Create and manage staff accounts',
             self::PermissionAdmin => 'Assign branch permissions and manage role templates',
@@ -32,6 +34,10 @@ enum SharedRoleTemplate: string implements RoleTemplateDefinition
     {
         return match ($this) {
             self::Cashier => [SharedPermission::BillingView, SharedPermission::BillingCreate, SharedPermission::BillingPrint, SharedPermission::PatientView, SharedPermission::PatientCreate],
+            self::CashInCharge => [
+                SharedPermission::BillingView, SharedPermission::BillingDiscountApproveStaff, SharedPermission::BillingDiscountApproveSisterConcern,
+                SharedPermission::BillingDiscountApproveVendor, SharedPermission::BillingDiscountApproveRequested, SharedPermission::BillingDiscountApproveKnownCustomer,
+            ],
             self::BillingViewer => [SharedPermission::BillingView],
             self::UserAdmin => [
                 SharedPermission::UserView, SharedPermission::UserCreate, SharedPermission::UserUpdate, SharedPermission::UserDeactivate,

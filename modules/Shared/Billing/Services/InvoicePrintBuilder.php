@@ -107,6 +107,7 @@ final class InvoicePrintBuilder
             'items' => $this->lines($billing, $billing->items, withPrice: true),
             'item_total' => $this->taka($billing->subtotal_amount),
             'discount' => $this->taka($billing->discount_amount),
+            'discount_pending_approval' => $billing->hasPendingDiscount(),
             'payable' => $this->taka($billing->amount),
             'paid' => $this->taka($billing->paid_amount),
             'due' => $this->taka($billing->dueAmount()),

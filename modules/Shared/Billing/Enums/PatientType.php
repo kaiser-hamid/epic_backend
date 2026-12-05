@@ -6,8 +6,10 @@ namespace Modules\Shared\Billing\Enums;
  * Chosen on every bill, as on the counter dropdown. It decides the discount policies the bill may use (each policy
  * belongs to one type), the extra fields the bill needs, and whether the bill may be left due.
  *
- * An enum rather than a table: the list is fixed by company policy and the code branches on it. The rates, which
- * do change, live in `sh_discount_policies`.
+ * An enum because the code branches on it. Whether a type is offered, and its place in the dropdown, live in
+ * `sh_patient_types` (`PatientTypeSetting`); the rates, which change, in `sh_discount_policies`. Patients of most
+ * types show an ID card the cashier checks by hand; a policy may instead ask for a code from a list
+ * (`DiscountMemberList`).
  */
 enum PatientType: string
 {
@@ -19,6 +21,10 @@ enum PatientType: string
     case Doctor = 'doctor';
     case SisterConcern = 'sister_concern';
     case Vendor = 'vendor';
+    case LabToLab = 'lab_to_lab';
+    case SpecialDoctor = 'special_doctor';
+    case KnownCustomer = 'known_customer';
+    case HospitalStaff = 'hospital_staff';
 
     public function label(): string
     {
@@ -31,6 +37,10 @@ enum PatientType: string
             self::Doctor => 'Doctors',
             self::SisterConcern => 'Epic Sister Concern',
             self::Vendor => 'Epic Vendors & Service Provider',
+            self::LabToLab => 'Lab to Lab',
+            self::SpecialDoctor => 'Special Doctor & Medical Ward',
+            self::KnownCustomer => 'Known Customer / VIP / Political Figure',
+            self::HospitalStaff => 'Hospital Staff',
         };
     }
 
@@ -41,32 +51,7 @@ enum PatientType: string
      */
     public function fields(): array
     {
-        return match ($this) {
-            self::General => [],
-            self::HnCard => [PatientTypeField::HnCardNo],
-            self::Staff => [PatientTypeField::DiscountEmployee],
-            self::Corporate => [PatientTypeField::DiscountReference, PatientTypeField::CorporatePatientId],
-            self::Director, self::SisterConcern, self::Vendor => [PatientTypeField::DiscountReference],
-            self::Doctor => [PatientTypeField::DiscountDoctor],
-        };
-    }
-
-    /**
-     * The field's label under this type: the discount reference is named after what it is (a corporate, a vendor).
-     */
-    public function fieldLabel(PatientTypeField $field): string
-    {
-        if ($field !== PatientTypeField::DiscountReference) {
-            return $field->label();
-        }
-
-        return match ($this) {
-            self::Corporate => 'Corporate',
-            self::Director => 'Director / Shareholder',
-            self::SisterConcern => 'Sister Concern',
-            self::Vendor => 'Vendor / Service Provider',
-            default => $field->label(),
-        };
+        return $this === self::HnCard ? [PatientTypeField::HnCardNo] : [];
     }
 
     /**

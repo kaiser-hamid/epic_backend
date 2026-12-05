@@ -39,7 +39,7 @@ final class TextPaymentLinkToPatient implements ShouldQueue
             message: sprintf(
                 'Invoice %s: please pay Tk %s online at %s',
                 $billing->invoice_no,
-                number_format($billing->dueAmount() / 100, 2),
+                number_format(($billing->linkAmount() - $billing->paid_amount) / 100, 2),
                 $event->url,
             ),
             purpose: BillingSmsPurpose::PaymentLink,

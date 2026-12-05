@@ -30,7 +30,6 @@ use Modules\Shared\Auth\Policies\UserPolicy;
 use Modules\Shared\Auth\Services\BranchAwareDatabaseSessionHandler;
 use Modules\Shared\Billing\Actions\CreateInvoice;
 use Modules\Shared\Billing\Console\SyncOnlinePaymentsCommand;
-use Modules\Shared\Billing\Contracts\DiscountReferenceDirectory;
 use Modules\Shared\Billing\Contracts\InvoiceDirectory;
 use Modules\Shared\Billing\Contracts\InvoiceTestTypeHandler;
 use Modules\Shared\Billing\Contracts\PaymentGateway;
@@ -42,7 +41,6 @@ use Modules\Shared\Billing\Models\Billing;
 use Modules\Shared\Billing\Services\EloquentInvoiceDirectory;
 use Modules\Shared\Billing\Services\EprsPaymentGateway;
 use Modules\Shared\Billing\Services\EprsRequestSigner;
-use Modules\Shared\Billing\Services\StaticDiscountReferenceDirectory;
 use Modules\Shared\Branch\Contracts\BranchModules;
 use Modules\Shared\Branch\Contracts\CurrentBranch;
 use Modules\Shared\Branch\Models\Branch;
@@ -95,7 +93,6 @@ final class SharedServiceProvider extends ServiceProvider
         NumberGenerator::class => DatabaseNumberGenerator::class,
         InvoiceDirectory::class => EloquentInvoiceDirectory::class,
         PaymentGateway::class => EprsPaymentGateway::class,
-        DiscountReferenceDirectory::class => StaticDiscountReferenceDirectory::class,
         PatientDirectory::class => EloquentPatientDirectory::class,
         RecordLock::class => CacheRecordLock::class,
         SmsOutbox::class => QueuedSmsOutbox::class,
@@ -278,6 +275,8 @@ final class SharedServiceProvider extends ServiceProvider
         RateLimiter::for('billing-quote', fn (Request $request): Limit => Limit::perMinute(120)->by((string) $request->user()?->getAuthIdentifier()));
 
         RateLimiter::for('billing-cancel', fn (Request $request): Limit => Limit::perMinute(10)->by((string) $request->user()?->getAuthIdentifier()));
+
+        RateLimiter::for('billing-discount', fn (Request $request): Limit => Limit::perMinute(30)->by((string) $request->user()?->getAuthIdentifier()));
 
         RateLimiter::for('billing-payment', function (Request $request): array {
             $userId = (string) $request->user()?->getAuthIdentifier();

@@ -254,6 +254,8 @@ final class EprsPaymentGateway implements PaymentGateway
             'discount_label' => $request->discountLabel,
             'rounding_amount' => $request->roundingAmount,
             'total_amount' => $request->totalAmount,
+            'payable_amount' => $request->payableAmount,
+            'discount_pending_approval' => $request->discountPendingApproval,
         ];
     }
 }

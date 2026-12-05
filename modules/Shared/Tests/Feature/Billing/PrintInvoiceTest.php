@@ -2,9 +2,13 @@
 
 use Modules\Shared\Auth\Models\User;
 use Modules\Shared\Billing\Enums\BillingPrintDocumentType;
+use Modules\Shared\Billing\Enums\DiscountApproval;
+use Modules\Shared\Billing\Enums\DiscountApprovalStatus;
 use Modules\Shared\Billing\Models\Billing;
+use Modules\Shared\Billing\Models\BillingDiscount;
 use Modules\Shared\Billing\Models\BillingItem;
 use Modules\Shared\Billing\Models\BillingReferral;
+use Modules\Shared\Billing\Models\DiscountPolicy;
 use Modules\Shared\Branch\Models\Branch;
 use Modules\Shared\Printing\Contracts\PdfRenderer;
 use Modules\Shared\Printing\Models\PrintLog;
@@ -120,6 +124,21 @@ it('marks urgent lines and shows the delivery time of a line ready after the bil
     $titles = ['CBC (Urgent)', 'Urine Culture (delivery time: 08/12/2026 8:00pm)', 'ESR'];
     expect(array_column($renders[0]['customerCopy']['items'], 'name'))->toBe($titles)
         ->and(array_column($renders[0]['copies'][0]['items'], 'name'))->toBe($titles);
+});
+
+it('shows "Discount pending approval" on the Customer Copy until the discount is decided', function () {
+    $renders = captureRenders();
+    $discount = BillingDiscount::query()->create([
+        'billing_id' => $this->billing->id, 'discount_policy_id' => DiscountPolicy::factory()->custom()->create()->id,
+        'name' => 'Requested Discount', 'rates' => [], 'amount' => 0,
+        'approval' => DiscountApproval::Requested, 'approval_status' => DiscountApprovalStatus::Pending,
+    ]);
+
+    ($this->print)()->assertOk();
+    $discount->update(['approval_status' => DiscountApprovalStatus::Approved]);
+    ($this->print)(['reprint_reason' => 'Discount approved'])->assertOk();
+
+    expect(array_column(array_column($renders->getArrayCopy(), 'customerCopy'), 'discount_pending_approval'))->toBe([true, false]);
 });
 
 it('previews the bill without logging a print', function () {

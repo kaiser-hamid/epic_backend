@@ -32,7 +32,7 @@ final class ListInvoices
     {
         $baseQuery = Billing::query()
             ->where('branch_id', $this->currentBranch->id())
-            ->with(['patient', 'referral.doctor', 'items']);
+            ->with(['patient', 'referral.doctor', 'items', 'discount']);
 
         return QueryBuilder::for($baseQuery, $request)
             ->allowedFilters(

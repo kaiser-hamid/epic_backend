@@ -4,13 +4,14 @@ use Modules\Shared\Billing\Data\BillLineInput;
 use Modules\Shared\Billing\Data\DiscountRates;
 use Modules\Shared\Billing\Data\PricedLine;
 use Modules\Shared\Billing\Services\InvoiceCalculator;
+use Modules\Shared\Billing\Services\ProportionalDiscountAllocator;
 use Modules\Shared\Billing\Services\RoundingDiscountAllocator;
 use Modules\Shared\TestCatalog\Enums\DiscountGroup;
 use Modules\Shared\TestCatalog\Enums\TestItemKind;
 
 function calculator(): InvoiceCalculator
 {
-    return new InvoiceCalculator(new RoundingDiscountAllocator);
+    return new InvoiceCalculator(new RoundingDiscountAllocator, new ProportionalDiscountAllocator);
 }
 
 /**

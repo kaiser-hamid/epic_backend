@@ -15,8 +15,9 @@ use Modules\Shared\Billing\Models\Billing;
  * Records on an online bill what the gateway reported (on Refresh, or the minute sync, where
  * `$actor` is null for the system):
  *
- * - money received: `Paid` once all of it arrived, `Partially paid` for less, with the transaction number. The paid
- *   amount never goes down and never exceeds the payable.
+ * - money received: `Partially paid` while less than the link amount (`online_payable_amount`) arrived; once it all
+ *   arrived, `Paid` when nothing is owed, else `Due` (the rest of the bill, or a pending discount, stays due), with
+ *   the transaction number. The paid amount never goes down and never exceeds the link amount.
  * - nothing received: `Awaiting payment` while the link is open; `Link expired` once it expired with no payment
  *   under way, or when the gateway does not know the bill, so the form offers Resend Link. A link staff disabled is
  *   left to the flow that disabled it.
@@ -39,7 +40,7 @@ final class RecordGatewayPayment
                 return false;
             }
 
-            $paidAmount = min(max($payment->paidAmount, $billing->paid_amount), $billing->amount);
+            $paidAmount = min(max($payment->paidAmount, $billing->paid_amount), $billing->linkAmount());
 
             if ($paidAmount > $billing->paid_amount) {
                 $this->recordPaid($actor, $billing, $paidAmount, $payment->transactionNo);
@@ -75,7 +76,11 @@ final class RecordGatewayPayment
 
         $billing->update([
             'paid_amount' => $paidAmount,
-            'payment_status' => $paidAmount === $billing->amount ? PaymentStatus::Paid : PaymentStatus::PartiallyPaid,
+            'payment_status' => match (true) {
+                $paidAmount < $billing->linkAmount() => PaymentStatus::PartiallyPaid,
+                $paidAmount >= $billing->amount => PaymentStatus::Paid,
+                default => PaymentStatus::Due,
+            },
             'gateway_transaction_no' => $transactionNo ?? $billing->gateway_transaction_no,
         ]);
 

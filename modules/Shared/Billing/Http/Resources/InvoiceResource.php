@@ -14,11 +14,16 @@ use Modules\Shared\TestCatalog\Enums\TestType;
  * A bill. `test_types` lists the distinct test types of its lines (a bill may mix them; sent with `items`).
  * Money is integer paisa: `subtotal_amount` − `discount_amount` = `amount` (payable, floored to 10 taka; the
  * cut-off is part of the line discounts). Each item says whether it is ready after the bill's `delivery_at`.
- * `patient_type` with its fields (`hn_card_no`…, null when the type does not use them). `discount` is the policy
- * snapshot the bill applied (its rate per discount group), or null. `paid_amount` was paid at the counter and
- * `due_amount` = `amount` − `paid_amount`. `delivery_at` is null only on bills saved before it existed.
+ * `patient_type` with its field (`hn_card_no`, null when the type does not use it). `discount` is the policy the
+ * bill applied (`BillingDiscountResource`: rates, member, approval), or null; while it waits for approval (sent with
+ * `items`), `discount_limits` gives `base_amount` (a % is a share of it) and `max_amount` (the largest discount
+ * allowed) for the approve dialog. `paid_amount` was paid (at the counter
+ * or online) and `due_amount` = `amount` − `paid_amount`; `online_payable_amount` is what an online bill's payment
+ * link charges (null on cash bills). `remarks` is the cashier's note. `delivery_at` is null only on bills saved
+ * before it existed.
  * `payment_method` (`cash`, `online`) and `payment_status` (`PaymentStatus`); `gateway_transaction_no` once an
- * online payment arrived. `allowed_actions` (`InvoiceAction` values) are the buttons the bill form shows.
+ * online payment arrived. `allowed_actions` (`InvoiceAction` values) are the buttons the bill form shows; approve and
+ * reject the discount only to staff who may decide it.
  * `cancellation` (when, why and by whom; `cancelled_by` only on the single bill) is null unless the bill was cancelled.
  *
  * @mixin Billing
@@ -52,36 +57,25 @@ final class InvoiceResource extends JsonResource
                 'label' => $this->patient_type->label(),
             ],
             'hn_card_no' => $this->hn_card_no,
-            'discount_reference' => $this->discount_reference_code === null ? null : [
-                'code' => $this->discount_reference_code,
-                'name' => $this->discount_reference_name,
-            ],
-            'corporate_patient_id' => $this->corporate_patient_id,
-            'discount_employee' => $this->whenLoaded('discountEmployee', fn () => $this->discountEmployee === null ? null : [
-                'id' => $this->discountEmployee->id,
-                'employee_id' => $this->discountEmployee->employee_id,
-                'name' => $this->discountEmployee->name,
-            ]),
-            'discount_doctor' => $this->whenLoaded('discountDoctor', fn () => $this->discountDoctor === null ? null : [
-                'id' => $this->discountDoctor->id,
-                'code' => $this->discountDoctor->code,
-                'name' => $this->discountDoctor->name,
-            ]),
-            'discount' => $this->whenLoaded('discount', fn () => $this->discount === null ? null : [
-                'discount_policy_id' => $this->discount->discount_policy_id,
-                'name' => $this->discount->name,
-                'rates' => DiscountRatesResource::make($this->discount->rates),
-                'amount' => $this->discount->amount,
-            ]),
+            'remarks' => $this->remarks,
+            'discount' => $this->whenLoaded('discount', fn () => $this->discount === null ? null : BillingDiscountResource::make($this->discount)),
+            'discount_limits' => $this->when(
+                $this->relationLoaded('discount') && $this->relationLoaded('items') && $this->hasPendingDiscount(),
+                fn (): array => $this->discountLimits(),
+            ),
             'subtotal_amount' => $this->subtotal_amount,
             'discount_amount' => $this->discount_amount,
             'amount' => $this->amount,
             'paid_amount' => $this->paid_amount,
+            'online_payable_amount' => $this->online_payable_amount,
             'due_amount' => $this->dueAmount(),
             'payment_method' => $this->payment_method->value,
             'payment_status' => $this->payment_status->value,
             'gateway_transaction_no' => $this->gateway_transaction_no,
-            'allowed_actions' => array_map(fn (InvoiceAction $action): string => $action->value, $this->allowedActions()),
+            'allowed_actions' => array_map(fn (InvoiceAction $action): string => $action->value, [
+                ...$this->allowedActions(),
+                ...$this->discountActions($request),
+            ]),
             'billed_at' => $this->billed_at->toIso8601String(),
             'delivery_at' => $this->delivery_at?->toIso8601String(),
             'patient' => PatientResource::make($this->whenLoaded('patient')),
@@ -92,5 +86,21 @@ final class InvoiceResource extends JsonResource
             'created_by' => $this->whenLoaded('creator', fn () => ['id' => $this->creator->id, 'name' => $this->creator->name]),
             'created_at' => $this->created_at?->toIso8601String(),
         ];
+    }
+
+    /**
+     * Approve / Reject the discount: while it waits (sent with `discount`), for staff who may decide it.
+     *
+     * @return list<InvoiceAction>
+     */
+    private function discountActions(Request $request): array
+    {
+        $user = $request->user();
+
+        if (! $this->relationLoaded('discount') || ! $this->hasPendingDiscount() || $user === null || $user->cannot('decideDiscount', $this->resource)) {
+            return [];
+        }
+
+        return [InvoiceAction::ApproveDiscount, InvoiceAction::RejectDiscount];
     }
 }

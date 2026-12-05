@@ -5,14 +5,15 @@ namespace Modules\Shared\Billing\Exceptions;
 use Modules\Shared\Support\Exceptions\DomainException;
 
 /**
- * An online bill was printed before the gateway reported it fully paid. Only cash bills print with a due.
+ * An online bill was printed before the gateway reported its link amount paid (`due_amount`: what the link still
+ * charges). Once the link amount is in, the bill prints even with the rest of it due.
  */
 final class OnlinePaymentIncomplete extends DomainException
 {
     public function __construct(private readonly int $paidAmount, private readonly int $dueAmount)
     {
         parent::__construct(sprintf(
-            '%s paid, %s due. Online invoices cannot be printed with a due amount.',
+            '%s paid, %s still to pay online. Online invoices print once the online payment is complete.',
             self::taka($paidAmount),
             self::taka($dueAmount),
         ));

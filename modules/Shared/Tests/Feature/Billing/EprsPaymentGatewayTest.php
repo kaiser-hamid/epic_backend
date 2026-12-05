@@ -131,6 +131,8 @@ it('registers the bill with EPRS in a signed request and texts the link it retur
             'discount_label' => 'General Patient 25%',
             'rounding_amount' => 0,
             'total_amount' => 105000,
+            'payable_amount' => 105000,
+            'discount_pending_approval' => false,
         ]);
 });
 

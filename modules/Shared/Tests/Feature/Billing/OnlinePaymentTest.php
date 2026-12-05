@@ -7,6 +7,7 @@ use Modules\Shared\Auth\Models\User;
 use Modules\Shared\Billing\Actions\SendPaymentLink;
 use Modules\Shared\Billing\Contracts\PaymentGateway;
 use Modules\Shared\Billing\Data\GatewayPayment;
+use Modules\Shared\Billing\Data\OnlinePaymentRequest;
 use Modules\Shared\Billing\Data\PaymentLink;
 use Modules\Shared\Billing\Enums\PaymentStatus;
 use Modules\Shared\Billing\Events\OnlineInvoiceIssued;
@@ -32,7 +33,8 @@ beforeEach(function () {
 });
 
 /**
- * Posts an online bill of one 500 taka test for a new patient, unless the payload says otherwise.
+ * Posts an online bill of one 500 taka test for a new patient, all of it paid through the link, unless the payload
+ * says otherwise.
  *
  * @param  array<string, mixed>  $payload
  */
@@ -46,7 +48,7 @@ function createOnlineInvoice(TestCase $test, array $payload = []): TestResponse
         'items' => [['test_item_id' => TestItem::factory()->create(['rate' => 50000])->id]],
         'referral' => ['doctor_id' => Doctor::factory()->create()->id],
         'delivery_at' => now()->toIso8601String(),
-        'paid_amount' => 0,
+        'paid_amount' => 50000,
         ...$payload,
     ]);
 }
@@ -79,13 +81,14 @@ it('saves an online bill waiting for payment and texts one payment link, even wh
         ->assertJsonPath('data.payment_method', 'online')
         ->assertJsonPath('data.payment_status', 'awaiting_payment')
         ->assertJsonPath('data.paid_amount', 0)
+        ->assertJsonPath('data.online_payable_amount', 50000)
         ->assertJsonPath('data.allowed_actions', ['refresh', 'resend_link']);
     createOnlineInvoice($this, $form)->assertOk();
 
     expect(Billing::sole()->gateway_reference)->toBe('LINK-1');
 });
 
-it('refuses an online bill paid at the counter, or for a patient without a phone', function (array $payload, string $field) {
+it('refuses an online bill with nothing to pay through the link, or for a patient without a phone', function (array $payload, string $field) {
     $this->gateway->shouldNotReceive('requestPayment');
 
     createOnlineInvoice($this, $payload)
@@ -93,7 +96,7 @@ it('refuses an online bill paid at the counter, or for a patient without a phone
         ->assertJson(['code' => 'VALIDATION_FAILED'])
         ->assertJsonValidationErrors($field);
 })->with([
-    'paid at the counter' => [['paid_amount' => 50000], 'paid_amount'],
+    'nothing to pay online' => [['paid_amount' => 0], 'paid_amount'],
     'no phone' => [['patient' => ['name' => 'Rahim Uddin', 'age_years' => 40]], 'payment_method'],
 ]);
 
@@ -115,7 +118,7 @@ it('records what the gateway received on refresh, printing only once fully paid'
         ->assertJsonPath('data.due_amount', 30000);
     $print()->assertUnprocessable()->assertJson([
         'code' => 'ONLINE_PAYMENT_INCOMPLETE',
-        'message' => '200 paid, 300 due. Online invoices cannot be printed with a due amount.',
+        'message' => '200 paid, 300 still to pay online. Online invoices print once the online payment is complete.',
     ]);
 
     $refresh()->assertOk()
@@ -125,6 +128,20 @@ it('records what the gateway received on refresh, printing only once fully paid'
     $print()->assertOk();
 
     expect(PrintLog::count())->toBe(1);
+});
+
+it('charges only the typed amount through the link, the rest staying due once it is paid', function () {
+    $this->gateway->shouldReceive('requestPayment')->once()
+        ->withArgs(fn (OnlinePaymentRequest $request): bool => $request->totalAmount === 50000 && $request->payableAmount === 30000)
+        ->andReturn(new PaymentLink('LINK-1', 'https://pay.test/LINK-1'));
+    $billing = Billing::findOrFail(createOnlineInvoice($this, ['paid_amount' => 30000])->assertCreated()->json('data.id'));
+    $this->gateway->shouldReceive('verifyPayment')->andReturn(new GatewayPayment(30000, 'TRX-1'));
+
+    signInToBranch($this, $this->cashier, $this->branch)->postJson("/api/billing/invoices/{$billing->id}/payment/refresh")->assertOk()
+        ->assertJsonPath('data.payment_status', 'due')
+        ->assertJsonPath('data.paid_amount', 30000)
+        ->assertJsonPath('data.due_amount', 20000);
+    signInToBranch($this, $this->cashier, $this->branch)->postJson("/api/billing/invoices/{$billing->id}/print")->assertOk();
 });
 
 it('resends the link of an expired online bill, but not of a paid one', function () {
