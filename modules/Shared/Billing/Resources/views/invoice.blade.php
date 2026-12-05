@@ -53,6 +53,7 @@
         .totals .amount { width: 38%; }
         .totals tr.line td { border-bottom: 0.5pt solid #000; }
         .totals tr.due td { font-size: 10pt; font-weight: bold; }
+        .totals .pending { font-style: italic; }
 
         .words { margin-top: 1.5mm; }
 
@@ -171,7 +172,7 @@
                 <td style="width: 45%;">
                     <table class="totals">
                         <tr><td>Item Total Tk.</td><td class="amount">{{ $customerCopy['item_total'] }}</td></tr>
-                        <tr class="line"><td>(-)Discount{{ $customerCopy['discount_pending_approval'] ? ' (Pending Approval)' : '' }} Tk.</td><td class="amount">{{ $customerCopy['discount'] }}</td></tr>
+                        <tr class="line"><td>(-)Discount Tk.@if ($customerCopy['discount_pending_approval'])<br><span class="pending">(Pending Approval)</span>@endif</td><td class="amount">{{ $customerCopy['discount'] }}</td></tr>
                         <tr><td>Net Payable Tk.</td><td class="amount">{{ $customerCopy['payable'] }}</td></tr>
                         <tr class="line"><td>Total Payment Tk.</td><td class="amount">{{ $customerCopy['paid'] }}</td></tr>
                         <tr class="due"><td>Due Tk.</td><td class="amount">{{ $customerCopy['due'] }}</td></tr>
