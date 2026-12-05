@@ -6,12 +6,14 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Modules\Shared\Billing\Enums\InvoiceAction;
 use Modules\Shared\Billing\Models\Billing;
+use Modules\Shared\Billing\Models\BillingItem;
 use Modules\Shared\Patient\Http\Resources\PatientResource;
 use Modules\Shared\TestCatalog\Enums\TestType;
 
 /**
  * A bill. `test_types` lists the distinct test types of its lines (a bill may mix them; sent with `items`).
- * Money is integer paisa: `subtotal_amount` − `discount_amount` + `rounding_amount` = `amount` (payable).
+ * Money is integer paisa: `subtotal_amount` − `discount_amount` = `amount` (payable, floored to 10 taka; the
+ * cut-off is part of the line discounts). Each item says whether it is ready after the bill's `delivery_at`.
  * `patient_type` with its fields (`hn_card_no`…, null when the type does not use them). `discount` is the policy
  * snapshot the bill applied (its rate per discount group), or null. `paid_amount` was paid at the counter and
  * `due_amount` = `amount` − `paid_amount`. `delivery_at` is null only on bills saved before it existed.
@@ -73,7 +75,6 @@ final class InvoiceResource extends JsonResource
             ]),
             'subtotal_amount' => $this->subtotal_amount,
             'discount_amount' => $this->discount_amount,
-            'rounding_amount' => $this->rounding_amount,
             'amount' => $this->amount,
             'paid_amount' => $this->paid_amount,
             'due_amount' => $this->dueAmount(),
@@ -85,7 +86,9 @@ final class InvoiceResource extends JsonResource
             'delivery_at' => $this->delivery_at?->toIso8601String(),
             'patient' => PatientResource::make($this->whenLoaded('patient')),
             'referral' => InvoiceReferralResource::make($this->whenLoaded('referral')),
-            'items' => InvoiceItemResource::collection($this->whenLoaded('items')),
+            'items' => $this->whenLoaded('items', fn () => $this->items
+                ->map(fn (BillingItem $item): InvoiceItemResource => new InvoiceItemResource($item, $this->delivery_at))
+                ->values()),
             'created_by' => $this->whenLoaded('creator', fn () => ['id' => $this->creator->id, 'name' => $this->creator->name]),
             'created_at' => $this->created_at?->toIso8601String(),
         ];

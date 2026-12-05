@@ -6,13 +6,21 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Modules\Shared\Billing\Data\PricedInvoice;
 use Modules\Shared\Billing\Data\PricedLine;
+use Modules\Shared\Billing\Exceptions\UrgentDeliveryMismatch;
 use Modules\Shared\TestCatalog\Enums\TestType;
 
 /**
- * Server-computed totals of a bill being filled in, in paisa: `subtotal_amount` − `discount_amount` +
- * `rounding_amount` = `amount` (payable). `test_types` lists the distinct test types on the bill;
- * `record_test_types` those with a process line, whose module opens a record and may need `test_type_details`
- * (with `blood_bank` the bill needs "Care of").
+ * Server-computed totals of a bill being filled in, in paisa: `subtotal_amount` − `discount_amount` = `amount`
+ * (payable, floored to 10 taka; the cut-off is part of the line discounts). `test_types` lists the distinct test
+ * types on the bill; `record_test_types` those with a process line, whose module opens a record and may need
+ * `test_type_details` (with `blood_bank` the bill needs "Care of").
+ *
+ * `delivery_at` is the bill's delivery time: the one sent, else the earliest exam line's (`default_delivery_at`),
+ * null when no line has one. Each line has its `kind`, `delivery_status` (exam lines only), `delivery_at` and
+ * `shows_delivery_time` (it is ready after the bill's time, so the form shows its own). `discount_percent` is the
+ * line's effective rate, its share of the rounding included (`rounding_discount_amount`).
+ *
+ * `warnings` (`[{code, message}]`) lists what saving would refuse: `URGENT_DELIVERY_MISMATCH`.
  *
  * @property PricedInvoice $resource
  */
@@ -23,14 +31,15 @@ final class InvoiceQuoteResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
-        $totals = $this->resource->totals;
-        $policy = $this->resource->discountPolicy;
+        $priced = $this->resource;
+        $totals = $priced->totals;
+        $policy = $priced->discountPolicy;
 
         return [
-            'test_types' => array_map(fn (TestType $testType): string => $testType->value, $this->resource->testTypes()),
-            'record_test_types' => array_map(fn (TestType $testType): string => $testType->value, $this->resource->recordTestTypes()),
-            'patient_type' => $this->resource->patientType->value,
-            'allows_due' => $this->resource->patientType->allowsDue(),
+            'test_types' => array_map(fn (TestType $testType): string => $testType->value, $priced->testTypes()),
+            'record_test_types' => array_map(fn (TestType $testType): string => $testType->value, $priced->recordTestTypes()),
+            'patient_type' => $priced->patientType->value,
+            'allows_due' => $priced->patientType->allowsDue(),
             'discount_policy' => $policy === null ? null : [
                 'id' => $policy->id,
                 'name' => $policy->name,
@@ -38,20 +47,34 @@ final class InvoiceQuoteResource extends JsonResource
             ],
             'subtotal_amount' => $totals->subtotalAmount,
             'discount_amount' => $totals->discountAmount,
-            'rounding_amount' => $totals->roundingAmount,
             'amount' => $totals->amount,
-            'items' => array_map(fn (PricedLine $line): array => [
-                'test_item_id' => $line->testItemId,
-                'test_type' => $this->resource->testTypeOf($line->testItemId)->value,
-                'opens_record' => $this->resource->opensRecord($line->testItemId),
-                'discount_group' => $line->discountGroup?->value,
-                'quantity' => $line->quantity,
-                'rate' => $line->rate,
-                'amount' => $line->amount,
-                'discount_percent' => $line->discountRateBp === null ? null : $line->discountRateBp / 100,
-                'discount_amount' => $line->discountAmount,
-                'net_amount' => $line->netAmount,
-            ], $totals->lines),
+            'delivery_at' => $priced->deliveryAt?->toIso8601String(),
+            'default_delivery_at' => $priced->defaultDeliveryAt?->toIso8601String(),
+            'warnings' => $priced->urgentDeliveryMismatch === null ? [] : [[
+                'code' => UrgentDeliveryMismatch::CODE,
+                'message' => $priced->urgentDeliveryMismatch,
+            ]],
+            'items' => array_map(function (PricedLine $line) use ($priced): array {
+                $delivery = $priced->deliveryOf($line->testItemId);
+
+                return [
+                    'test_item_id' => $line->testItemId,
+                    'test_type' => $priced->testTypeOf($line->testItemId)->value,
+                    'kind' => $line->kind->value,
+                    'opens_record' => $priced->opensRecord($line->testItemId),
+                    'discount_group' => $line->discountGroup?->value,
+                    'delivery_status' => $delivery->status?->value,
+                    'delivery_at' => $delivery->deliveryAt?->toIso8601String(),
+                    'shows_delivery_time' => $priced->deliversAfterBill($line->testItemId),
+                    'quantity' => $line->quantity,
+                    'rate' => $line->rate,
+                    'amount' => $line->amount,
+                    'discount_percent' => $line->discountRateBp === null ? null : $line->discountRateBp / 100,
+                    'discount_amount' => $line->discountAmount,
+                    'rounding_discount_amount' => $line->roundingDiscountAmount,
+                    'net_amount' => $line->netAmount,
+                ];
+            }, $totals->lines),
         ];
     }
 }

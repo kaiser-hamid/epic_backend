@@ -15,8 +15,8 @@ use Spatie\LaravelData\Support\Validation\References\RouteParameterReference;
 
 /**
  * `modules` lists the optional modules (e.g. "blood-bank") the branch runs; it replaces the current list.
- * Leave it out to keep the list as it is. `lab_room_no` is the Pathology sample collection room printed on the
- * bill's Lab Copy.
+ * Leave it out to keep the list as it is. `lab_room_no` is the Pathology sample collection room (no longer printed:
+ * the Lab Copy heading is "Department: Pathology (Sample Collection)").
  */
 #[MapName(SnakeCaseMapper::class)]
 final class BranchData extends Data

@@ -9,16 +9,22 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Modules\Shared\Patient\Enums\Gender;
 use Modules\Shared\TestCatalog\Database\Factories\TestItemFactory;
 use Modules\Shared\TestCatalog\Enums\DepartmentKind;
 use Modules\Shared\TestCatalog\Enums\DiscountGroup;
+use Modules\Shared\TestCatalog\Enums\TestItemKind;
 use Modules\Shared\TestCatalog\Enums\TestType;
 
 /**
- * A billable test or charge (Test Type › Department › Test Item). Its test type and kind are its department's.
+ * A billable test or charge (Test Type › Department › Test Item). Its test type and department kind are its
+ * department's; its item kind (exam, urgent delivery item…) is its own.
  */
 #[Table('sh_test_items')]
-#[Fillable(['department_id', 'code', 'name', 'department_name', 'discount_group', 'rate', 'discount_rate_bp', 'is_active'])]
+#[Fillable([
+    'department_id', 'code', 'name', 'short_name', 'kind', 'department_name', 'discount_group', 'rate', 'discount_rate_bp',
+    'normal_delivery_hours', 'urgent_delivery_hours', 'gender', 'urgent_min_lines', 'urgent_max_lines', 'is_active',
+])]
 #[UseFactory(TestItemFactory::class)]
 final class TestItem extends Model
 {
@@ -31,7 +37,9 @@ final class TestItem extends Model
     protected function casts(): array
     {
         return [
+            'kind' => TestItemKind::class,
             'discount_group' => DiscountGroup::class,
+            'gender' => Gender::class,
             'is_active' => 'boolean',
         ];
     }

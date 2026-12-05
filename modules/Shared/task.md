@@ -1,72 +1,117 @@
-# Task: connect LIS online payments to EPRS
+# Task: Phase 4 — bill lines (rounding, delivery, urgent, print)
 
-Source: the LIS ↔ EPRS reference (EPRS code is the source of truth). EPRS changes are limited to the payment updates
-(task 10, tracked in EPRS's `plan.md`, Phase 5b). Work top to bottom; tick each task when done.
+Source: `brief.md` §4–§6 and §3 (print), `plan.md` Phase 4. Consumables per exam (brief §7) are not part of this
+task: the user builds them later ("Next: consumables per exam" in `plan.md`). The previous task (EPRS online
+payments, all done) is in git history. Work top to bottom; tick each task when done. Dev DB: migrations are edited in
+place and checked with `php artisan migrate:fresh --seed`.
+
+## Rules (answered 2026-12-05)
+
+| Question | Rule | Where it lives |
+|---|---|---|
+| Q1 Rounding | Floor the bill total to 10 taka on every bill, with or without a discount. Share the cut-off equally among the test (exam) lines in bill order, in whole taka, the first lines taking the remainder (3 tk over 2 lines → 2 + 1); the leftover paisa stay in the first line's discount. The urgent delivery ("D") items and services take none. A line never drops below 0 net (the rest passes to the next line); a bill with no exam line shares it among its service lines. Each line's discount % is recalculated from its new discount amount. The server always recalculates. | `RoundingDiscountAllocator` |
+| Q10 Delivery | Each exam holds normal and urgent delivery hours; an urgent line uses its urgent hours. The bill's delivery time defaults to the earliest exam line time. A line later than the bill shows its own delivery date; once the user sets the bill's time at or after every line's, none shows. | `LineDeliveryTime`, item hours |
+| Q11 Urgent items | D001 = exactly 1 urgent line (50 tk), D002 = exactly 2 (100 tk), D010 = 3 or more (150 tk). D items are not discountable. | seed rows (`urgent_min_lines`/`urgent_max_lines`, `rate`) |
+| Lab Copy room (default) | The heading drops the room (`Department: Pathology (Sample Collection)`), as the brief shows. | `InvoicePrintBuilder` |
 
 ## Decisions
 
-- `PaymentGateway` stays the one contract for the relay; `EprsPaymentGateway` replaces `PlaceholderPaymentGateway`.
-- The gateway gets the full bill snapshot (`OnlinePaymentRequest`), built only from the saved bill by
-  `OnlinePaymentRequestBuilder`, so a resend sends identical values (age as of `billed_at`, lines in id order).
-- LIS texts the link itself (`SmsSender` contract, log-only for now) from a queued listener on `sms`.
-- Only online bills ever reach EPRS: a cash bill is saved, paid and printed without any EPRS call, and EPRS holds
-  only bills waiting for online payment.
-- The bill form does not poll. The user clicks Refresh Invoice, which asks EPRS (`verify`) and returns the updated
-  bill.
-- The 1-minute sync stays: later, patients pay a bill's due online from home, with no executive to click Refresh.
-  EPRS keeps `lis_sync_status` (`pending` from payment, `synced` once LIS confirms). The sync takes the pending
-  payments (`POST /invoices/payment-updates`, 100 per page, oldest first), records them, then confirms the ones
-  handled (`POST /invoices/payment-updates/confirm`). Payments only: link expiry reaches LIS through Refresh.
-- One recording Action (`RecordGatewayPayment`) maps EPRS → `PaymentStatus` for Refresh and the sync:
-  paid → `Paid`; unpaid + link expired (and nothing in progress) or unknown at EPRS → `LinkExpired`; unpaid + link
-  active → `AwaitingPayment`; link disabled → left alone. The paid amount never goes down.
-- Errors: connection/timeout, `GATEWAY_UNAVAILABLE`, `TOO_MANY_REQUESTS`, `SERVER_ERROR` → `PaymentGatewayUnavailable`
-  (temporary); `PAYMENT_IN_PROGRESS` → `OnlinePaymentInProgress` (409); anything else → `PaymentGatewayRejected`
-  (502, reported, not retried by the queued send).
-- Bills not yet registered (`gateway_reference` null) are not refreshed, so a queued first send is not marked
-  expired.
-- Known limit: renaming the branch or the referring doctor after a bill was registered makes a later Resend Link
-  return `INVOICE_CONFLICT` (EPRS compares the snapshot).
+- D items need a department (`department_id` is required): new department `SERV` (Service Charges), test type Lab,
+  kind `charge`, so it never opens a module record. Which copy a line prints on is decided by its item kind, not its
+  test type.
+- Blood Bank items become kind `service`: no delivery time or status, no rounding share unless the bill has no exam
+  line, printed as today.
+- Line kind is snapshotted on `sh_billing_items` (`item_kind`) like `test_type`, so a later catalog change never
+  alters a printed bill.
+- `rounding_amount` leaves the bill, the API and the print. `OnlinePaymentRequestBuilder` sends `rounding_amount: 0`
+  to EPRS, so EPRS is unchanged.
+- The quote takes the same `delivery_at` and per-line `delivery_status` as save, and returns warnings instead of
+  throwing, so the form can show the mismatch before saving.
 
 ## Tasks
 
-- [x] 1. Config: `services.eprs` (`base_url`, `shared_secret`, `timeout`), `.env.example`, local `.env` (secret copied
-      from EPRS's `LIS_SHARED_SECRET`).
-- [x] 2. Contract and data: `PaymentGateway` (`requestPayment`, `verifyPayment`, `paymentUpdates`,
-      `confirmPaymentUpdates`); `OnlinePaymentRequest` snapshot with `PaymentPatient` and `PaymentLine`;
-      `PaymentLinkStatus` enum; `GatewayPayment` and `PaymentLink` carry the link status; `PaymentUpdates`;
-      `PatientMaster::ageLabelOn()`; `OnlinePaymentRequestBuilder` replaces `Billing::onlinePaymentRequest()`.
-- [x] 3. EPRS client: `EprsRequestSigner`, `EprsPaymentGateway` (signed JSON bytes, error mapping, refund-required
-      attempts logged), exceptions `PaymentGatewayRejected` and `OnlinePaymentInProgress`; bind it, delete the
-      placeholder.
-- [x] 4. Recording: `RecordGatewayPayment`; `RefreshInvoicePayment` uses `verifyPayment`; the queued first send
-      fails at once on a rejection (link marked expired).
-- [x] 5. SMS: `Notification/Contracts/SmsSender` + `LogSmsSender`; event `PaymentLinkOpened`; listener
-      `TextPaymentLinkToPatient` (queue `sms`); `SendPaymentLink` raises it when the link is active.
-- [x] 6. ~~Form auto-poll~~ dropped: Refresh Invoice is the only on-demand check.
-- [x] 7. 1-minute sync: `SyncOnlinePayments` takes EPRS's pending payments page by page (at most 10 pages a run),
-      records them and confirms the ones handled; a bill busy with Refresh or Resend Link is left unconfirmed and
-      ends the run; an invoice LIS does not know is logged and confirmed. `billing:sync-online-payments`, scheduled
-      `everyMinute()->withoutOverlapping()->onOneServer()`.
-- [x] 8. Tests (`Http::fake()`, no running EPRS): signature vectors; register payload + headers + `data.id` →
-      `gateway_reference`; identical payload on resend; verify maps paid / awaiting / expired; error codes →
-      temporary vs rejected; link is texted; a cash bill never calls EPRS; the sync records and confirms page by page
-      (bills already paid and unknown invoices confirmed too) and leaves a busy bill unconfirmed. Update
-      `OnlinePaymentTest`.
-- [x] 9. Pint, Larastan, affected tests.
-- [x] 10. EPRS: `invoices.lis_sync_status` / `lis_synced_at` (edited into the create migration), set `pending` when
-      paid; `payment-updates` and `payment-updates/confirm` endpoints; stale-payment re-check shared with the batch
-      status. Tests run; dev database rebuilt (`migrate:fresh`).
-- [x] 11. Cancel Invoice (`POST /api/billing/invoices/{billing}/cancel`, permission `sh.billing.cancel`, limiter
-      `billing-cancel`): reason required; only an active bill with nothing paid (`INVOICE_HAS_PAYMENT`) that opened
-      no module record (`INVOICE_OPENED_RECORD`). An online bill's link is closed at EPRS first (`disable-link`);
-      EPRS `INVOICE_ALREADY_PAID` records the payment and refuses the cancel. Runs under `billing:{id}:gateway`;
-      audited `billing.invoice_cancelled`; `cancellation` block on the bill. Frontend: Cancel Invoice button with
-      a reason dialog, cancellation shown on the bill page, detail polling removed.
+### A. Catalog fields (TestCatalog)
+
+- [x] 1. Enum `TestItemKind` (`exam`, `consumable`, `urgent_delivery`, `service`) in `TestCatalog/Enums`
+      (`consumable` is used once consumables per exam are built).
+- [x] 2. `sh_test_items` (edit the create migration): `short_name`, `kind` (default `exam`), `normal_delivery_hours`,
+      `urgent_delivery_hours` (nullable smallint), `gender` (nullable, `Gender` enum), `urgent_min_lines`,
+      `urgent_max_lines` (nullable). Model casts and fillable; factory states `urgentDelivery(min, max)` and
+      `service()`.
+- [x] 3. Seeds: department `SERV` in `DepartmentSeeder`; a new `UrgentDeliveryItemSeeder` with `D001` (1–1, 50 tk),
+      `D002` (2–2, 100 tk), `D010` (3–null, 150 tk), no discount group, `discount_rate_bp` 0. `TestItemSeeder`: normal
+      and urgent delivery hours per department. `BloodBankTestItemSeeder` and the additional donor charge
+      migration: kind `service`. Wire into `DatabaseSeeder`.
+- [x] 4. `TestItemResource` adds `kind`, `short_name`, `normal_delivery_hours`, `urgent_delivery_hours`,
+      `urgent_min_lines`, `urgent_max_lines`.
+
+### B. Bill line schema (Billing)
+
+- [x] 5. `DeliveryStatus` enum (`normal`, `urgent`) in `Billing/Enums`.
+- [x] 6. `sh_billing_items` (edit the migration): `item_kind`, `delivery_status` (nullable), `delivery_at`
+      (nullable, timestampTz), `rounding_discount_amount` (default 0). `sh_billing`: drop `rounding_amount`. Model
+      casts; `BillingItemFactory` and `BillingFactory` updated.
+
+### C. Pricing
+
+- [x] 7. `InvoiceItemData`: `delivery_status` (`DeliveryStatus`, default `normal`). `QuoteInvoiceData`: optional
+      `delivery_at`. `CreateInvoiceData`: `delivery_at` becomes optional (today or later).
+- [x] 8. `InvoicePricer`:
+      - refuse `urgent` on a non-exam line (`items.N.delivery_status`) and an urgent delivery item with quantity > 1;
+      - time each exam line (`LineDeliveryTime` service, from a given "billed at"): normal hours, or urgent hours
+        when urgent (normal hours when the exam has none);
+      - check the urgent rule (`UrgentDeliveryRule` service → null or the mismatch reason);
+      - return all of it on `PricedInvoice`: lines with kind, status and `delivery_at`; `defaultDeliveryAt` (earliest
+        exam line); `warnings`.
+- [x] 9. `InvoiceCalculator`: floor the payable to 10 taka on every bill; `RoundingDiscountAllocator` shares the
+      cut-off as in Q1 above. `PricedLine` gets `roundingDiscountAmount`; its `discountAmount` includes it and its
+      `discountRateBp` becomes the effective rate (discount ÷ amount, half up to the basis point). `InvoiceTotals`
+      drops `roundingAmount`. `BillLineInput` carries the item kind.
+- [x] 10. `UrgentDeliveryMismatch` domain exception (422, `URGENT_DELIVERY_MISMATCH`, message names the D item and
+      the urgent line count).
+
+### D. Save and API
+
+- [x] 11. `CreateInvoice`: throw `UrgentDeliveryMismatch` when the pricer reports one; save the new line fields;
+      bill `delivery_at` = the sent time, else the earliest exam line time, else a validation error on
+      `delivery_at`; `sh_billing_discounts.amount` = policy part only (line discounts minus rounding); audit the new
+      fields.
+- [x] 12. `InvoiceQuoteResource`: drop `rounding_amount`; add `delivery_at` (sent or default), `warnings`, and per
+      line `kind`, `delivery_status`, `delivery_at`, `shows_delivery_time`, `rounding_discount_amount`.
+      `InvoiceItemResource` and `InvoiceResource` likewise (without `warnings`).
+- [x] 13. `OnlinePaymentRequestBuilder`: `roundingAmount: 0`; check `EprsPaymentGatewayTest` still passes.
+
+### E. Print
+
+- [x] 14. `InvoicePrintBuilder` + `invoice.blade.php`: headings `Department: Pathology (Sample Collection)` and
+      `Department: X-Ray (Room no.: 602)`; `(delivery time: 18/10/2026 8:00pm)` after a line later than the bill;
+      `(Urgent)` after an urgent line; the D item on the Customer Copy only; Rounding row removed.
+
+### F. Tests, checks, docs
+
+- [x] 15. Tests (only the rules):
+      - `InvoiceCalculatorTest`: floor with and without a policy; 3 tk over 2 exam lines → 2 + 1; paisa in the first
+        line's discount; D items and services take none (services only when there is no exam line); spill past a
+        line at 0 net; the recalculated discount %; no rounding on a round figure; line discounts sum to the bill
+        discount. Replace the round-up cases.
+      - `CreateInvoiceTest` / quote: line times; urgent hours on an urgent line; the bill default is the earliest exam
+        line; `shows_delivery_time` only for a line later than the bill, gone once the bill's time covers it; the
+        brief §6 mismatch cases (quote warns, save refuses with `URGENT_DELIVERY_MISMATCH`); update the
+        `rounding_amount` assertion.
+      - `PrintInvoiceTest`: the delivery suffix only for a line later than the bill.
+- [x] 16. Pint, Larastan, `migrate:fresh --seed`, the billing and Blood Bank tests.
+- [x] 17. Docs: `brief.md` §1 "as built" (also mark payments as built), `plan.md` status, `README.md` if the API
+      section lists billing fields.
+
+## Frontend impact (separate repo, after the backend)
+
+- Bill form: a Normal/Urgent switch per exam line; the bill's delivery time prefilled from the quote, with the
+  per-line delivery date from `shows_delivery_time`; the quote's `warnings` shown above Save.
+- Totals: the Rounding row goes; `discount_amount` now includes the rounding, and each line's discount % comes from
+  the quote (e.g. 25.20%). If the form calculates for instant display, it must follow the same rule, but it shows
+  the quote's figures; nothing it calculates is sent.
 
 ## Not in scope (ask first)
 
-- Collect as Cash on an online bill (a separate menu: take the cash, mark the bill paid, close the EPRS link).
-- Refunds, and cancelling a bill with money paid on it or with a Blood Bank case.
-- Remote due payments: out of scope for now, built later (EPRS charges the full total today; paying only a due
-  needs EPRS to register the due amount).
+- Consumables per exam (the user builds them next), catalog admin screens/APIs (Phase 2), the per-item "Maximum
+  Discount %" (Q4), `Exam by Gender` checks on the bill.

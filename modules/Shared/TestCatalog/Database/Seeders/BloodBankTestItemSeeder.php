@@ -4,6 +4,7 @@ namespace Modules\Shared\TestCatalog\Database\Seeders;
 
 use Illuminate\Database\Seeder;
 use Modules\Shared\TestCatalog\Enums\DiscountGroup;
+use Modules\Shared\TestCatalog\Enums\TestItemKind;
 use Modules\Shared\TestCatalog\Models\Department;
 use Modules\Shared\TestCatalog\Models\TestItem;
 use RuntimeException;
@@ -64,6 +65,7 @@ final class BloodBankTestItemSeeder extends Seeder
                 TestItem::query()->firstOrCreate(['code' => $code], [
                     'department_id' => $department->id,
                     'department_name' => $department->name,
+                    'kind' => TestItemKind::Service,
                     'discount_group' => DiscountGroup::BloodBank,
                     'name' => $name,
                     'rate' => $rateInTaka * 100,

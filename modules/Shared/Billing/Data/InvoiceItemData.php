@@ -2,6 +2,7 @@
 
 namespace Modules\Shared\Billing\Data;
 
+use Modules\Shared\Billing\Enums\DeliveryStatus;
 use Spatie\LaravelData\Attributes\MapName;
 use Spatie\LaravelData\Attributes\Validation\Between;
 use Spatie\LaravelData\Attributes\Validation\Exists;
@@ -10,7 +11,8 @@ use Spatie\LaravelData\Mappers\SnakeCaseMapper;
 use Spatie\LaravelData\Support\Validation\Constraints\WhereConstraint;
 
 /**
- * One billed test. The rate is never taken from the client; it is snapshotted from the catalog.
+ * One billed test or charge. The rate is never taken from the client; it is snapshotted from the catalog.
+ * `delivery_status` applies to exam lines only (an urgent one needs an urgent delivery item on the bill).
  */
 #[MapName(SnakeCaseMapper::class)]
 final class InvoiceItemData extends Data
@@ -20,5 +22,6 @@ final class InvoiceItemData extends Data
         public int $testItemId,
         #[Between(1, 999)]
         public int $quantity = 1,
+        public DeliveryStatus $deliveryStatus = DeliveryStatus::Normal,
     ) {}
 }

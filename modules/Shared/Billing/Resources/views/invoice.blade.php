@@ -1,7 +1,7 @@
 {{--
     Counter bill, laid out like the paper bill. Printed on the pre-printed pad (A5, 148 × 210 mm): the top and bottom
     27 mm hold the pad's own header and QR footer, so nothing is drawn there. One print is the Customer Copy, then
-    the Lab Copy (all lab items) and one Non-Lab Copy per non-lab department, each with its department and room.
+    the Lab Copy (all lab tests) and one Non-Lab Copy per non-lab department, each with its department (and room).
     Rendered by mPDF (InvoicePrintBuilder); keep to tables and simple CSS, which is what mPDF lays out reliably.
     All values arrive formatted.
 --}}
@@ -130,7 +130,7 @@
     </table>
 
     @if ($copy['department'])
-        <div class="department">Department : {{ $copy['department'] }}</div>
+        <div class="department">Department: {{ $copy['department'] }}</div>
     @endif
 
     <table class="items">
@@ -172,9 +172,6 @@
                     <table class="totals">
                         <tr><td>Item Total Tk.</td><td class="amount">{{ $customerCopy['item_total'] }}</td></tr>
                         <tr class="line"><td>(-)Discount Tk.</td><td class="amount">{{ $customerCopy['discount'] }}</td></tr>
-                        @if ($customerCopy['rounding'] !== null)
-                            <tr class="line"><td>Rounding Tk.</td><td class="amount">{{ $customerCopy['rounding'] }}</td></tr>
-                        @endif
                         <tr><td>Net Payable Tk.</td><td class="amount">{{ $customerCopy['payable'] }}</td></tr>
                         <tr class="line"><td>Total Payment Tk.</td><td class="amount">{{ $customerCopy['paid'] }}</td></tr>
                         <tr class="due"><td>Due Tk.</td><td class="amount">{{ $customerCopy['due'] }}</td></tr>

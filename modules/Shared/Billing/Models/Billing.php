@@ -29,7 +29,7 @@ use Modules\Shared\TestCatalog\Enums\TestType;
 #[Fillable([
     'invoice_no', 'idempotency_key', 'patient_master_id', 'branch_id', 'patient_type', 'hn_card_no',
     'discount_reference_code', 'discount_reference_name', 'corporate_patient_id', 'discount_employee_id', 'discount_doctor_id',
-    'subtotal_amount', 'discount_amount', 'rounding_amount', 'amount', 'paid_amount', 'payment_method', 'payment_status',
+    'subtotal_amount', 'discount_amount', 'amount', 'paid_amount', 'payment_method', 'payment_status',
     'gateway_reference', 'gateway_transaction_no', 'status', 'cancelled_at', 'cancelled_by', 'cancellation_reason',
     'billed_at', 'delivery_at', 'created_by',
 ])]

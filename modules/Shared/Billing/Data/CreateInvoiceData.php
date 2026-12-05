@@ -34,7 +34,10 @@ use Spatie\LaravelData\Support\Validation\ValidationContext;
  * - `test_type_details`: fields owned by the modules that open a record from the bill (a Blood Bank process item
  *   needs `care_type`); validated by those modules, refused when filled on a bill no module opens a record
  *   from (an empty object is ignored).
- * - `delivery_at`: when the reports will be ready, printed on the bill; today or later.
+ * - `items.*.delivery_status`: `normal` (default) or `urgent`, exam lines only; urgent lines need the matching
+ *   urgent delivery item (D001, D002, D010) on the bill.
+ * - `delivery_at`: when the reports will be ready, printed on the bill; today or later. Left out, it is the
+ *   earliest exam line's delivery time; required when no line has one.
  * - `paid_amount`: paisa the patient pays now, at most the payable the server computes (all of it when the patient
  *   type allows no due). The counter's "Given" and "Change" are only a convenience on the form and are not sent.
  * - `payment_method`: `cash` (default) or `online`. An online bill takes nothing at the counter (`paid_amount`
@@ -66,11 +69,11 @@ final class CreateInvoiceData extends Data
         public ?string $corporatePatientId,
         public ?int $discountEmployeeId,
         public ?int $discountDoctorId,
-        #[AfterOrEqual('today')]
-        public CarbonImmutable $deliveryAt,
         #[Min(0)]
         public int $paidAmount,
         public PaymentMethod $paymentMethod = PaymentMethod::Cash,
+        #[AfterOrEqual('today')]
+        public ?CarbonImmutable $deliveryAt = null,
         public ?int $discountPolicyId = null,
         #[AlphaNumeric, Max(30)]
         public ?string $invoiceNo = null,

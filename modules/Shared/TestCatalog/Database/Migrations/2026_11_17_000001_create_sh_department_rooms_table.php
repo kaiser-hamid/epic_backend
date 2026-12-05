@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\Schema;
 
 /**
  * The room a non-lab department receives patients in, per branch (e.g. Blood Bank at East Gate, room 900),
- * printed on the bill's Non-Lab Copy. Lab items print the branch's `lab_room_no` instead.
+ * printed on the bill's Non-Lab Copy. The Lab Copy prints no room.
  */
 return new class extends Migration
 {

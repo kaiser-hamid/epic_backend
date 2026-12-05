@@ -55,7 +55,7 @@ it('prints the bill as a PDF and logs it, a reprint needing a reason', function 
     expect(PrintLog::where('document_type', BillingPrintDocumentType::Invoice->value)->pluck('is_reprint')->all())->toBe([false, true]);
 });
 
-it('prints the Customer Copy with prices, one Lab Copy and one Non-Lab Copy per non-lab department, Original first and Duplicate after', function () {
+it('prints the Customer Copy with prices, one Lab Copy and one Non-Lab Copy per non-lab department with its room, Original first and Duplicate after', function () {
     $renders = captureRenders();
     $this->branch->update(['lab_room_no' => '201']);
     $bloodBank = Department::factory()->bloodBank()->create(['name' => 'Blood Bank']);
@@ -73,6 +73,11 @@ it('prints the Customer Copy with prices, one Lab Copy and one Non-Lab Copy per 
             'amount' => $amount,
         ]);
     }
+    BillingItem::factory()->create([
+        'billing_id' => $this->billing->id,
+        'test_item_id' => TestItem::factory()->urgentDelivery(1, 1)->create()->id,
+        'amount' => 5000,
+    ]);
 
     ($this->print)()->assertOk();
     ($this->print)(['reprint_reason' => 'Patient lost the copy'])->assertOk();
@@ -81,16 +86,40 @@ it('prints the Customer Copy with prices, one Lab Copy and one Non-Lab Copy per 
     expect($original['header']['copy_status'])->toBe('Original Copy')
         ->and($duplicate['header']['copy_status'])->toBe('Duplicate Copy')
         ->and($original['header']['is_paid'])->toBeFalse()
-        ->and($original['customerCopy']['items'])->toHaveCount(5)
+        ->and($original['customerCopy']['items'])->toHaveCount(6)
         ->and($original['customerCopy']['items'][0]['price'])->toBe('1,000.00')
         ->and($original['customerCopy']['due'])->toBe('1,000.00')
         ->and($original['customerCopy']['in_words'])->toBe('Taka Four Thousand Only')
         ->and(array_map(fn (array $copy): array => [$copy['title'], $copy['department'], count($copy['items'])], $original['copies']))->toBe([
-            ['Lab Copy', 'Pathology (Sample Collection Zone), Room No. 201', 2],
-            ['Non-Lab Copy', 'Blood Bank, Room No. 900', 2],
+            ['Lab Copy', 'Pathology (Sample Collection)', 2],
+            ['Non-Lab Copy', 'Blood Bank (Room no.: 900)', 2],
             ['Non-Lab Copy', 'X-Ray', 1],
         ])
         ->and($original['copies'][0]['items'][0]['price'])->toBeNull();
+});
+
+it('marks urgent lines and shows the delivery time of a line ready after the bill\'s on every copy', function () {
+    $renders = captureRenders();
+    $this->billing->items()->delete();
+    $this->billing->update(['delivery_at' => '2026-12-05 16:00:00']);
+    foreach ([
+        ['CBC', 'urgent', '2026-12-05 16:00:00'],
+        ['Urine Culture', 'normal', '2026-12-08 20:00:00'],
+        ['ESR', 'normal', '2026-12-05 12:00:00'],
+    ] as [$name, $status, $deliveryAt]) {
+        BillingItem::factory()->create([
+            'billing_id' => $this->billing->id,
+            'test_item_id' => TestItem::factory()->create(['name' => $name])->id,
+            'delivery_status' => $status,
+            'delivery_at' => $deliveryAt,
+        ]);
+    }
+
+    ($this->print)()->assertOk();
+
+    $titles = ['CBC (Urgent)', 'Urine Culture (delivery time: 08/12/2026 8:00pm)', 'ESR'];
+    expect(array_column($renders[0]['customerCopy']['items'], 'name'))->toBe($titles)
+        ->and(array_column($renders[0]['copies'][0]['items'], 'name'))->toBe($titles);
 });
 
 it('previews the bill without logging a print', function () {

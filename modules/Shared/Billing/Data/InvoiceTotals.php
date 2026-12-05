@@ -3,8 +3,9 @@
 namespace Modules\Shared\Billing\Data;
 
 /**
- * A bill's money in paisa: `subtotalAmount` − `discountAmount` + `roundingAmount` = `amount` (the payable).
- * `roundingAmount` is signed: dropping paisa lowers it, rounding up to the next 10 taka raises it.
+ * A bill's money in paisa: `subtotalAmount` − `discountAmount` = `amount` (the payable, a multiple of 10 taka).
+ * `discountAmount` is the line discounts' sum: the policy's part (`policyDiscountAmount`) plus the cut-off from
+ * flooring the payable (`roundingDiscountAmount`).
  */
 final readonly class InvoiceTotals
 {
@@ -15,7 +16,8 @@ final readonly class InvoiceTotals
         public array $lines,
         public int $subtotalAmount,
         public int $discountAmount,
-        public int $roundingAmount,
+        public int $policyDiscountAmount,
+        public int $roundingDiscountAmount,
         public int $amount,
     ) {}
 }

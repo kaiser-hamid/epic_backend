@@ -13,7 +13,9 @@ use Modules\Shared\TestCatalog\Models\DepartmentRoom;
  * The departments under each test type (brief §3), and the rooms known so far per branch (printed on the bill's
  * Non-Lab Copy). Histopathology, Immunology, Endoscopy and PFT are not in the brief's list but have demo items, so
  * they stay until the real catalog says otherwise. Blood Bank has two process departments (they open a case) and
- * one charge department (`BB-CHRG`, also inserted by a migration for the additional donor charge). Branches that do
+ * one charge department (`BB-CHRG`, also inserted by a migration for the additional donor charge). `SERV` holds
+ * charges that are not tests, such as the urgent delivery items; it is a charge department, and its items print by
+ * their own kind, not by its test type. Branches that do
  * not exist yet are skipped. Matched on `code`, so it is safe to re-run.
  */
 final class DepartmentSeeder extends Seeder
@@ -58,6 +60,7 @@ final class DepartmentSeeder extends Seeder
         'BB-COMP' => ['Blood Component', TestType::BloodBank],
         'BB-SERV' => ['Blood Bank Service', TestType::BloodBank],
         'BB-CHRG' => ['Blood Bank Charge', TestType::BloodBank, DepartmentKind::Charge],
+        'SERV' => ['Service Charges', TestType::Lab, DepartmentKind::Charge],
     ];
 
     /**

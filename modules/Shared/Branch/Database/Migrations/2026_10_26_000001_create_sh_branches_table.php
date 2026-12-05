@@ -5,7 +5,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * `lab_room_no`: the room of the branch's Pathology sample collection zone, printed on the bill's Lab Copy.
+ * `lab_room_no`: the room of the branch's Pathology sample collection zone (not printed on the Lab Copy).
  */
 return new class extends Migration
 {

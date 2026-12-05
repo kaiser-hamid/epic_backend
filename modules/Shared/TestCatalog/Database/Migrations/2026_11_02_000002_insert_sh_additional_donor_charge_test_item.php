@@ -30,6 +30,7 @@ return new class extends Migration
             'department_id' => DB::table('sh_departments')->where('code', 'BB-CHRG')->value('id'),
             'code' => self::CODE,
             'name' => 'Additional Donor Charge',
+            'kind' => 'service',
             'department_name' => 'Blood Bank Charge',
             'discount_group' => 'blood_bank',
             'rate' => 100000,

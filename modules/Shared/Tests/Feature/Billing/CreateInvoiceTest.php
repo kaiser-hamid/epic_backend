@@ -183,6 +183,25 @@ it('returns 422 VALIDATION_FAILED for an invalid bill', function (Closure $paylo
         'referral' => ['is_self_referral' => true],
         'delivery_at' => now()->subDay()->toIso8601String(),
     ], 'delivery_at'],
+    'no delivery time sent and no test with delivery hours' => [fn () => [
+        'patient_id' => PatientMaster::factory()->create()->id,
+        'items' => [['test_item_id' => TestItem::factory()->create()->id]],
+        'referral' => ['is_self_referral' => true],
+        'delivery_at' => null,
+    ], 'delivery_at'],
+    'urgent on a line that is not a test' => [fn () => [
+        'patient_id' => PatientMaster::factory()->create()->id,
+        'items' => [['test_item_id' => TestItem::factory()->service()->create()->id, 'delivery_status' => 'urgent']],
+        'referral' => ['is_self_referral' => true],
+    ], 'items.0.delivery_status'],
+    'urgent delivery item billed twice' => [fn () => [
+        'patient_id' => PatientMaster::factory()->create()->id,
+        'items' => [
+            ['test_item_id' => TestItem::factory()->urgentDelivery(1, 1)->create()->id, 'quantity' => 2],
+            ['test_item_id' => TestItem::factory()->create()->id, 'delivery_status' => 'urgent'],
+        ],
+        'referral' => ['is_self_referral' => true],
+    ], 'items.0.quantity'],
 ]);
 
 it('returns 403 FORBIDDEN without the billing permission', function () {
@@ -310,22 +329,25 @@ it('discounts each line at the policy\'s rate for its discount group and keeps a
     $cbc = TestItem::factory()->create(['rate' => 136300]);
     $xray = TestItem::factory()->discountGroup(DiscountGroup::Imaging)->create(['rate' => 100000]);
     $ungrouped = TestItem::factory()->discountGroup(null)->create(['rate' => 10000]);
-    $consumable = TestItem::factory()->discountPercent(0)->create(['rate' => 10000]);
+    $neverDiscounted = TestItem::factory()->discountPercent(0)->create(['rate' => 10000]);
 
+    // Net 2,122.25 is floored to 2,120: its 2.25 tk cut-off goes 1.25 + 1 to the first two exam lines.
     createInvoice($this, [
         'patient_id' => PatientMaster::factory()->create()->id,
-        'items' => [['test_item_id' => $cbc->id], ['test_item_id' => $xray->id], ['test_item_id' => $ungrouped->id], ['test_item_id' => $consumable->id]],
+        'items' => [['test_item_id' => $cbc->id], ['test_item_id' => $xray->id], ['test_item_id' => $ungrouped->id], ['test_item_id' => $neverDiscounted->id]],
         'referral' => ['is_self_referral' => true],
         'discount_policy_id' => $policy->id,
     ])->assertCreated()
         ->assertJsonPath('data.patient_type.value', 'general')
         ->assertJsonPath('data.discount.name', 'General Patient')
         ->assertJsonPath('data.subtotal_amount', 256300)
-        ->assertJsonPath('data.discount_amount', 44075)
-        ->assertJsonPath('data.rounding_amount', 775)
-        ->assertJsonPath('data.amount', 213000)
-        ->assertJsonPath('data.items.0.discount_percent', 25)
-        ->assertJsonPath('data.items.1.discount_percent', 10)
+        ->assertJsonPath('data.discount_amount', 44300)
+        ->assertJsonPath('data.amount', 212000)
+        ->assertJsonPath('data.items.0.discount_amount', 34200)
+        ->assertJsonPath('data.items.0.rounding_discount_amount', 125)
+        ->assertJsonPath('data.items.0.discount_percent', 25.09)
+        ->assertJsonPath('data.items.1.discount_amount', 10100)
+        ->assertJsonPath('data.items.1.discount_percent', 10.1)
         ->assertJsonPath('data.items.2.discount_amount', 0)
         ->assertJsonPath('data.items.3.discount_amount', 0);
 
@@ -443,8 +465,106 @@ it('quotes the totals of a bill being filled in without saving it', function () 
         ])
         ->assertOk()
         ->assertJsonPath('data.subtotal_amount', 136300)
-        ->assertJsonPath('data.discount_amount', 34075)
-        ->assertJsonPath('data.amount', 103000);
+        ->assertJsonPath('data.discount_amount', 34300)
+        ->assertJsonPath('data.amount', 102000)
+        ->assertJsonPath('data.items.0.discount_percent', 25.17)
+        ->assertJsonPath('data.warnings', []);
 
     expect(Billing::count())->toBe(0);
 });
+
+it('times each exam line, defaults the bill\'s delivery to the earliest and marks the lines ready after it', function () {
+    $this->travelTo(now()->setDate(2026, 12, 5)->setTime(10, 0));
+    $cbc = TestItem::factory()->deliveryHours(6)->create();
+    $culture = TestItem::factory()->deliveryHours(72)->create();
+    $charge = TestItem::factory()->service()->create();
+    $bill = fn (?string $deliveryAt) => createInvoice($this, [
+        'patient_id' => PatientMaster::factory()->create()->id,
+        'items' => [['test_item_id' => $cbc->id], ['test_item_id' => $culture->id], ['test_item_id' => $charge->id]],
+        'referral' => ['is_self_referral' => true],
+        'delivery_at' => $deliveryAt,
+    ]);
+
+    $bill(null)->assertCreated()
+        ->assertJsonPath('data.delivery_at', '2026-12-05T16:00:00+06:00')
+        ->assertJsonPath('data.items.0.delivery_status', 'normal')
+        ->assertJsonPath('data.items.0.shows_delivery_time', false)
+        ->assertJsonPath('data.items.1.delivery_at', '2026-12-08T10:00:00+06:00')
+        ->assertJsonPath('data.items.1.shows_delivery_time', true)
+        ->assertJsonPath('data.items.2.delivery_status', null)
+        ->assertJsonPath('data.items.2.delivery_at', null);
+
+    $bill('2026-12-08T10:00:00+06:00')->assertCreated()
+        ->assertJsonPath('data.delivery_at', '2026-12-08T10:00:00+06:00')
+        ->assertJsonPath('data.items.1.shows_delivery_time', false);
+});
+
+it('times an urgent line at the exam\'s urgent hours, which the bill\'s delivery follows', function () {
+    $this->travelTo(now()->setDate(2026, 12, 5)->setTime(10, 0));
+    $cbc = TestItem::factory()->deliveryHours(6)->create();
+    $lipid = TestItem::factory()->deliveryHours(8, 3)->create();
+
+    createInvoice($this, [
+        'patient_id' => PatientMaster::factory()->create()->id,
+        'items' => [
+            ['test_item_id' => $cbc->id],
+            ['test_item_id' => $lipid->id, 'delivery_status' => 'urgent'],
+            ['test_item_id' => TestItem::factory()->urgentDelivery(1, 1)->create()->id],
+        ],
+        'referral' => ['is_self_referral' => true],
+        'delivery_at' => null,
+    ])->assertCreated()
+        ->assertJsonPath('data.delivery_at', '2026-12-05T13:00:00+06:00')
+        ->assertJsonPath('data.items.1.delivery_status', 'urgent')
+        ->assertJsonPath('data.items.1.delivery_at', '2026-12-05T13:00:00+06:00')
+        ->assertJsonPath('data.items.0.shows_delivery_time', true);
+});
+
+it('returns 422 URGENT_DELIVERY_MISMATCH when the urgent lines don\'t match the urgent delivery item, which the quote warns of', function (array $urgentItemRanges, int $urgentLines) {
+    $items = array_map(
+        fn (array $range): array => ['test_item_id' => TestItem::factory()->urgentDelivery(...$range)->create()->id],
+        $urgentItemRanges,
+    );
+
+    foreach (range(1, 3) as $line) {
+        $items[] = ['test_item_id' => TestItem::factory()->create()->id, 'delivery_status' => $line <= $urgentLines ? 'urgent' : 'normal'];
+    }
+
+    signInToBranch($this, $this->cashier, $this->branch)
+        ->postJson('/api/billing/invoices/quote', ['items' => $items, 'patient_type' => 'general'])
+        ->assertOk()
+        ->assertJsonPath('data.warnings.0.code', 'URGENT_DELIVERY_MISMATCH');
+
+    createInvoice($this, [
+        'patient_id' => PatientMaster::factory()->create()->id,
+        'items' => $items,
+        'referral' => ['is_self_referral' => true],
+    ])->assertUnprocessable()->assertJson(['code' => 'URGENT_DELIVERY_MISMATCH']);
+
+    expect(Billing::count())->toBe(0);
+})->with([
+    'D001 with 2 urgent lines' => [[[1, 1]], 2],
+    'D002 with 1 urgent line' => [[[2, 2]], 1],
+    'D010 with 2 urgent lines' => [[[3, null]], 2],
+    'an urgent line without an urgent delivery item' => [[], 1],
+    'an urgent delivery item without an urgent line' => [[[1, 1]], 0],
+    'two urgent delivery items' => [[[1, 1], [2, 2]], 3],
+]);
+
+it('takes urgent lines that match the urgent delivery item', function (array $range, int $urgentLines) {
+    $items = [['test_item_id' => TestItem::factory()->urgentDelivery(...$range)->create()->id]];
+
+    foreach (range(1, 4) as $line) {
+        $items[] = ['test_item_id' => TestItem::factory()->create()->id, 'delivery_status' => $line <= $urgentLines ? 'urgent' : 'normal'];
+    }
+
+    signInToBranch($this, $this->cashier, $this->branch)
+        ->postJson('/api/billing/invoices/quote', ['items' => $items, 'patient_type' => 'general'])
+        ->assertOk()
+        ->assertJsonPath('data.warnings', []);
+})->with([
+    'D001 with 1' => [[1, 1], 1],
+    'D002 with 2' => [[2, 2], 2],
+    'D010 with 3' => [[3, null], 3],
+    'D010 with 4' => [[3, null], 4],
+]);

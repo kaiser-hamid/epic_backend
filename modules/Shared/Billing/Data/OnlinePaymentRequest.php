@@ -8,7 +8,8 @@ use Carbon\CarbonImmutable;
  * A read-only snapshot of a saved online bill for the payment relay, which shows it to the patient and charges
  * `totalAmount` (the payable). Built only from the saved bill (see OnlinePaymentRequestBuilder), so sending it
  * again sends the same values. Money is integer paisa: `subtotalAmount` − `discountAmount` + `roundingAmount` =
- * `totalAmount`. `lines` keep the bill's line order.
+ * `totalAmount`. `roundingAmount` is always 0: the bill floors its payable into the line discounts, so `discountAmount`
+ * includes the rounding. `lines` keep the bill's line order.
  */
 final readonly class OnlinePaymentRequest
 {

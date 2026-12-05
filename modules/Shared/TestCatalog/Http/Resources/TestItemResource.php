@@ -12,6 +12,11 @@ use Modules\Shared\TestCatalog\Models\TestItem;
  * needs "Care of"). `discount_group` is the discount table column it is discounted under (null = never by a
  * policy); `discount_percent` overrides the policy for this item (null follows the policy).
  *
+ * `kind` is `exam` (has delivery hours and a Normal/Urgent status), `urgent_delivery` (D001…: allows
+ * `urgent_min_lines` to `urgent_max_lines` urgent exam lines, null max = no limit), `service` or `consumable`.
+ * `normal_delivery_hours` / `urgent_delivery_hours`: the report is ready this many hours after billing (null = no
+ * delivery time; an urgent line without urgent hours uses the normal ones).
+ *
  * @mixin TestItem
  */
 final class TestItemResource extends JsonResource
@@ -25,6 +30,12 @@ final class TestItemResource extends JsonResource
             'id' => $this->id,
             'code' => $this->code,
             'name' => $this->name,
+            'short_name' => $this->short_name,
+            'kind' => $this->kind->value,
+            'normal_delivery_hours' => $this->normal_delivery_hours,
+            'urgent_delivery_hours' => $this->urgent_delivery_hours,
+            'urgent_min_lines' => $this->urgent_min_lines,
+            'urgent_max_lines' => $this->urgent_max_lines,
             'department_id' => $this->department_id,
             'department_name' => $this->department_name,
             'test_type' => $this->testType()->value,

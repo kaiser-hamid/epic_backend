@@ -21,6 +21,7 @@ use Modules\Shared\Rbac\Actions\SyncPermissionCatalog;
 use Modules\Shared\TestCatalog\Database\Seeders\BloodBankTestItemSeeder;
 use Modules\Shared\TestCatalog\Database\Seeders\DepartmentSeeder;
 use Modules\Shared\TestCatalog\Database\Seeders\TestItemSeeder;
+use Modules\Shared\TestCatalog\Database\Seeders\UrgentDeliveryItemSeeder;
 
 class DatabaseSeeder extends Seeder
 {
@@ -36,7 +37,7 @@ class DatabaseSeeder extends Seeder
 
         // The branch code is also the prefix of its invoice numbers (e.g. NE2611120001).
         // Optional modules per branch: only East Gate runs a blood bank for now.
-        // The lab room (Pathology sample collection zone) is printed on the bill's Lab Copy.
+        // The lab room (Pathology sample collection zone) is kept per branch; the Lab Copy prints no room.
         $branches = [
             'NE' => ['East Gate', ['blood-bank'], '201'],
             'NM' => ['Medical Main Gate', [], '301'],
@@ -53,7 +54,7 @@ class DatabaseSeeder extends Seeder
             }
         }
 
-        $this->call([DiscountPolicySeeder::class, DepartmentSeeder::class, DoctorDepartmentSeeder::class, TestItemSeeder::class, BloodBankTestItemSeeder::class, ComponentTypeSeeder::class, BillableItemSeeder::class]);
+        $this->call([DiscountPolicySeeder::class, DepartmentSeeder::class, DoctorDepartmentSeeder::class, TestItemSeeder::class, BloodBankTestItemSeeder::class, UrgentDeliveryItemSeeder::class, ComponentTypeSeeder::class, BillableItemSeeder::class]);
 
         User::factory()->superAdmin()->mustChangePassword()->create([
             'employee_id' => 'EMP-0001',

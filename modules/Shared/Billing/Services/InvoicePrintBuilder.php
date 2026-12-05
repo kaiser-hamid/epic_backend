@@ -2,6 +2,7 @@
 
 namespace Modules\Shared\Billing\Services;
 
+use Modules\Shared\Billing\Enums\DeliveryStatus;
 use Modules\Shared\Billing\Models\Billing;
 use Modules\Shared\Billing\Models\BillingItem;
 use Modules\Shared\Billing\Queries\ShowInvoice;
@@ -15,18 +16,22 @@ use Modules\Shared\TestCatalog\Models\DepartmentRoom;
  * Builds the bill PDF printed at the counter, laid out like the paper bill and printed on the pre-printed pad
  * (A5, 148 × 210 mm; the top and bottom 27 mm hold the pad's own header and QR footer, so nothing is drawn there).
  *
- * One print is the Customer Copy (every item with its price, the totals, the payment and the amount in words),
- * then one Lab Copy with every Lab and Outsourcing item (Pathology, the branch's sample collection room), then one
- * Non-Lab Copy per other department on the bill (its room in the bill's branch). The later copies repeat the
- * header and list their items without prices. Recording the print is the caller's job.
+ * One print is the Customer Copy (every line with its price, the totals, the payment and the amount in words),
+ * then one Lab Copy with every Lab and Outsourcing test ("Department: Pathology (Sample Collection)"), then one
+ * Non-Lab Copy per other department on the bill ("Department: X-Ray (Room no.: 602)", the room in the bill's
+ * branch). The later copies repeat the header and list their lines without prices; urgent delivery items and
+ * consumables print on the Customer Copy only. An urgent line says "(Urgent)", and a line ready after the bill's
+ * delivery time shows its own ("(delivery time: 18/10/2026 8:00pm)"). Recording the print is the caller's job.
  */
 final class InvoicePrintBuilder
 {
-    private const string LAB_DEPARTMENT = 'Pathology (Sample Collection Zone)';
+    private const string LAB_DEPARTMENT = 'Pathology (Sample Collection)';
 
     private const string BILL_DATE = 'd/m/y h:i A';
 
     private const string DELIVERY_DATE = 'd/m/y h:i:s A';
+
+    private const string LINE_DELIVERY_DATE = 'd/m/Y g:ia';
 
     private const string PRINTED_AT = 'd/m/Y h:i:s A';
 
@@ -42,7 +47,7 @@ final class InvoicePrintBuilder
      */
     public function build(Billing $billing, bool $isDuplicate = false, bool $isPreview = false): PdfDocument
     {
-        $billing = $this->showInvoice->get($billing)->loadMissing(['branch', 'items.testItem.department']);
+        $billing = $this->showInvoice->get($billing)->loadMissing(['items.testItem.department']);
 
         $content = $this->pdfRenderer->render('billing::invoice', [
             'header' => $this->header($billing, $isDuplicate, $isPreview),
@@ -99,10 +104,9 @@ final class InvoicePrintBuilder
     private function customerCopy(Billing $billing): array
     {
         return [
-            'items' => $this->lines($billing->items, withPrice: true),
+            'items' => $this->lines($billing, $billing->items, withPrice: true),
             'item_total' => $this->taka($billing->subtotal_amount),
             'discount' => $this->taka($billing->discount_amount),
-            'rounding' => $this->rounding((int) $billing->rounding_amount),
             'payable' => $this->taka($billing->amount),
             'paid' => $this->taka($billing->paid_amount),
             'due' => $this->taka($billing->dueAmount()),
@@ -117,13 +121,15 @@ final class InvoicePrintBuilder
     /**
      * The copies after the Customer Copy: the Lab Copy when the bill has items of a test type collected in the lab
      * (Lab, Outsourcing), then one Non-Lab Copy per other department in the order the department first appears on
-     * the bill. The line's billed test type decides, not today's catalog.
+     * the bill. The line's billed test type and kind decide, not today's catalog; urgent delivery items and
+     * consumables are left out.
      *
      * @return list<array{title: string, department: string, items: list<array<string, ?string>>}>
      */
     private function copies(Billing $billing): array
     {
         [$nonLabItems, $labItems] = $billing->items
+            ->reject(fn (BillingItem $item): bool => $item->item_kind->printsOnCustomerCopyOnly())
             ->partition(fn (BillingItem $item): bool => ! $item->test_type->printsOnLabCopy());
 
         $copies = [];
@@ -131,8 +137,8 @@ final class InvoicePrintBuilder
         if ($labItems->isNotEmpty()) {
             $copies[] = [
                 'title' => 'Lab Copy',
-                'department' => $this->withRoom(self::LAB_DEPARTMENT, $billing->branch?->lab_room_no),
-                'items' => $this->lines($labItems, withPrice: false),
+                'department' => self::LAB_DEPARTMENT,
+                'items' => $this->lines($billing, $labItems, withPrice: false),
             ];
         }
 
@@ -146,7 +152,7 @@ final class InvoicePrintBuilder
             $copies[] = [
                 'title' => 'Non-Lab Copy',
                 'department' => $this->withRoom($items->first()->testItem->department->name, $rooms->get($departmentId)),
-                'items' => $this->lines($items, withPrice: false),
+                'items' => $this->lines($billing, $items, withPrice: false),
             ];
         }
 
@@ -154,25 +160,38 @@ final class InvoicePrintBuilder
     }
 
     /**
-     * "X-Ray, Room No. 105", or just the name when the branch has no room for it.
+     * "X-Ray (Room no.: 602)", or just the name when the branch has no room for it.
      */
     private function withRoom(string $name, ?string $roomNo): string
     {
-        return $roomNo === null ? $name : "{$name}, Room No. {$roomNo}";
+        return $roomNo === null ? $name : "{$name} (Room no.: {$roomNo})";
     }
 
     /**
+     * Each line's code, title and price. The title adds the quantity, "(Urgent)" for an urgent line, and the line's
+     * own delivery time when it is ready after the bill's.
+     *
      * @param  iterable<BillingItem>  $items
      * @return list<array<string, ?string>>
      */
-    private function lines(iterable $items, bool $withPrice): array
+    private function lines(Billing $billing, iterable $items, bool $withPrice): array
     {
         $lines = [];
 
         foreach ($items as $item) {
+            $title = $item->testItem->name.($item->quantity > 1 ? " ×{$item->quantity}" : '');
+
+            if ($item->delivery_status === DeliveryStatus::Urgent) {
+                $title .= ' (Urgent)';
+            }
+
+            if ($item->deliversAfter($billing->delivery_at)) {
+                $title .= ' (delivery time: '.$item->delivery_at?->format(self::LINE_DELIVERY_DATE).')';
+            }
+
             $lines[] = [
                 'code' => $item->testItem->code,
-                'name' => $item->testItem->name.($item->quantity > 1 ? " ×{$item->quantity}" : ''),
+                'name' => $title,
                 'price' => $withPrice ? $this->taka($item->amount) : null,
             ];
         }
@@ -190,18 +209,6 @@ final class InvoicePrintBuilder
         }
 
         return trim("({$doctor->code}) ".mb_strtoupper($doctor->name).($doctor->address ? ", {$doctor->address}" : ''));
-    }
-
-    /**
-     * The rounding line, printed only when the payable was rounded: "7.75", or "-0.50" when rounded down.
-     */
-    private function rounding(int $paisa): ?string
-    {
-        if ($paisa === 0) {
-            return null;
-        }
-
-        return ($paisa < 0 ? '-' : '').$this->taka(abs($paisa));
     }
 
     private function taka(int $paisa): string

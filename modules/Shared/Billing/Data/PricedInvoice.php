@@ -2,6 +2,7 @@
 
 namespace Modules\Shared\Billing\Data;
 
+use Carbon\CarbonImmutable;
 use Modules\Shared\Billing\Enums\PatientType;
 use Modules\Shared\Billing\Models\DiscountPolicy;
 use Modules\Shared\TestCatalog\Enums\TestType;
@@ -9,18 +10,28 @@ use Modules\Shared\TestCatalog\Models\TestItem;
 
 /**
  * A bill priced but not saved: the catalog item of each line (with its department), the patient type and discount
- * policy it uses, and the computed totals. A bill may mix test types.
+ * policy it uses, the computed totals, each line's delivery, and the bill's delivery time. A bill may mix test types.
+ *
+ * `deliveryAt` is the time the user picked, else `defaultDeliveryAt` (the earliest exam line's), else null when no
+ * line has a delivery time. `urgentDeliveryMismatch` says why the urgent lines don't match the urgent delivery item:
+ * a warning on the quote, a refusal on save.
  */
 final readonly class PricedInvoice
 {
     /**
      * @param  array<int, TestItem>  $testItems  test item id => item with `department` loaded, in bill order
+     * @param  array<int, LineDelivery>  $deliveries  test item id => its line's delivery
      */
     public function __construct(
         public array $testItems,
         public PatientType $patientType,
         public ?DiscountPolicy $discountPolicy,
         public InvoiceTotals $totals,
+        public array $deliveries,
+        public CarbonImmutable $billedAt,
+        public ?CarbonImmutable $defaultDeliveryAt,
+        public ?CarbonImmutable $deliveryAt,
+        public ?string $urgentDeliveryMismatch,
     ) {}
 
     public function testTypeOf(int $testItemId): TestType
@@ -31,6 +42,21 @@ final readonly class PricedInvoice
     public function opensRecord(int $testItemId): bool
     {
         return $this->testItems[$testItemId]->opensRecord();
+    }
+
+    public function deliveryOf(int $testItemId): LineDelivery
+    {
+        return $this->deliveries[$testItemId];
+    }
+
+    /**
+     * Whether the line is ready after the bill's delivery time, so it shows its own.
+     */
+    public function deliversAfterBill(int $testItemId): bool
+    {
+        $lineDeliveryAt = $this->deliveries[$testItemId]->deliveryAt;
+
+        return $lineDeliveryAt !== null && $this->deliveryAt !== null && $lineDeliveryAt->greaterThan($this->deliveryAt);
     }
 
     /**

@@ -12,7 +12,7 @@ use RuntimeException;
 /**
  * 485 demo Lab and Imaging test items with realistic names and rates, coded per department (`HAEM-001`,
  * `XRAY-012`), about 1 in 30 inactive, each discounted under its department's group (Pathology Regular unless
- * listed). Blood Bank items are the real price list in `BloodBankTestItemSeeder`. Needs `DepartmentSeeder`. Skipped
+ * listed) and delivered in its department's demo hours. Blood Bank items are the real price list in `BloodBankTestItemSeeder`. Needs `DepartmentSeeder`. Skipped
  * when the demo items exist (fixed items added by migrations, such as `BB-ADDL-DONOR`, do not count).
  */
 final class TestItemSeeder extends Seeder
@@ -40,6 +40,34 @@ final class TestItemSeeder extends Seeder
         'MRI' => DiscountGroup::CtMri,
     ];
 
+    /**
+     * Demo turnaround until the real catalog sets each exam's own.
+     *
+     * @var array<string, array{0: int, 1: int}> department code => [normal hours, urgent hours]
+     */
+    private const array DELIVERY_HOURS = [
+        'HAEM' => [6, 2],
+        'BIOC' => [8, 3],
+        'MICR' => [72, 48],
+        'IMMU' => [24, 8],
+        'SERO' => [8, 3],
+        'HIST' => [120, 72],
+        'FNAC' => [72, 48],
+        'CYTO' => [72, 48],
+        'CLIN' => [4, 2],
+        'HORM' => [24, 6],
+        'MOLB' => [48, 24],
+        'XRAY' => [3, 1],
+        'USG' => [2, 1],
+        'CT' => [6, 2],
+        'MRI' => [24, 6],
+        'ECG' => [1, 1],
+        'ECHO' => [2, 1],
+        'ENDO' => [4, 2],
+        'EEG' => [24, 6],
+        'PFT' => [2, 1],
+    ];
+
     public function run(): void
     {
         if (TestItem::query()->where('code', 'HAEM-001')->exists()) {
@@ -60,6 +88,8 @@ final class TestItemSeeder extends Seeder
                     'department_name' => $department->name,
                     'code' => sprintf('%s-%03d', $departmentCode, ++$serial),
                     'discount_group' => self::DISCOUNT_GROUPS[$departmentCode] ?? DiscountGroup::PathologyRegular,
+                    'normal_delivery_hours' => self::DELIVERY_HOURS[$departmentCode][0] ?? null,
+                    'urgent_delivery_hours' => self::DELIVERY_HOURS[$departmentCode][1] ?? null,
                     'name' => $name,
                     'rate' => $rateInTaka * 100,
                 ];

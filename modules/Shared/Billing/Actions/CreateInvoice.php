@@ -28,6 +28,7 @@ use Modules\Shared\Billing\Exceptions\DueNotAllowed;
 use Modules\Shared\Billing\Exceptions\IdempotencyKeyReused;
 use Modules\Shared\Billing\Exceptions\InvoiceNoTaken;
 use Modules\Shared\Billing\Exceptions\PaidAmountExceedsPayable;
+use Modules\Shared\Billing\Exceptions\UrgentDeliveryMismatch;
 use Modules\Shared\Billing\Models\Billing;
 use Modules\Shared\Billing\Queries\ShowInvoice;
 use Modules\Shared\Billing\Services\InvoiceNumber;
@@ -48,9 +49,13 @@ use Spatie\LaravelData\Data;
  * - The bill is raised under a patient type with that type's fields, and may apply one of the type's discount
  *   policies. A type that allows no due (Corporate) must be paid in full. A discount reference (the corporate,
  *   director or shareholder, sister concern or vendor) must be on the type's list; its name is snapshotted.
- * - A bill may mix items of any test type. Each line snapshots the catalog rate, the item's test type, whether it
- *   opens a record, its discount group and the discount it got, and the bill snapshots its discount policy's rates,
- *   so later catalog or policy changes never alter an issued bill.
+ * - A bill may mix items of any test type. Each line snapshots the catalog rate, the item's kind and test type,
+ *   whether it opens a record, its discount group and the discount it got (with its share of the bill's rounding),
+ *   and the bill snapshots its discount policy's rates, so later catalog or policy changes never alter an issued
+ *   bill.
+ * - Exam lines get their delivery time (urgent hours when urgent). The bill's delivery time is the one sent, else the
+ *   earliest exam line's; a bill whose lines have none needs one sent. Urgent lines must match the bill's urgent
+ *   delivery item (`URGENT_DELIVERY_MISMATCH`).
  * - For each test type with a `process` line on the bill whose module has a handler (Blood Bank), that handler
  *   validates its own fields first and opens its record from the saved bill, given all of that test type's lines,
  *   in the same transaction: the bill and the record exist together or not at all.
@@ -83,6 +88,7 @@ final class CreateInvoice
      * @throws DueNotAllowed
      * @throws InvoiceNoTaken
      * @throws PaidAmountExceedsPayable
+     * @throws UrgentDeliveryMismatch
      * @throws ValidationException
      * @throws IdempotencyKeyMismatch
      * @throws RequestInProgress
@@ -108,6 +114,7 @@ final class CreateInvoice
      * @throws DueNotAllowed
      * @throws InvoiceNoTaken
      * @throws PaidAmountExceedsPayable
+     * @throws UrgentDeliveryMismatch
      * @throws ValidationException
      */
     private function create(User $actor, CreateInvoiceData $data, Branch $branch): Billing
@@ -118,7 +125,17 @@ final class CreateInvoice
             return $saved;
         }
 
-        $priced = $this->pricer->price($data->items, $data->patientType, $data->discountPolicyId);
+        $priced = $this->pricer->price($data->items, $data->patientType, $data->discountPolicyId, $data->deliveryAt);
+
+        if ($priced->urgentDeliveryMismatch !== null) {
+            throw new UrgentDeliveryMismatch($priced->urgentDeliveryMismatch);
+        }
+
+        if ($priced->deliveryAt === null) {
+            throw ValidationException::withMessages([
+                'delivery_at' => 'No test on this bill has a delivery time; enter the delivery date.',
+            ]);
+        }
 
         if ($data->paidAmount > $priced->totals->amount) {
             throw new PaidAmountExceedsPayable;
@@ -202,27 +219,30 @@ final class CreateInvoice
             'discount_reference_name' => $reference?->name,
             'subtotal_amount' => $totals->subtotalAmount,
             'discount_amount' => $totals->discountAmount,
-            'rounding_amount' => $totals->roundingAmount,
             'amount' => $totals->amount,
             'paid_amount' => $data->paidAmount,
             'payment_method' => $data->paymentMethod,
             'payment_status' => PaymentStatus::initial($data->paymentMethod, $totals->amount, $data->paidAmount),
             'status' => BillingStatus::Active,
-            'billed_at' => now(),
-            'delivery_at' => $data->deliveryAt,
+            'billed_at' => $priced->billedAt,
+            'delivery_at' => $priced->deliveryAt,
             'created_by' => $actor->id,
         ]);
 
         $lines = array_map(fn (PricedLine $line): array => [
             'test_item_id' => $line->testItemId,
             'test_type' => $priced->testTypeOf($line->testItemId),
+            'item_kind' => $line->kind,
             'opens_record' => $priced->opensRecord($line->testItemId),
             'discount_group' => $line->discountGroup,
+            'delivery_status' => $priced->deliveryOf($line->testItemId)->status,
+            'delivery_at' => $priced->deliveryOf($line->testItemId)->deliveryAt,
             'quantity' => $line->quantity,
             'rate' => $line->rate,
             'amount' => $line->amount,
             'discount_rate_bp' => $line->discountRateBp,
             'discount_amount' => $line->discountAmount,
+            'rounding_discount_amount' => $line->roundingDiscountAmount,
             'net_amount' => $line->netAmount,
         ], $totals->lines);
 
@@ -236,14 +256,14 @@ final class CreateInvoice
                 'discount_policy_id' => $policy->id,
                 'name' => $policy->name,
                 'rates' => $policy->rates()->toArray(),
-                'amount' => $totals->discountAmount,
+                'amount' => $totals->policyDiscountAmount,
             ]);
         }
 
         $this->auditLogger->record(AuditAction::InvoiceCreated, $billing, newValues: [
             ...$billing->only([
                 'invoice_no', 'patient_master_id', 'patient_type', 'hn_card_no', 'discount_reference_code',
-                'discount_reference_name', 'corporate_patient_id', 'discount_employee_id', 'discount_doctor_id', 'subtotal_amount', 'discount_amount', 'rounding_amount', 'amount', 'paid_amount',
+                'discount_reference_name', 'corporate_patient_id', 'discount_employee_id', 'discount_doctor_id', 'subtotal_amount', 'discount_amount', 'amount', 'paid_amount',
                 'payment_method', 'payment_status', 'delivery_at',
             ]),
             'discount_policy' => $policy === null ? null : ['id' => $policy->id, 'name' => $policy->name, 'rates' => $policy->rates()->toArray()],

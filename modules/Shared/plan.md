@@ -2,6 +2,21 @@
 
 Source: `brief.md` (scope) and `CLAUDE.md` / `README.md` (conventions). **[Qn]** points to an open question in brief §13. Build those parts as configuration data, or keep the rule behind one service method, so an answer changes data or one class rather than the schema.
 
+## Status (2026-12-05)
+
+| Phase | Status |
+|---|---|
+| 1. Patient types, discounts, test types | **Built** |
+| 2. Catalog for billing | Not started. The item fields that Phase 4 needs moved into Phase 4; Phase 2 keeps the admin APIs. |
+| 3. HN cards and corporate clients | Not started (HN Card bills get no discount; references are still `StaticDiscountReferenceDirectory`) |
+| 4. Bill lines | **Built** (2026-12-05, see `task.md`). Consumables per exam were moved out to "Next: consumables per exam". |
+| Next: consumables per exam | Not started; the user builds it after Phase 4 |
+| 5. Payment methods and online invoices | **Built** (as built differs from the plan, see Phase 5) |
+| 6. Corporate health packages | Not started |
+| 7. Reports | Not started |
+| 8. Due collection, cancellation, refunds | Cancelling an unpaid bill is built; the rest not started |
+| 9. Validation and go-live | Not started |
+
 ## Ground rules for every phase
 
 - Code lives in `modules/Shared/{Billing,TestCatalog,Patient}`. Tables use the `sh_` prefix. Migrations are edited in place on the dev DB and checked with `php artisan migrate:fresh --seed` (dev only).
@@ -21,9 +36,20 @@ Source: `brief.md` (scope) and `CLAUDE.md` / `README.md` (conventions). **[Qn]**
 - **Discount reference employee**: required for Staff/Family/Relatives, optional for the other discounted types, not allowed for General.
 - **Discount rows without rates** in the CSV (Dignitaries, Corporate Customers, Concern Doctors) are seeded inactive until per-card, per-company or per-case rates exist.
 
+## Decisions taken (2026-11-30)
+
+- **An online save goes to the bill page** (`/billing/invoices/{id}`), which holds Refresh Invoice, Resend Link and Print. The read-only form from brief §8 was dropped.
+
+## Decisions taken (2026-12-05)
+
+- **Q1 Rounding:** the bill total is floored to 10 taka on every bill, with or without a discount. The cut-off is shared equally among the test lines in whole taka, the first lines taking the remainder (3 tk over 2 lines → 2 + 1); the leftover paisa stay in the discount of the first line. The urgent delivery ("D") items, consumables and other non-test lines take none. Each line's discount % is recalculated from its new discount amount. The server always recalculates; the form's own calculation is for display only.
+- **Q10 Delivery:** each exam holds its normal and urgent delivery hours; an urgent line uses its urgent hours. The bill's delivery time defaults to the earliest exam line time. A line later than the bill shows its own delivery date; once the user sets the bill's time at or after every line's, no line shows one.
+- **Q11 Urgent items:** D001 = exactly 1 urgent line (50 tk), D002 = exactly 2 (100 tk), D010 = 3 or more (150 tk).
+- **Q12 Consumables:** not discountable, not removable, printed on the Customer Copy only, configured per exam. **The user builds consumables per exam later** (see "Next: consumables per exam"); Phase 4 doesn't add them.
+
 ---
 
-## Phase 1: Patient types, discounts, test type hierarchy
+## Phase 1: Patient types, discounts, test type hierarchy (built)
 
 Goal: a bill is raised under a patient type (enum) with that type's conditional fields; its discount comes from a policy of that type, priced per discount group from the CSV table; and items hang under Test Type › Department, with the Blood Bank case driven by test type.
 
@@ -72,15 +98,13 @@ Goal: a bill is raised under a patient type (enum) with that type's conditional 
 
 ---
 
-## Phase 2: Catalog for billing (exam setup, billing scope)
+## Phase 2: Catalog admin (exam setup, billing scope)
 
-Goal: every item carries what billing needs, and staff maintain the catalog and the discount table through the API.
+Goal: staff maintain the catalog and the discount table through the API. The item fields themselves (`short_name`, `kind`, delivery hours, `gender`, the urgent line range) and `sh_test_item_consumables` with their seeds are built in Phase 4, which needs them first.
 
-- `sh_test_items` adds `short_name`, `kind` (`TestItemKind`: `exam`, `consumable`, `urgent_delivery`, `service`), `normal_delivery_hours`, `urgent_delivery_hours` **[Q10]**, `gender`, `urgent_min_lines` / `urgent_max_lines`.
-- `sh_test_item_consumables`: `test_item_id`, `consumable_item_id`, `quantity`, `charge_per` (`exam` / `bill`), `is_child`, `is_active` (the legacy Default Service tab).
-- Seeds: needle `NDL01` and the tube types; urgent items `D001` (1, 50 tk), `D002` (2, 100 tk), `D010` (3+) **[Q11]**.
-- API (`/api/catalog/...`, `sh.test_item.manage`, `sh.department.manage`, `sh.discount_policy.manage`): test items, departments and rooms, and the discount table (edit a policy's rates, activate/deactivate), all audit-logged. `test-items/lookup` also returns `kind`, `discount_group` and delivery hours.
-- Tests: an `urgent_delivery` item needs `urgent_min_lines`; a consumable link must point to a consumable; permission refusals.
+- API (`/api/catalog/...`, `sh.test_item.manage`, `sh.department.manage`, `sh.discount_policy.manage`): test items (with their consumable links), departments and rooms, and the discount table (edit a policy's rates, activate/deactivate), all audit-logged.
+- Rules: an `urgent_delivery` item needs `urgent_min_lines`; a consumable link must point to a `consumable` item; an exam can't link itself.
+- Tests: the two rules above; permission refusals.
 
 ## Phase 3: HN cards and corporate clients
 
@@ -91,18 +115,72 @@ Goal: the inactive discount rows get their rates per card and per company.
 - Concern Doctors' special rate: per case, with approval **[Q5]**.
 - API: lookups for the counter, admin with audit.
 
-## Phase 4: Bill lines (rounding, delivery, urgent, consumables, print)
+## Phase 4: Bill lines (rounding, delivery, urgent, print) (built)
 
-- **Rounding:** payable = floor to the 10 taka below; the difference goes into line discounts by one replaceable allocation strategy **[Q1]**.
-- **Consumables:** per exam, its `exam` consumables; each `bill` consumable once. Clients never send them **[Q12]**.
-- **Delivery:** line `delivery_at` from the item's hours; the bill's default is the earliest; a later line shows `(delivery time: 18/10/2026 8:00pm)` **[Q10]**.
-- **Urgent delivery:** at most one D item; the urgent line count must fit its range (`URGENT_DELIVERY_MISMATCH`); the quote returns it as a warning **[Q11]**.
-- **Print:** Lab heading `Department: Pathology (Sample Collection)`, Non-Lab heading `Department: X-Ray (Room no.: 602)`, delivery suffixes and urgent marks.
+Goal: the server times each line's delivery, checks the urgent delivery item, and floors the payable into the line discounts. The print shows the result. Consumables per exam are not part of this phase (see "Next: consumables per exam"). Task list: `task.md`.
 
-## Phase 5: Payment methods and online invoices
+### 4.1 Catalog fields (moved from Phase 2)
 
-- `payment_method` (`cash`, `online`), `payment_status`, and `sh_billing_payments` (append-only, one row per transaction).
-- Online: saved unpaid, paid later by invoice no through an `OnlinePaymentGateway` contract; Refresh reads the status; print refused until paid (`INVOICE_NOT_PAID`). Only cash bills may be printed with a due **[Q13]**.
+| Change | Detail |
+|---|---|
+| `TestItemKind` enum (new) | `exam` (has a delivery time and status), `consumable` (needle, tube, container; used once consumables per exam are built), `urgent_delivery` (D001/D002/D010), `service` (charges and other non-test items, e.g. Blood Bank items). |
+| `sh_test_items` | Adds `short_name`, `kind` (default `exam`), `normal_delivery_hours`, `urgent_delivery_hours` (nullable; null = no delivery time), `gender` (nullable = both), `urgent_min_lines`, `urgent_max_lines` (urgent delivery items only; null max = no upper limit). |
+| Seeds | `D001` (exactly 1 urgent line, 50 tk), `D002` (exactly 2, 100 tk), `D010` (3 or more, 150 tk) as urgent delivery items, non-discountable. Demo lab and imaging items get normal and urgent delivery hours by department; Blood Bank items become `service`. |
+| Lookup | `test-items/lookup` returns `kind`, `discount_group` and the delivery hours. |
+
+### 4.2 Rounding into line discounts
+
+- The payable is **floored** to the 10 taka below (1,963.40 → 1,960) on every bill, with or without a discount policy.
+- The cut-off becomes extra discount, shared by `RoundingDiscountAllocator` among the **test lines** in bill order: exam lines, not the urgent delivery ("D") items, consumables or services. Its whole taka are shared equally, the first lines taking one taka more each until the remainder is used up (3 tk over 2 lines → 2 + 1). The leftover paisa stay in the first line's discount. A line never drops below 0 net; what it can't take passes to the next line. A bill with no test line shares the cut-off among its other non-consumable lines the same way.
+- Each line stores its share in `rounding_discount_amount`, which is part of its `discount_amount`, so the line discounts add up to the bill's `discount_amount`. The line's `discount_rate_bp` is recalculated from its final discount (discount ÷ amount, half up to the basis point), so the line shows e.g. 25.20% instead of 25%. The policy's own rates stay in the `sh_billing_discounts` snapshot, and `sh_billing_discounts.amount` keeps only the policy part, so the discount reports can leave rounding out.
+- The form may run the same calculation for display, but the quote and the save always recalculate everything from the catalog; the client sends no amounts.
+- `rounding_amount` is removed from `sh_billing`, the calculator, the API and the print. The EPRS payload keeps `rounding_amount: 0`, so EPRS doesn't change.
+
+### 4.3 Delivery time
+
+- Each exam line gets `delivery_at` = billing time + the item's normal hours, or + its urgent hours when the line is urgent (the normal hours when the exam has no urgent hours). Items without hours get none.
+- The bill's `delivery_at` defaults to the earliest exam line time (urgent lines counted at their urgent time). The user may send another time (today or later). A bill with no timed line still needs a `delivery_at`, as today.
+- A line whose time is later than the bill's shows its own: `Test B (delivery time: 18/10/2026 8:00pm)`. When the user sets the bill's time at or after every line's, no line shows one. The API returns `shows_delivery_time` per line, so the form and the print show the same thing.
+
+### 4.4 Delivery status and the urgent delivery item
+
+- Each exam line has a `delivery_status` (`DeliveryStatus`: `normal` default, `urgent`). Other kinds have none (null), and sending `urgent` for them is refused.
+- At most one urgent delivery item on a bill, quantity 1. The number of urgent lines must fall within its `urgent_min_lines`–`urgent_max_lines` (D001 exactly 1, D002 exactly 2, D010 3 or more); no urgent line without a D item; no D item without an urgent line.
+- A mismatch comes back as a warning on the quote (`warnings: [{code: URGENT_DELIVERY_MISMATCH, message}]`), and save refuses it (`UrgentDeliveryMismatch`, 422).
+
+### 4.5 Print
+
+- Lab Copy heading `Department: Pathology (Sample Collection)`, Non-Lab heading `Department: X-Ray (Room no.: 602)`.
+- Lines show `(delivery time: …)` when later than the bill and `(Urgent)` when urgent.
+- The Lab and Non-Lab copies list exam and service lines only; the D item (and, later, consumables) print on the Customer Copy only.
+- The Customer Copy drops the Rounding row; each line's discount % is the recalculated one.
+
+### Tests
+
+- Calculator: floor to 10 taka with and without a policy; the equal whole-taka split (3 tk over 2 lines → 2 + 1) and the paisa in the first line's discount; D items and services take none; spill past a line at 0 net; the recalculated discount %; no rounding when already round; line discounts sum to the bill discount.
+- Pricer: line delivery times, urgent hours on an urgent line; the bill default is the earliest exam line; `shows_delivery_time` only for a line later than the bill.
+- Urgent rule: each mismatch case from brief §6 (quote warns, save refuses); urgent on a non-exam line is refused.
+- Print: the delivery suffix appears only for a line later than the bill; headings.
+
+## Next: consumables per exam (after Phase 4; the user builds it)
+
+Brief §7, configured per exam (decided 2026-12-05). Phase 4 leaves the hooks ready: the `consumable` item kind, rounding and print rules that already skip non-test lines.
+
+| Change | Detail |
+|---|---|
+| `sh_test_item_consumables` (new) | `test_item_id` (the exam), `consumable_item_id`, `quantity`, `charge_per` (`ConsumableChargePer`: `exam` = per exam line, `bill` = once per bill, e.g. the needle), `is_active`. Mirrors the legacy Default Service tab. Grouping rules (one tube for several tests, child needle, several collections) come with the Pathology module. |
+| Seeds | Needle `NDL01` (per bill) and the tubes/containers (EDTA, Clot Activator, Sodium Citrate, Lithium Heparin, Sterile Container) as `consumable` items, non-discountable; links for the demo lab items by department. |
+| Pricing | When the bill is priced (quote and save), each exam line adds its active links: `exam` links × the line's quantity, `bill` links once per bill. Lines of the same consumable merge into one line with the summed quantity (`sh_billing_items` stays unique per item). The lines are flagged `is_auto_added`. |
+| Rules | The client never sends consumables: one in `items` is refused, and staff can't remove an auto-added one. Consumables are not discountable, take no rounding share and no delivery time or status, and print on the Customer Copy only. `test-items/lookup` doesn't return them. |
+| Tests | Per exam and per bill, merged; a consumable sent by the client is refused. |
+
+## Phase 5: Payment methods and online invoices (built)
+
+As built (see the payment task history in git and `task.md` before 2026-12-05):
+
+- `payment_method` (`cash`, `online`) and `payment_status` (`paid`, `due`, `awaiting_payment`, `partially_paid`, `link_expired`) on `sh_billing`, with `gateway_reference` and `gateway_transaction_no`. There is **no** `sh_billing_payments` table yet: a bill keeps one gateway transaction number. Add the table with due collection (Phase 8).
+- Online payments go through EPRS (`PaymentGateway` contract → `EprsPaymentGateway`): the link is texted to the patient (`SmsSender`, sms.net.bd), Refresh Invoice asks EPRS, Resend Link reopens it, and `billing:sync-online-payments` records payments every minute.
+- Print is refused until an online bill is fully paid (`OnlinePaymentIncomplete`). Only cash bills print with a due.
 
 ## Phase 6: Corporate health packages
 
@@ -114,6 +192,9 @@ Goal: the inactive discount rows get their rates per card and per company.
 
 ## Phase 8 (proposed, confirm scope): due collection, cancellation, refunds
 
+- Built: Cancel Invoice for an active bill with nothing paid and no module record (`sh.billing.cancel`, reason required, EPRS link closed first).
+- Not built: due collection (with `sh_billing_payments`), collect-as-cash on an online bill, cancelling a paid bill, refunds.
+
 ## Phase 9: Validation and go-live
 
 - Permissions and role templates; audit coverage; printed copies checked on the A5 pad; discount rates checked against the signed policy; real catalog migration; parallel run with the vendor system.
@@ -123,9 +204,10 @@ Goal: the inactive discount rows get their rates per card and per company.
 ## Phase dependencies
 
 ```
-Phase 1 (patient types, discounts, test types) ──► Phase 2 (catalog) ──► Phase 4 (lines, rounding, print) ──► Phase 5 (payments)
-        └──► Phase 3 (HN cards, corporate) ─────────────────────────────────────────────────────────────► Phase 6 (packages)
-Phases 1–6 ──► Phase 7 (reports) ──► Phase 9 (go-live)      Phase 8 only once confirmed
+Phase 1 (built) ──► Phase 4 (lines, rounding, print; includes the catalog fields) ──► Next: consumables per exam ──► Phase 2 (catalog admin)
+        └──► Phase 3 (HN cards, corporate) ──► Phase 6 (packages)
+Phase 5 (built) ──► Phase 8 (due collection, payments table)
+Phases 1–6 ──► Phase 7 (reports) ──► Phase 9 (go-live)
 ```
 
-Questions still open per phase: Phase 1 ships with defaults for Q2, Q3, Q4, Q9 and Q15. Phase 2 needs Q10 and Q11. Phase 3 needs Q5, Q6 and Q7. Phase 4 needs Q1, Q10, Q11 and Q12. Phase 5 needs Q13. Phase 6 needs Q8.
+Questions still open per phase: Phase 4 has none left (Q1, Q10, Q11 and Q12 were answered on 2026-12-05). Phase 3 needs Q5, Q6 and Q7. Phase 6 needs Q8. Phase 8 needs its scope confirmed.

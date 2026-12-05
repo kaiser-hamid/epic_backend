@@ -2,6 +2,7 @@
 
 namespace Modules\Shared\Billing\Models;
 
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Table;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
@@ -9,18 +10,23 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Modules\Shared\Billing\Database\Factories\BillingItemFactory;
+use Modules\Shared\Billing\Enums\DeliveryStatus;
 use Modules\Shared\TestCatalog\Enums\DiscountGroup;
+use Modules\Shared\TestCatalog\Enums\TestItemKind;
 use Modules\Shared\TestCatalog\Enums\TestType;
 use Modules\Shared\TestCatalog\Models\TestItem;
 
 /**
- * A bill line. `test_type`, `opens_record` (its department was a `process` one) and `discount_group` are
- * snapshots of the catalog when billed.
+ * A bill line. `test_type`, `item_kind`, `opens_record` (its department was a `process` one) and `discount_group`
+ * are snapshots of the catalog when billed. Exam lines have a `delivery_status` and, when the exam has delivery
+ * hours, a `delivery_at`. `discount_amount` includes the line's share of the bill's rounding
+ * (`rounding_discount_amount`), and `discount_rate_bp` is the effective rate.
  */
 #[Table('sh_billing_items')]
 #[Fillable([
-    'billing_id', 'test_item_id', 'test_type', 'opens_record', 'discount_group', 'quantity', 'rate', 'amount',
-    'discount_rate_bp', 'discount_amount', 'net_amount',
+    'billing_id', 'test_item_id', 'test_type', 'item_kind', 'opens_record', 'discount_group', 'delivery_status',
+    'delivery_at', 'quantity', 'rate', 'amount', 'discount_rate_bp', 'discount_amount', 'rounding_discount_amount',
+    'net_amount',
 ])]
 #[UseFactory(BillingItemFactory::class)]
 final class BillingItem extends Model
@@ -35,9 +41,21 @@ final class BillingItem extends Model
     {
         return [
             'test_type' => TestType::class,
+            'item_kind' => TestItemKind::class,
             'opens_record' => 'boolean',
             'discount_group' => DiscountGroup::class,
+            'delivery_status' => DeliveryStatus::class,
+            'delivery_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Whether the line's report is ready after the bill's delivery time, so the line shows its own: false once the
+     * bill's time covers it.
+     */
+    public function deliversAfter(?CarbonInterface $billDeliveryAt): bool
+    {
+        return $this->delivery_at !== null && $billDeliveryAt !== null && $this->delivery_at->greaterThan($billDeliveryAt);
     }
 
     /**

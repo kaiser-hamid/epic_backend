@@ -56,7 +56,7 @@ final class OnlinePaymentRequestBuilder
             subtotalAmount: $billing->subtotal_amount,
             discountAmount: $billing->discount_amount,
             discountLabel: $billing->discount?->name,
-            roundingAmount: (int) $billing->rounding_amount,
+            roundingAmount: 0,
             totalAmount: $billing->amount,
         );
     }
