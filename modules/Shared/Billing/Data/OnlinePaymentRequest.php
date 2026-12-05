@@ -11,7 +11,7 @@ use Carbon\CarbonImmutable;
  * `totalAmount`. `roundingAmount` is always 0: the bill floors its payable into the line discounts, so `discountAmount`
  * includes the rounding. `lines` keep the bill's line order. `payableAmount` is what the link charges (the paid
  * amount the cashier typed; the rest of `totalAmount` is due or a pending discount), and `discountPendingApproval`
- * tells EPRS to show "Discount pending approval".
+ * tells EPRS to label the discount "Discount (Pending Approval)".
  */
 final readonly class OnlinePaymentRequest
 {

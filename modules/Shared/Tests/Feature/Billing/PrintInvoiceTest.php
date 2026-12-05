@@ -126,7 +126,7 @@ it('marks urgent lines and shows the delivery time of a line ready after the bil
         ->and(array_column($renders[0]['copies'][0]['items'], 'name'))->toBe($titles);
 });
 
-it('shows "Discount pending approval" on the Customer Copy until the discount is decided', function () {
+it('labels the discount "Pending Approval" on the Customer Copy until it is decided', function () {
     $renders = captureRenders();
     $discount = BillingDiscount::query()->create([
         'billing_id' => $this->billing->id, 'discount_policy_id' => DiscountPolicy::factory()->custom()->create()->id,

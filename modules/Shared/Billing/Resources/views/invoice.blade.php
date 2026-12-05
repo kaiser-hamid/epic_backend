@@ -171,10 +171,7 @@
                 <td style="width: 45%;">
                     <table class="totals">
                         <tr><td>Item Total Tk.</td><td class="amount">{{ $customerCopy['item_total'] }}</td></tr>
-                        <tr class="line"><td>(-)Discount Tk.</td><td class="amount">{{ $customerCopy['discount'] }}</td></tr>
-                        @if ($customerCopy['discount_pending_approval'])
-                            <tr><td colspan="2">Discount pending approval</td></tr>
-                        @endif
+                        <tr class="line"><td>(-)Discount{{ $customerCopy['discount_pending_approval'] ? ' (Pending Approval)' : '' }} Tk.</td><td class="amount">{{ $customerCopy['discount'] }}</td></tr>
                         <tr><td>Net Payable Tk.</td><td class="amount">{{ $customerCopy['payable'] }}</td></tr>
                         <tr class="line"><td>Total Payment Tk.</td><td class="amount">{{ $customerCopy['paid'] }}</td></tr>
                         <tr class="due"><td>Due Tk.</td><td class="amount">{{ $customerCopy['due'] }}</td></tr>
