@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Foundation\Events\DiagnosingHealth;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\ResourceCollection;
+use Illuminate\Routing\Route as RouteDefinition;
 use Illuminate\Routing\Router;
 use Illuminate\Session\SessionManager;
 use Illuminate\Support\Facades\Event;
@@ -33,13 +34,18 @@ use Modules\Shared\Billing\Console\SyncOnlinePaymentsCommand;
 use Modules\Shared\Billing\Contracts\InvoiceDirectory;
 use Modules\Shared\Billing\Contracts\InvoiceTestTypeHandler;
 use Modules\Shared\Billing\Contracts\PaymentGateway;
+use Modules\Shared\Billing\Enums\DiscountReferenceType;
 use Modules\Shared\Billing\Events\OnlineInvoiceIssued;
 use Modules\Shared\Billing\Events\PaymentLinkOpened;
 use Modules\Shared\Billing\Listeners\SendPaymentLinkToPatient;
 use Modules\Shared\Billing\Listeners\TextPaymentLinkToPatient;
 use Modules\Shared\Billing\Models\Billing;
+use Modules\Shared\Billing\Models\Corporate;
+use Modules\Shared\Billing\Models\DirectorShareholder;
 use Modules\Shared\Billing\Models\Lab;
+use Modules\Shared\Billing\Models\SisterConcern;
 use Modules\Shared\Billing\Models\SpecialDoctorWard;
+use Modules\Shared\Billing\Models\Vendor;
 use Modules\Shared\Billing\Services\EloquentInvoiceDirectory;
 use Modules\Shared\Billing\Services\EprsPaymentGateway;
 use Modules\Shared\Billing\Services\EprsRequestSigner;
@@ -81,6 +87,7 @@ use Modules\Shared\Support\Listeners\CheckInfrastructure;
 use Modules\Shared\Support\Services\CacheIdempotencyGuard;
 use Modules\Shared\Support\Services\CacheRecordLock;
 use Modules\Shared\Support\Services\SharedTransactionalData;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 final class SharedServiceProvider extends ServiceProvider
 {
@@ -191,7 +198,11 @@ final class SharedServiceProvider extends ServiceProvider
             'sh.patient' => PatientMaster::class,
             'sh.billing' => Billing::class,
             'sh.doctor' => Doctor::class,
+            'sh.corporate' => Corporate::class,
             'sh.lab' => Lab::class,
+            'sh.vendor' => Vendor::class,
+            'sh.sister_concern' => SisterConcern::class,
+            'sh.director_shareholder' => DirectorShareholder::class,
             'sh.special_doctor_ward' => SpecialDoctorWard::class,
         ]);
 
@@ -206,6 +217,7 @@ final class SharedServiceProvider extends ServiceProvider
         $this->bootAuthentication($router);
         $this->bootBillingRateLimits();
         $this->bootPagination();
+        $this->bootDiscountReferenceBindings();
 
         if ($this->app->runningInConsole()) {
             $this->commands([SyncPermissionsCommand::class, SuperAdminCommand::class, ResetTransactionalDataCommand::class, SyncOnlinePaymentsCommand::class]);
@@ -249,6 +261,24 @@ final class SharedServiceProvider extends ServiceProvider
                     'row_count' => $paginated['total'],
                 ],
             ];
+        });
+    }
+
+    /**
+     * Config > Marketing routes: `{discountReferenceList}` is the list from its slug (`DiscountReferenceType::slug()`),
+     * `{discountReference}` an entry of that list by id, with whether a bill names it. An unknown list or entry, or a
+     * deleted one, is a 404.
+     */
+    private function bootDiscountReferenceBindings(): void
+    {
+        Route::bind('discountReferenceList', fn (string $slug): DiscountReferenceType => DiscountReferenceType::fromSlug($slug)
+            ?? throw new NotFoundHttpException);
+
+        Route::bind('discountReference', function (string $id, RouteDefinition $route): Model {
+            $list = DiscountReferenceType::fromSlug((string) $route->originalParameter('discountReferenceList'))
+                ?? throw new NotFoundHttpException;
+
+            return $list->listModelClass()::query()->withExists('discountedBills')->whereKey((int) $id)->firstOrFail();
         });
     }
 

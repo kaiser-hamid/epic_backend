@@ -9,9 +9,13 @@ use Modules\Shared\Billing\Enums\DiscountApproval;
 use Modules\Shared\Billing\Enums\DiscountReferenceType;
 use Modules\Shared\Billing\Enums\PatientType;
 use Modules\Shared\Billing\Models\Billing;
+use Modules\Shared\Billing\Models\Corporate;
+use Modules\Shared\Billing\Models\DirectorShareholder;
 use Modules\Shared\Billing\Models\DiscountPolicy;
 use Modules\Shared\Billing\Models\Lab;
+use Modules\Shared\Billing\Models\SisterConcern;
 use Modules\Shared\Billing\Models\SpecialDoctorWard;
+use Modules\Shared\Billing\Models\Vendor;
 use Modules\Shared\Branch\Models\Branch;
 use Modules\Shared\Doctor\Models\Doctor;
 use Modules\Shared\Patient\Models\PatientMaster;
@@ -434,6 +438,34 @@ it('links the bill to the record its discount is given for, refusing an inactive
     expect(Billing::findOrFail($id)->discountReference->is($lab))->toBeTrue()
         ->and($lab->discountedBills()->pluck('id')->all())->toBe([$id]);
 });
+
+it('gives a discount for an entry of the policy\'s marketing list, found by code and linked to the bill', function (PatientType $patientType, DiscountReferenceType $type, Closure $entry) {
+    $policy = DiscountPolicy::factory()->ofType($patientType)->percent(30)->withReference($type)->create();
+    $record = $entry();
+    Lab::factory()->create(['code' => $record->code.'X']);
+
+    signInToBranch($this, $this->cashier, $this->branch)
+        ->getJson('/api/billing/discount-references/lookup?'.http_build_query(['discount_policy_id' => $policy->id, 'search' => $record->code]))
+        ->assertOk()
+        ->assertExactJson(['data' => [['id' => $record->id, 'code' => $record->code, 'name' => $record->name]]]);
+
+    $id = createInvoice($this, [
+        'patient_id' => PatientMaster::factory()->create()->id,
+        'items' => [['test_item_id' => TestItem::factory()->create(['rate' => 100000])->id]],
+        'referral' => ['is_self_referral' => true],
+        'patient_type' => $patientType->value,
+        'discount_policy_id' => $policy->id,
+        'discount_reference_id' => $record->id,
+        'paid_amount' => 70000,
+    ])->assertCreated()->assertJsonPath('data.discount.reference.code', $record->code)->json('data.id');
+
+    expect(Billing::findOrFail($id)->discountReference->is($record))->toBeTrue();
+})->with([
+    'corporate' => [PatientType::Corporate, DiscountReferenceType::Corporate, fn () => Corporate::factory()->create()],
+    'vendor' => [PatientType::Vendor, DiscountReferenceType::Vendor, fn () => Vendor::factory()->create()],
+    'sister concern' => [PatientType::SisterConcern, DiscountReferenceType::SisterConcern, fn () => SisterConcern::factory()->create()],
+    'director / shareholder' => [PatientType::Director, DiscountReferenceType::DirectorShareholder, fn () => DirectorShareholder::factory()->director()->create()],
+]);
 
 it('searches the policy\'s references by code or name for the bill form, an exact code first', function () {
     $labPolicy = DiscountPolicy::factory()->ofType(PatientType::LabToLab)->withReference(DiscountReferenceType::Lab)->create();

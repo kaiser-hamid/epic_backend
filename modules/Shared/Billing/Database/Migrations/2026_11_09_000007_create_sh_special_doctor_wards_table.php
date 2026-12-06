@@ -7,8 +7,8 @@ use Illuminate\Support\Facades\Schema;
 /**
  * Special doctors and medical wards, the discount reference of the Special Doctor & Ward policy
  * (`DiscountReferenceType::SpecialDoctorWard`, morph alias `sh.special_doctor_ward`): `kind`
- * (`SpecialDoctorWardKind`: doctor or ward), a unique code and the name the bill shows. Kept by the marketing team;
- * only an active one can be picked.
+ * (`SpecialDoctorWardKind`: doctor or ward), a unique code (upper case, kept by deleted rows too) and the name the
+ * bill shows. Kept by the marketing team under Config > Marketing; only an active one can be picked on a bill.
  */
 return new class extends Migration
 {
@@ -19,7 +19,8 @@ return new class extends Migration
             $table->string('kind')->index();
             $table->string('code', 30)->unique();
             $table->string('name', 150);
-            $table->string('remark')->nullable();
+            $table->string('address')->nullable();
+            $table->string('phone', 20)->nullable();
             $table->boolean('is_active')->default(true);
             $table->timestampsTz();
             $table->softDeletesTz();

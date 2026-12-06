@@ -16,7 +16,9 @@ use Modules\Shared\TestCatalog\Enums\DiscountGroup;
  * - Rates: `docs/discount/epic_discount_policy.csv` (rows 1–14, SL kept as the sort order), plus the General Patient
  *   policy (25 % on Pathology Regular, Pathology Special, Imaging and MRI & CT Scan; not in the CSV).
  * - Which discounts are offered, which need a listed code ("Need backend check") and which need the cash
- *   in-charge's approval ("Need approval"): `docs/discount/discount-policy-updates.csv` (2026-12-05). Lab to Lab is
+ *   in-charge's approval ("Need approval"): `docs/discount/discount-policy-updates.csv` (2026-12-05). Since
+ *   2026-12-06 the Corporate, Sister Concern, Vendor and Director & Shareholder policies also name an entry of their
+ *   Config > Marketing list. Lab to Lab is
  *   30 % and Special Doctor & Medical Ward 40 % on every group; Requested Discount and Known Customer / VIP are typed
  *   on the bill (custom).
  * - Rows without rates (Dignitaries, Corporate Customers, Concern Doctors, Thesis, Hospital Staff) are inactive
@@ -48,9 +50,12 @@ final class DiscountPolicySeeder extends Seeder
      */
     private const array POLICIES = [
         [0, 'GENERAL', 'General Patient', PatientType::General, [25, 25, 25, 25, 0, 0, 0, 0, 0]],
-        [1, 'DIRECTOR_FAMILY', 'Director & Family', PatientType::Director, [100, 100, 100, 100, 100, 100, 100, 100, 100]],
-        [2, 'SHAREHOLDER_FAMILY', 'Shareholder & Family', PatientType::Director, [70, 70, 35, 35, 0, 0, 0, 0, 0]],
-        [3, 'DIRECTOR_SHAREHOLDER_RELATIVE', 'Relative of Director and Shareholder', PatientType::Director, [40, 25, 25, 25, 0, 0, 0, 0, 0]],
+        [1, 'DIRECTOR_FAMILY', 'Director & Family', PatientType::Director, [100, 100, 100, 100, 100, 100, 100, 100, 100],
+            ['reference' => DiscountReferenceType::DirectorShareholder]],
+        [2, 'SHAREHOLDER_FAMILY', 'Shareholder & Family', PatientType::Director, [70, 70, 35, 35, 0, 0, 0, 0, 0],
+            ['reference' => DiscountReferenceType::DirectorShareholder]],
+        [3, 'DIRECTOR_SHAREHOLDER_RELATIVE', 'Relative of Director and Shareholder', PatientType::Director, [40, 25, 25, 25, 0, 0, 0, 0, 0],
+            ['reference' => DiscountReferenceType::DirectorShareholder]],
         [4, 'INHOUSE_PHYSICIAN_FAMILY', 'In House Physician & Family', PatientType::Doctor, [60, 35, 35, 35, 100, 30, 20, 20, 30]],
         [5, 'OUTDOOR_PHYSICIAN', 'Outdoor Physician, Reporting Consultant & Intern Doctor with Family and CMCH Students', PatientType::Doctor, [50, 30, 30, 30, 50, 20, 15, 15, 30]],
         [6, 'MEDICAL_STUDENT_STAFF', 'Medical Students & Medical Staff with Family', PatientType::Doctor, [40, 25, 30, 30, 50, 15, 15, 15, 25]],
@@ -61,11 +66,12 @@ final class DiscountPolicySeeder extends Seeder
         [9, 'EMPLOYEE_RELATIVE', 'EHCL Employee Relatives', PatientType::Staff, [30, 25, 25, 25, 50, 15, 10, 10, 25],
             ['reference' => DiscountReferenceType::Staff, 'approval' => DiscountApproval::Staff]],
         [10, 'SISTER_CONCERN_FAMILY', 'EHCL Sister Concern Members & Family', PatientType::SisterConcern, [55, 30, 30, 30, 50, 15, 15, 15, 25],
-            ['approval' => DiscountApproval::SisterConcern]],
+            ['reference' => DiscountReferenceType::SisterConcern, 'approval' => DiscountApproval::SisterConcern]],
         [11, 'VENDOR_FAMILY', 'EHCL Vendors with Family', PatientType::Vendor, [40, 30, 30, 30, 50, 15, 10, 10, 25],
-            ['approval' => DiscountApproval::Vendor]],
+            ['reference' => DiscountReferenceType::Vendor, 'approval' => DiscountApproval::Vendor]],
         [12, 'DIGNITARY', 'Person under Special Considerations (Dignitaries)', PatientType::HnCard, null],
-        [13, 'CORPORATE', 'Corporate Customers', PatientType::Corporate, null],
+        [13, 'CORPORATE', 'Corporate Customers', PatientType::Corporate, null,
+            ['reference' => DiscountReferenceType::Corporate]],
         [14, 'CONCERN_DOCTOR_SPECIAL', 'Special Rate for Concern Doctors (Thesis/Study & Research)', PatientType::Doctor, null],
         [15, 'REQUESTED', 'Requested Discount', PatientType::General, null,
             ['custom' => true, 'approval' => DiscountApproval::Requested]],

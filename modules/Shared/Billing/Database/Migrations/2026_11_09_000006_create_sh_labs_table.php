@@ -6,7 +6,8 @@ use Illuminate\Support\Facades\Schema;
 
 /**
  * Partner labs, the discount reference of the Lab to Lab policy (`DiscountReferenceType::Lab`, morph alias `sh.lab`):
- * a unique code and the name the bill shows. Kept by the marketing team; only an active lab can be picked.
+ * a unique code (upper case, kept by deleted rows too) and the name the bill shows. Kept by the marketing team under
+ * Config > Marketing; only an active lab can be picked on a bill.
  */
 return new class extends Migration
 {

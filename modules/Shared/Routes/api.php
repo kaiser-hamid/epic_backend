@@ -9,6 +9,7 @@ use Modules\Shared\Auth\Http\Controllers\StaffController;
 use Modules\Shared\Auth\Http\Controllers\UserAccountController;
 use Modules\Shared\Auth\Http\Controllers\UserController;
 use Modules\Shared\Billing\Http\Controllers\DiscountReferenceController;
+use Modules\Shared\Billing\Http\Controllers\DiscountReferenceListController;
 use Modules\Shared\Billing\Http\Controllers\InvoiceCancellationController;
 use Modules\Shared\Billing\Http\Controllers\InvoiceController;
 use Modules\Shared\Billing\Http\Controllers\InvoiceDiscountController;
@@ -128,6 +129,18 @@ Route::prefix('billing')->name('billing.')->middleware(['erp.auth', 'erp.passwor
     Route::post('invoices/{billing}/cancel', [InvoiceCancellationController::class, 'store'])->middleware(['can:cancel,billing', 'throttle:billing-cancel'])->name('invoices.cancel');
     Route::post('invoices/{billing}/discount/approve', [InvoiceDiscountController::class, 'approve'])->middleware(['can:decideDiscount,billing', 'throttle:billing-discount'])->name('invoices.discount.approve');
     Route::post('invoices/{billing}/discount/reject', [InvoiceDiscountController::class, 'reject'])->middleware(['can:decideDiscount,billing', 'throttle:billing-discount'])->name('invoices.discount.reject');
+});
+
+/*
+| Config > Marketing: the discount reference lists (`{discountReferenceList}` = corporates, labs, vendors,
+| sister-concerns, director-shareholders, special-doctor-wards), bound in SharedServiceProvider.
+*/
+Route::prefix('marketing')->name('marketing.')->middleware(['erp.auth', 'erp.password-changed'])->group(function (): void {
+    Route::get('{discountReferenceList}', [DiscountReferenceListController::class, 'index'])->middleware('can:sh.discount_reference.view')->name('index');
+    Route::post('{discountReferenceList}', [DiscountReferenceListController::class, 'store'])->middleware('can:sh.discount_reference.manage')->name('store');
+    Route::get('{discountReferenceList}/{discountReference}', [DiscountReferenceListController::class, 'show'])->middleware('can:sh.discount_reference.view')->name('show');
+    Route::put('{discountReferenceList}/{discountReference}', [DiscountReferenceListController::class, 'update'])->middleware('can:sh.discount_reference.manage')->name('update');
+    Route::delete('{discountReferenceList}/{discountReference}', [DiscountReferenceListController::class, 'destroy'])->middleware('can:sh.discount_reference.manage')->name('destroy');
 });
 
 Route::prefix('notifications')->name('notifications.')->middleware(['erp.auth', 'erp.password-changed'])->group(function (): void {

@@ -1,0 +1,153 @@
+<?php
+
+use Illuminate\Testing\TestResponse;
+use Modules\Shared\Audit\Enums\AuditAction;
+use Modules\Shared\Audit\Models\AuditLog;
+use Modules\Shared\Auth\Models\User;
+use Modules\Shared\Billing\Enums\DirectorShareholderKind;
+use Modules\Shared\Billing\Models\Billing;
+use Modules\Shared\Billing\Models\Corporate;
+use Modules\Shared\Billing\Models\DirectorShareholder;
+use Modules\Shared\Billing\Models\Lab;
+use Modules\Shared\Billing\Models\Vendor;
+use Modules\Shared\Branch\Models\Branch;
+use Modules\Shared\Rbac\Enums\SharedPermission;
+
+beforeEach(function () {
+    $this->branch = Branch::factory()->create();
+    $this->marketer = User::factory()->create();
+});
+
+/**
+ * Sends a request to Config > Marketing as the marketer, granted view and manage unless the test grants otherwise.
+ *
+ * @param  array<string, mixed>  $payload
+ */
+function marketing(mixed $test, string $method, string $path, array $payload = []): TestResponse
+{
+    if (! $test->marketer->branchPermissions()->exists()) {
+        grantInBranch($test->marketer, $test->branch, SharedPermission::DiscountReferenceView, SharedPermission::DiscountReferenceManage);
+    }
+
+    return signInToBranch($test, $test->marketer, $test->branch)->json($method, "/api/marketing/{$path}", $payload);
+}
+
+it('adds an entry with its code in upper case and audits it', function () {
+    marketing($this, 'POST', 'corporates', [
+        'code' => 'cor-101', 'name' => 'Sample Steels Ltd.', 'address' => 'Agrabad, Chattogram', 'phone' => '031-711000', 'is_active' => true,
+    ])->assertCreated()->assertJsonPath('data', [
+        'id' => Corporate::sole()->id,
+        'code' => 'COR-101',
+        'name' => 'Sample Steels Ltd.',
+        'kind' => null,
+        'address' => 'Agrabad, Chattogram',
+        'phone' => '031-711000',
+        'is_active' => true,
+        'is_used' => false,
+        'created_at' => Corporate::sole()->created_at->toIso8601String(),
+        'updated_at' => Corporate::sole()->updated_at->toIso8601String(),
+    ]);
+
+    expect(AuditLog::where('action', AuditAction::DiscountReferenceCreated)->sole()->new_values)
+        ->toMatchArray(['code' => 'COR-101', 'name' => 'Sample Steels Ltd.', 'is_active' => true]);
+});
+
+it('requires the code, name and status, and refuses a malformed code or phone', function () {
+    marketing($this, 'POST', 'vendors', [])
+        ->assertUnprocessable()
+        ->assertJson(['code' => 'VALIDATION_FAILED'])
+        ->assertJsonValidationErrors(['code', 'name', 'is_active']);
+
+    marketing($this, 'POST', 'vendors', ['code' => 'VEN 01', 'name' => 'Medi Supplies', 'is_active' => true, 'phone' => 'call us'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['code', 'phone']);
+
+    expect(Vendor::count())->toBe(0);
+});
+
+it('refuses a code already used in the same list, deleted entries included, while another list may reuse it', function () {
+    Vendor::factory()->create(['code' => 'VEN001']);
+    Vendor::factory()->create(['code' => 'VEN002'])->delete();
+    $payload = fn (string $code) => ['code' => $code, 'name' => 'Medi Supplies', 'is_active' => true];
+
+    marketing($this, 'POST', 'vendors', $payload('ven001'))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['code' => 'EPIC Vendors already have an entry with this code.']);
+    marketing($this, 'POST', 'vendors', $payload('VEN002'))->assertJsonValidationErrors('code');
+    marketing($this, 'POST', 'sister-concerns', $payload('VEN001'))->assertCreated();
+});
+
+it('requires a kind on the lists with kinds and refuses one on the others', function () {
+    $payload = ['code' => 'DS101', 'name' => 'Sample Director', 'is_active' => true];
+
+    marketing($this, 'POST', 'director-shareholders', $payload)
+        ->assertJsonValidationErrors(['kind' => 'The kind must be one of: director, shareholder.']);
+    marketing($this, 'POST', 'director-shareholders', [...$payload, 'kind' => 'ward'])->assertJsonValidationErrors('kind');
+    marketing($this, 'POST', 'labs', [...$payload, 'kind' => 'director'])
+        ->assertJsonValidationErrors(['kind' => 'Labs have no kind.']);
+
+    marketing($this, 'POST', 'director-shareholders', [...$payload, 'kind' => 'director'])
+        ->assertCreated()
+        ->assertJsonPath('data.kind', ['value' => 'director', 'label' => 'Director']);
+    expect(DirectorShareholder::sole()->kind)->toBe(DirectorShareholderKind::Director);
+});
+
+it('edits and deactivates an entry, auditing only what changed', function () {
+    $lab = Lab::factory()->create(['code' => 'LAB001', 'name' => 'Old Name']);
+
+    marketing($this, 'PUT', "labs/{$lab->id}", ['code' => 'LAB001', 'name' => 'Chattogram Diagnostic Lab', 'is_active' => false])
+        ->assertOk()
+        ->assertJsonPath('data.name', 'Chattogram Diagnostic Lab')
+        ->assertJsonPath('data.is_active', false);
+
+    $audit = AuditLog::where('action', AuditAction::DiscountReferenceUpdated)->sole();
+    expect($lab->refresh()->is_active)->toBeFalse()
+        ->and($audit->old_values)->toBe(['name' => 'Old Name', 'is_active' => true])
+        ->and($audit->new_values)->toBe(['name' => 'Chattogram Diagnostic Lab', 'is_active' => false]);
+});
+
+it('lists one list filtered by search, status and kind, saying which entries are on a bill', function () {
+    $director = DirectorShareholder::factory()->director()->create(['code' => 'DS001', 'name' => 'Abdul Karim']);
+    DirectorShareholder::factory()->create(['code' => 'DS002', 'name' => 'Abdul Halim']);
+    DirectorShareholder::factory()->inactive()->create(['code' => 'DS003', 'name' => 'Abdul Malek']);
+    Lab::factory()->create(['name' => 'Abdul Lab']);
+    Billing::factory()->create(['discount_reference_type' => 'sh.director_shareholder', 'discount_reference_id' => $director->id]);
+    $codes = fn (string $query) => marketing($this, 'GET', "director-shareholders?{$query}")->assertOk()->json('data.*.code');
+
+    expect($codes('filter[search]=abdul'))->toBe(['DS002', 'DS001', 'DS003'])
+        ->and($codes('filter[is_active]=true&sort=code'))->toBe(['DS001', 'DS002'])
+        ->and($codes('filter[kind]=director'))->toBe(['DS001'])
+        ->and(marketing($this, 'GET', 'director-shareholders?sort=code')->json('data.*.is_used'))->toBe([true, false, false]);
+});
+
+it('deletes an entry no bill names, and refuses with 409 one that is on a bill', function () {
+    $unused = Vendor::factory()->create();
+    $used = Vendor::factory()->create();
+    Billing::factory()->create(['discount_reference_type' => 'sh.vendor', 'discount_reference_id' => $used->id]);
+
+    marketing($this, 'DELETE', "vendors/{$used->id}")->assertConflict()->assertJson(['code' => 'DISCOUNT_REFERENCE_IN_USE']);
+    marketing($this, 'DELETE', "vendors/{$unused->id}")->assertNoContent();
+
+    expect(Vendor::pluck('id')->all())->toBe([$used->id])
+        ->and(Vendor::withTrashed()->count())->toBe(2)
+        ->and(AuditLog::where('action', AuditAction::DiscountReferenceDeleted)->count())->toBe(1);
+    marketing($this, 'GET', "vendors/{$unused->id}")->assertNotFound();
+});
+
+it('returns 404 for an unknown list, staff accounts, or an entry of another list', function () {
+    $lab = Lab::factory()->create();
+
+    marketing($this, 'GET', 'hospitals')->assertNotFound();
+    marketing($this, 'GET', 'staff')->assertNotFound();
+    marketing($this, 'GET', "labs/{$lab->id}")->assertOk();
+    marketing($this, 'GET', 'vendors/'.($lab->id + 1000))->assertNotFound();
+});
+
+it('lets a viewer list the entries but forbids changes with 403', function () {
+    grantInBranch($this->marketer, $this->branch, SharedPermission::DiscountReferenceView);
+
+    marketing($this, 'GET', 'corporates')->assertOk();
+    marketing($this, 'POST', 'corporates', ['code' => 'COR101', 'name' => 'Sample Steels Ltd.', 'is_active' => true])->assertForbidden();
+
+    expect(Corporate::count())->toBe(0);
+});

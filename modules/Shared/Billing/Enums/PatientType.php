@@ -7,9 +7,10 @@ namespace Modules\Shared\Billing\Enums;
  * belongs to one type), the extra fields the bill needs, and whether the bill may be left due.
  *
  * An enum because the code branches on it. Whether a type is offered, and its place in the dropdown, live in
- * `sh_patient_types` (`PatientTypeSetting`); the rates, which change, in `sh_discount_policies`. Patients of most
- * types show an ID card the cashier checks by hand; a policy may instead name the record the discount is
- * given for (`DiscountReferenceType`).
+ * `sh_patient_types` (`PatientTypeSetting`); the rates, which change, in `sh_discount_policies`. A policy may name
+ * the record the discount is given for (`DiscountReferenceType`: a staff member, corporate, lab, vendor, sister
+ * concern, director or shareholder, special doctor or ward); patients of the other types (Doctors) show an ID card
+ * the cashier checks by hand.
  */
 enum PatientType: string
 {

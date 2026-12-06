@@ -3,23 +3,50 @@
 namespace Modules\Shared\Billing\Database\Seeders;
 
 use Illuminate\Database\Seeder;
+use Modules\Shared\Billing\Enums\DirectorShareholderKind;
 use Modules\Shared\Billing\Enums\SpecialDoctorWardKind;
+use Modules\Shared\Billing\Models\Corporate;
+use Modules\Shared\Billing\Models\DirectorShareholder;
 use Modules\Shared\Billing\Models\Lab;
+use Modules\Shared\Billing\Models\SisterConcern;
 use Modules\Shared\Billing\Models\SpecialDoctorWard;
+use Modules\Shared\Billing\Models\Vendor;
 
 /**
- * Sample labs and special doctors / medical wards, for development only: the marketing team keeps the real ones.
- * EHCL employees are the staff accounts, seeded with the users. Matched on code; re-running leaves an edited row alone.
+ * Sample rows of every Config > Marketing list, for development only: the marketing team keeps the real ones. EHCL
+ * employees are the staff accounts, seeded with the users. Matched on code; re-running leaves an edited row alone.
  */
 final class DiscountReferenceSeeder extends Seeder
 {
     /**
-     * @var array<string, string> code => name
+     * @var array<class-string<Corporate|Lab|Vendor|SisterConcern>, array<string, string>> model => code => name
      */
-    private const array LABS = [
-        'LAB001' => 'Chattogram Diagnostic Lab',
-        'LAB002' => 'Panchlaish Pathology Centre',
-        'LAB003' => 'Agrabad Medical Lab',
+    private const array LISTS = [
+        Corporate::class => [
+            'COR001' => 'Sample Steels Ltd.',
+            'COR002' => 'Sample Shipping Ltd.',
+        ],
+        Lab::class => [
+            'LAB001' => 'Chattogram Diagnostic Lab',
+            'LAB002' => 'Panchlaish Pathology Centre',
+            'LAB003' => 'Agrabad Medical Lab',
+        ],
+        Vendor::class => [
+            'VEN001' => 'Medi Supplies Ltd.',
+            'VEN002' => 'Clean Care Services',
+        ],
+        SisterConcern::class => [
+            'SC001' => 'Epic Properties Ltd.',
+            'SC002' => 'Epic Pharma Ltd.',
+        ],
+    ];
+
+    /**
+     * @var array<string, array{0: DirectorShareholderKind, 1: string}> code => kind, name
+     */
+    private const array DIRECTOR_SHAREHOLDERS = [
+        'DS001' => [DirectorShareholderKind::Director, 'Sample Director'],
+        'DS002' => [DirectorShareholderKind::Shareholder, 'Sample Shareholder'],
     ];
 
     /**
@@ -33,8 +60,14 @@ final class DiscountReferenceSeeder extends Seeder
 
     public function run(): void
     {
-        foreach (self::LABS as $code => $name) {
-            Lab::query()->firstOrCreate(['code' => $code], ['name' => $name, 'is_active' => true]);
+        foreach (self::LISTS as $model => $rows) {
+            foreach ($rows as $code => $name) {
+                $model::query()->firstOrCreate(['code' => $code], ['name' => $name, 'is_active' => true]);
+            }
+        }
+
+        foreach (self::DIRECTOR_SHAREHOLDERS as $code => [$kind, $name]) {
+            DirectorShareholder::query()->firstOrCreate(['code' => $code], ['kind' => $kind, 'name' => $name, 'is_active' => true]);
         }
 
         foreach (self::SPECIAL_DOCTOR_WARDS as $code => [$kind, $name]) {

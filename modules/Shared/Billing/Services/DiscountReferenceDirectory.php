@@ -3,16 +3,21 @@
 namespace Modules\Shared\Billing\Services;
 
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Modules\Shared\Auth\Models\User;
 use Modules\Shared\Billing\Data\DiscountReferenceEntry;
 use Modules\Shared\Billing\Enums\DiscountReferenceType;
+use Modules\Shared\Billing\Models\Corporate;
+use Modules\Shared\Billing\Models\DirectorShareholder;
 use Modules\Shared\Billing\Models\Lab;
+use Modules\Shared\Billing\Models\SisterConcern;
 use Modules\Shared\Billing\Models\SpecialDoctorWard;
+use Modules\Shared\Billing\Models\Vendor;
 
 /**
  * The records a discount can be given for, by `DiscountReferenceType`: active staff accounts with an employee id
- * (`users`, the employee id as the code, as for the marketing employee), active labs (`sh_labs`), active special
- * doctors and medical wards (`sh_special_doctor_wards`).
+ * (`users`, the employee id as the code, as for the marketing employee), and the active entries of the Config >
+ * Marketing lists (corporates, labs, vendors, sister concerns, directors & shareholders, special doctors & wards).
  */
 final class DiscountReferenceDirectory
 {
@@ -36,7 +41,7 @@ final class DiscountReferenceDirectory
             ->orderBy('name')
             ->limit(self::LIMIT)
             ->get()
-            ->map(fn (User|Lab|SpecialDoctorWard $record): DiscountReferenceEntry => $this->entry($type, $record))
+            ->map(fn (Model $record): DiscountReferenceEntry => $this->entry($type, $record))
             ->values()
             ->all();
     }
@@ -52,15 +57,15 @@ final class DiscountReferenceDirectory
     }
 
     /**
-     * @return Builder<User>|Builder<Lab>|Builder<SpecialDoctorWard>
+     * @return Builder<User>|Builder<Corporate>|Builder<Lab>|Builder<Vendor>|Builder<SisterConcern>|Builder<DirectorShareholder>|Builder<SpecialDoctorWard>
      */
     private function active(DiscountReferenceType $type): Builder
     {
-        return match ($type) {
-            DiscountReferenceType::Staff => User::query()->where('is_active', true)->whereNotNull('employee_id'),
-            DiscountReferenceType::Lab => Lab::query()->where('is_active', true),
-            DiscountReferenceType::SpecialDoctorWard => SpecialDoctorWard::query()->where('is_active', true),
-        };
+        if ($type === DiscountReferenceType::Staff) {
+            return User::query()->where('is_active', true)->whereNotNull('employee_id');
+        }
+
+        return $type->listModelClass()::query()->where('is_active', true);
     }
 
     private function codeColumn(DiscountReferenceType $type): string
@@ -68,13 +73,13 @@ final class DiscountReferenceDirectory
         return $type === DiscountReferenceType::Staff ? 'employee_id' : 'code';
     }
 
-    private function entry(DiscountReferenceType $type, User|Lab|SpecialDoctorWard $record): DiscountReferenceEntry
+    private function entry(DiscountReferenceType $type, Model $record): DiscountReferenceEntry
     {
         return new DiscountReferenceEntry(
             type: $type,
-            id: $record->id,
-            code: $record instanceof User ? (string) $record->employee_id : $record->code,
-            name: $record->name,
+            id: (int) $record->getKey(),
+            code: (string) $record->getAttribute($this->codeColumn($type)),
+            name: (string) $record->getAttribute('name'),
         );
     }
 }

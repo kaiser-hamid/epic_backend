@@ -29,15 +29,19 @@ enum SharedPermission: string implements PermissionDefinition
     case BillingDiscountApproveKnownCustomer = 'sh.billing.discount.approve.known_customer';
     case DoctorCreate = 'sh.doctor.create';
     case SmsLogView = 'sh.sms_log.view';
+    case DiscountReferenceView = 'sh.discount_reference.view';
+    case DiscountReferenceManage = 'sh.discount_reference.manage';
 
     /**
-     * Shared code serves three screens: billing (with patient registration, which happens on the bill),
-     * user & permission administration, and the Miscellaneous menu (the SMS log).
+     * Shared code serves four screens: billing (with patient registration, which happens on the bill),
+     * user & permission administration, the Config menu (Marketing: the discount reference lists) and the
+     * Miscellaneous menu (the SMS log).
      */
     public function module(): string
     {
         return match (true) {
             $this->isBilling() => 'billing',
+            $this->isConfig() => 'config',
             $this->isMiscellaneous() => 'misc',
             default => 'access',
         };
@@ -47,6 +51,7 @@ enum SharedPermission: string implements PermissionDefinition
     {
         return match (true) {
             $this->isBilling() => 'Billing',
+            $this->isConfig() => 'Config',
             $this->isMiscellaneous() => 'Miscellaneous',
             default => 'User & Permission',
         };
@@ -56,6 +61,7 @@ enum SharedPermission: string implements PermissionDefinition
     {
         return match (true) {
             $this->isBilling() => 20,
+            $this->isConfig() => 80,
             $this->isMiscellaneous() => 90,
             default => 30,
         };
@@ -76,6 +82,14 @@ enum SharedPermission: string implements PermissionDefinition
         };
     }
 
+    private function isConfig(): bool
+    {
+        return match ($this) {
+            self::DiscountReferenceView, self::DiscountReferenceManage => true,
+            default => false,
+        };
+    }
+
     private function isMiscellaneous(): bool
     {
         return $this === self::SmsLogView;
@@ -91,6 +105,7 @@ enum SharedPermission: string implements PermissionDefinition
             self::BillingDiscountApproveRequested, self::BillingDiscountApproveKnownCustomer => 'Discount approval',
             self::DoctorCreate => 'Doctors',
             self::SmsLogView => 'SMS',
+            self::DiscountReferenceView, self::DiscountReferenceManage => 'Marketing',
             default => 'Users',
         };
     }
@@ -116,6 +131,8 @@ enum SharedPermission: string implements PermissionDefinition
             self::BillingCancel => 'Cancel the branch\'s unpaid invoices (a reason is required)',
             self::DoctorCreate => 'Add referring doctors (anyone who creates bills may also add one from the bill)',
             self::SmsLogView => 'View the branch\'s SMS log (sent and failed texts)',
+            self::DiscountReferenceView => 'View the marketing lists (corporates, labs, vendors, sister concerns, directors & shareholders, special doctors & wards)',
+            self::DiscountReferenceManage => 'Add, edit, activate, deactivate and delete entries of the marketing lists',
             self::BillingDiscountApproveStaff => 'Approve, change or reject Staff/Family/Relatives discounts on the branch\'s invoices',
             self::BillingDiscountApproveSisterConcern => 'Approve, change or reject Epic Sister Concern discounts on the branch\'s invoices',
             self::BillingDiscountApproveVendor => 'Approve, change or reject Epic Vendors & Service Provider discounts on the branch\'s invoices',

@@ -30,7 +30,7 @@ use Spatie\LaravelData\Support\Validation\ValidationContext;
  * - `invoice_no`: the vendor's number while both billing systems run; when blank the branch's next number is used.
  * - `hn_card_no`: required by the patient types that use it (`PatientType::fields()`), refused otherwise.
  * - `discount_reference_id`: the record the discount is given for, of the policy's `DiscountReferenceType` (a staff
- *   account, lab, special doctor or ward), required when the policy has one and refused otherwise; checked by
+ *   account or an entry of a Config > Marketing list), required when the policy has one and refused otherwise; checked by
  *   `CreateInvoice`.
  * - `custom_discount_amount` (paisa) or `custom_discount_rate_bp` (basis points): the discount typed for a custom
  *   policy (Requested Discount, Known Customer / VIP), one of them; refused for other policies.
