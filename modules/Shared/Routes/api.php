@@ -117,6 +117,7 @@ Route::prefix('billing')->name('billing.')->middleware(['erp.auth', 'erp.passwor
     Route::get('invoices', [InvoiceController::class, 'index'])->middleware('can:sh.billing.view')->name('invoices.index');
     Route::post('invoices', [InvoiceController::class, 'store'])->middleware(['can:sh.billing.create', 'throttle:billing-create'])->name('invoices.store');
     Route::post('invoices/quote', [InvoiceController::class, 'quote'])->middleware(['can:sh.billing.create', 'throttle:billing-quote'])->name('invoices.quote');
+    Route::post('invoices/collection-items', [InvoiceController::class, 'collectionItems'])->middleware(['can:sh.billing.create', 'throttle:billing-quote'])->name('invoices.collection-items');
     Route::get('patient-types', [PatientTypeController::class, 'index'])->middleware('can:sh.billing.create')->name('patient-types.index');
     Route::get('discount-references/lookup', [DiscountReferenceController::class, 'lookup'])->middleware('can:sh.billing.create')->name('discount-references.lookup');
     Route::get('discount-approvals', [InvoiceDiscountController::class, 'index'])->can('viewDiscountApprovals', Billing::class)->name('discount-approvals.index');

@@ -10,6 +10,7 @@ use Modules\Shared\Doctor\Models\Doctor;
 use Modules\Shared\Printing\Contracts\PdfRenderer;
 use Modules\Shared\Printing\Data\PdfDocument;
 use Modules\Shared\Printing\Data\PdfPageSetup;
+use Modules\Shared\TestCatalog\Enums\TestItemKind;
 use Modules\Shared\TestCatalog\Models\DepartmentRoom;
 
 /**
@@ -20,7 +21,7 @@ use Modules\Shared\TestCatalog\Models\DepartmentRoom;
  * then one Lab Copy with every Lab and Outsourcing test ("Department: Pathology (Sample Collection)"), then one
  * Non-Lab Copy per other department on the bill ("Department: X-Ray (Room no.: 602)", the room in the bill's
  * branch). The later copies repeat the header and list their lines without prices; urgent delivery items and
- * consumables print on the Customer Copy only. An urgent line says "(Urgent)", and a line ready after the bill's
+ * consumables print on the Customer Copy only, the consumables (needles, containers) at the bottom of its lines. An urgent line says "(Urgent)", and a line ready after the bill's
  * delivery time shows its own ("(delivery time: 18/10/2026 8:00pm)"). Recording the print is the caller's job.
  */
 final class InvoicePrintBuilder
@@ -104,7 +105,9 @@ final class InvoicePrintBuilder
     private function customerCopy(Billing $billing): array
     {
         return [
-            'items' => $this->lines($billing, $billing->items, withPrice: true),
+            'items' => $this->lines($billing, $billing->items->sortBy(
+                fn (BillingItem $item): int => $item->item_kind === TestItemKind::Consumable ? 1 : 0,
+            ), withPrice: true),
             'item_total' => $this->taka($billing->subtotal_amount),
             'discount' => $this->taka($billing->discount_amount),
             'discount_pending_approval' => $billing->hasPendingDiscount(),

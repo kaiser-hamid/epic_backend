@@ -26,7 +26,7 @@ Items marked **[confirm]** are listed in [section 13](#13-open-questions) and ne
 | Payments (Phase 5, built) | Cash or Online. Online bills are paid through EPRS (`PaymentGateway` → `EprsPaymentGateway`): the link is texted to the patient, Refresh Invoice asks EPRS, Resend Link reopens it, and `billing:sync-online-payments` records payments every minute. The cashier types the amount the link charges (`paid_amount` on the form, saved as `online_payable_amount` and sent to EPRS as `payable_amount` with `discount_pending_approval`); the rest stays due. An online bill prints once that amount is paid (`ONLINE_PAYMENT_INCOMPLETE` before). Saving goes to the bill page (no read-only form). An unpaid bill can be cancelled with a reason. One gateway transaction number per bill; no `sh_billing_payments` yet. |
 | Module hooks | `InvoiceTestTypeHandler`: a module opens its own record from a saved bill with a process line of its test type (a Blood Bank process item opens a Blood Bank case). `InvoiceDirectory`: other modules read invoices through it. |
 | Print | `InvoicePrintBuilder` prints an A5 Customer Copy, one Lab Copy (`Department: Pathology (Sample Collection)`) with every lab test, and one Non-Lab Copy per non-lab department (`Department: X-Ray (Room no.: 602)`, the branch room). Urgent delivery items and consumables print on the Customer Copy only. Lines show `(Urgent)` and their own delivery time when later than the bill's. The Customer Copy shows "Discount pending approval" while the discount waits. Prints and reprints are recorded through `PrintLogger`. |
-| Not there yet | HN cards, corporate clients and packages, consumables per exam (auto-added needles and tubes; the user builds them next), due collection, discount table admin, and test item setup screens/APIs. |
+| Not there yet | HN cards, corporate clients and packages, due collection, discount table admin, and test item setup screens/APIs. |
 
 ---
 
@@ -169,15 +169,18 @@ The payable after discount is **floored** to the 10 taka below (1,963 → 1,960)
 
 ---
 
-## 7. Vacuettes and needles (auto-added)
+## 7. Vacuettes and needles (Add Vacuette)
 
-The bill adds consumables automatically, depending on what its items need:
+The cashier adds the needles and tubes with **Add Vacuette**, worked out from each exam's collection settings (decided after the lab visit, 2026-12-06; the full rules are in `docs/exam-setup/README.md` §16):
 
-- **Needle:** at most **one per bill**, added when any item needs one.
-- **Vacuette / tube / container:** for now, **one per exam** that needs one. The correct tube type comes from the exam's configuration.
-- **Later, with the Pathology module:** one container may serve several tests (depending on the lab department, analyzer and report sheet), and grouped tests like a glucose tolerance test need 2 tubes, 2 needles and one report. The data model must allow these rules (it mirrors the legacy "Default Service" tab: consumable per exam, per collection vs. per bill, child needle). Billing applies only the simple rule for now.
+- **Needle:** all pathology exams on a bill that need blood share **one needle**. A **special test** gets its own, and a **timed test** (drawn again e.g. 2 hours later) gets one per extra draw. Urine, stool and swab exams need none.
+- **Butterfly needle:** replaces the normal needle for a patient **under 1 year**.
+- **Tube / container:** exams of the **same department** with the **same tube type** share one tube. Different departments get separate tubes even of the same type. Some exams always get their own tube, and each extra draw of a timed test gets its own.
+- **Print:** at the bottom of the Customer Copy only.
+- **Add Vacuette** (button left of Cancel): puts the needle and tube lines on the bill, replacing any already there, so the total shows them before saving. Press it again after changing the tests.
+- **Save:** checks the bill carries exactly the needles and tubes its tests need. If not, it asks to add the vacuette again and saves nothing; it never adds them itself.
 
-The server derives these lines when it prices the bill, so the client can't add or drop them by mistake. [confirm] whether staff can ever remove an auto-added consumable, for example when the patient brings their own sample.
+They are never discounted. **Capture Doc** (next to Add Vacuette) is disabled for now; the feature comes later.
 
 ---
 
@@ -215,12 +218,14 @@ The full exam setup (sample, container, analyzer, attributes, reference ranges, 
 | Group | Fields |
 |---|---|
 | Identity | Exam No (code), Exam Name, Short Name, Department (→ test type), Item kind (exam / consumable / urgent delivery item / other service), Active |
-| Pricing | Rate, discount class, Discount Applicable, Maximum Discount % [confirm] |
+| Pricing | Rate, Old Rate (optional, reference only), VAT (optional, stored only), discount class, Discount Applicable |
 | Turnaround | Normal Delivery (hours), Urgent Delivery (hours) |
-| Collection (billing side) | Needs a needle, which vacuette/container item, Exam by Gender [confirm] |
+| Eligibility | Exam by Gender |
+| Collection (billing side) | Container item, collected individually, needle (none / shared / separate), number of collections |
+| Consumable item only | Role: container, needle or child (butterfly) needle |
 | Urgent delivery item only | How many urgent lines it allows (min/max) |
 
-Department setup (name, test type, room per branch) and the consumable and urgent delivery item master data are part of this scope. The legacy Stat/IPD fees, VAT, packages-in-exam-table, HS code and calibration/stock flags are out of scope for now.
+Department setup (name, test type, room per branch) and the consumable and urgent delivery item master data are part of this scope. The legacy Stat/Urgent/IPD fees (amount and %), Stat Delivery (hours) and HS code are ignored (decided 2026-12-06). Packages-in-exam-table, calibration and stock flags are out of scope for now. The field-by-field mapping is in `docs/exam-setup/README.md` §16.3.
 
 ---
 

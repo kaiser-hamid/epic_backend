@@ -3,7 +3,9 @@
 namespace Modules\Shared\TestCatalog\Database\Factories;
 
 use Illuminate\Database\Eloquent\Factories\Factory;
+use Modules\Shared\TestCatalog\Enums\ConsumableRole;
 use Modules\Shared\TestCatalog\Enums\DiscountGroup;
+use Modules\Shared\TestCatalog\Enums\NeedleRequirement;
 use Modules\Shared\TestCatalog\Enums\TestItemKind;
 use Modules\Shared\TestCatalog\Models\Department;
 use Modules\Shared\TestCatalog\Models\TestItem;
@@ -88,6 +90,38 @@ final class TestItemFactory extends Factory
             'discount_rate_bp' => 0,
             'urgent_min_lines' => $minLines,
             'urgent_max_lines' => $maxLines,
+        ]);
+    }
+
+    /**
+     * A needle, tube or container of the Lab charge department, never discounted.
+     */
+    public function consumable(ConsumableRole $role): self
+    {
+        return $this->state([
+            'department_id' => DepartmentFactory::new()->charge(),
+            'kind' => TestItemKind::Consumable,
+            'consumable_role' => $role,
+            'discount_group' => null,
+            'discount_rate_bp' => 0,
+        ]);
+    }
+
+    /**
+     * How the exam's sample is collected: its container (shared on a bill by the same department's exams with the
+     * same container, unless `$individually`), its needle and how many times it is drawn.
+     */
+    public function collection(
+        ?TestItem $container,
+        NeedleRequirement $needle = NeedleRequirement::Shared,
+        bool $individually = false,
+        int $count = 1,
+    ): self {
+        return $this->state([
+            'container_item_id' => $container?->id,
+            'needle' => $needle,
+            'collect_individually' => $individually,
+            'collection_count' => $count,
         ]);
     }
 

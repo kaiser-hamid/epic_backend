@@ -2,6 +2,7 @@
 
 namespace Modules\Shared\Billing\Actions;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -13,6 +14,7 @@ use Modules\Shared\Auth\Models\User;
 use Modules\Shared\Billing\Contracts\InvoiceTestTypeHandler;
 use Modules\Shared\Billing\Data\CreateInvoiceData;
 use Modules\Shared\Billing\Data\DiscountReferenceEntry;
+use Modules\Shared\Billing\Data\InvoiceItemData;
 use Modules\Shared\Billing\Data\IssuedInvoice;
 use Modules\Shared\Billing\Data\IssuedInvoiceLine;
 use Modules\Shared\Billing\Data\PricedInvoice;
@@ -22,6 +24,8 @@ use Modules\Shared\Billing\Enums\DiscountApprovalStatus;
 use Modules\Shared\Billing\Enums\PaymentMethod;
 use Modules\Shared\Billing\Enums\PaymentStatus;
 use Modules\Shared\Billing\Events\OnlineInvoiceIssued;
+use Modules\Shared\Billing\Exceptions\CollectionItemMissing;
+use Modules\Shared\Billing\Exceptions\CollectionItemsMismatch;
 use Modules\Shared\Billing\Exceptions\DiscountPolicyNotAllowed;
 use Modules\Shared\Billing\Exceptions\DiscountReferenceNotFound;
 use Modules\Shared\Billing\Exceptions\DueNotAllowed;
@@ -32,7 +36,9 @@ use Modules\Shared\Billing\Exceptions\PatientTypeInactive;
 use Modules\Shared\Billing\Exceptions\UrgentDeliveryMismatch;
 use Modules\Shared\Billing\Models\Billing;
 use Modules\Shared\Billing\Queries\ShowInvoice;
+use Modules\Shared\Billing\Services\CollectionItemsResolver;
 use Modules\Shared\Billing\Services\DiscountReferenceDirectory;
+use Modules\Shared\Billing\Services\InfantRule;
 use Modules\Shared\Billing\Services\InvoiceNumber;
 use Modules\Shared\Billing\Services\InvoicePricer;
 use Modules\Shared\Branch\Contracts\CurrentBranch;
@@ -61,6 +67,8 @@ use Spatie\LaravelData\Data;
  * - Exam lines get their delivery time (urgent hours when urgent). The bill's delivery time is the one sent, else the
  *   earliest exam line's; a bill whose lines have none needs one sent. Urgent lines must match the bill's urgent
  *   delivery item (`URGENT_DELIVERY_MISMATCH`).
+ * - The needle and container lines (added on the form with Add Vacuette) must be exactly the ones the tests need
+ *   (the butterfly needle for a patient under 1 year), else `COLLECTION_ITEMS_MISMATCH`: saving never adds them.
  * - For each test type with a `process` line on the bill whose module has a handler (Blood Bank), that handler
  *   validates its own fields first and opens its record from the saved bill, given all of that test type's lines,
  *   in the same transaction: the bill and the record exist together or not at all.
@@ -85,6 +93,8 @@ final class CreateInvoice
         private readonly iterable $testTypeHandlers,
         private readonly IdempotencyGuard $idempotency,
         private readonly DiscountReferenceDirectory $discountReferences,
+        private readonly InfantRule $infantRule,
+        private readonly CollectionItemsResolver $collectionItems,
     ) {}
 
     /**
@@ -97,6 +107,8 @@ final class CreateInvoice
      * @throws InvoiceNoTaken
      * @throws PaidAmountExceedsPayable
      * @throws UrgentDeliveryMismatch
+     * @throws CollectionItemMissing
+     * @throws CollectionItemsMismatch
      * @throws ValidationException
      * @throws IdempotencyKeyMismatch
      * @throws RequestInProgress
@@ -125,6 +137,8 @@ final class CreateInvoice
      * @throws InvoiceNoTaken
      * @throws PaidAmountExceedsPayable
      * @throws UrgentDeliveryMismatch
+     * @throws CollectionItemMissing
+     * @throws CollectionItemsMismatch
      * @throws ValidationException
      */
     private function create(User $actor, CreateInvoiceData $data, Branch $branch): Billing
@@ -143,6 +157,8 @@ final class CreateInvoice
             $data->customDiscountAmount,
             $data->customDiscountRateBp,
         );
+
+        $this->ensureCollectionItems($data, $priced);
 
         if ($priced->discountPolicy?->is_custom && $priced->customDiscount === null) {
             throw ValidationException::withMessages(['custom_discount_amount' => 'Enter the discount amount or percent.']);
@@ -323,6 +339,40 @@ final class CreateInvoice
         }
 
         return $billing;
+    }
+
+    /**
+     * The bill's needle and container lines are the ones its tests need.
+     *
+     * @throws CollectionItemMissing
+     * @throws CollectionItemsMismatch
+     */
+    private function ensureCollectionItems(CreateInvoiceData $data, PricedInvoice $priced): void
+    {
+        $lines = array_map(
+            fn (InvoiceItemData $item): array => ['item' => $priced->testItems[$item->testItemId], 'quantity' => $item->quantity],
+            $data->items,
+        );
+
+        if (! $this->collectionItems->matches($lines, $this->forInfant($data))) {
+            throw new CollectionItemsMismatch;
+        }
+    }
+
+    /**
+     * Whether the patient is under 1 year today, so the bill's needle is the butterfly one.
+     */
+    private function forInfant(CreateInvoiceData $data): bool
+    {
+        $today = CarbonImmutable::today();
+
+        if ($data->patient !== null) {
+            return $this->infantRule->applies($data->patient->ageYears, $data->patient->dateOfBirth, $today);
+        }
+
+        $patient = PatientMaster::query()->findOrFail($data->patientId);
+
+        return $this->infantRule->applies($patient->age_years, $patient->date_of_birth, $today);
     }
 
     /**

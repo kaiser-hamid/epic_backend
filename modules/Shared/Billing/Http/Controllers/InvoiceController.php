@@ -7,14 +7,17 @@ use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Modules\Shared\Billing\Actions\CreateInvoice;
 use Modules\Shared\Billing\Actions\PreviewInvoice;
 use Modules\Shared\Billing\Actions\PrintInvoice;
+use Modules\Shared\Billing\Data\CollectionItemsData;
 use Modules\Shared\Billing\Data\CreateInvoiceData;
 use Modules\Shared\Billing\Data\PrintInvoiceData;
 use Modules\Shared\Billing\Data\QuoteInvoiceData;
+use Modules\Shared\Billing\Http\Resources\CollectionItemResource;
 use Modules\Shared\Billing\Http\Resources\InvoiceQuoteResource;
 use Modules\Shared\Billing\Http\Resources\InvoiceResource;
 use Modules\Shared\Billing\Models\Billing;
 use Modules\Shared\Billing\Queries\ListInvoices;
 use Modules\Shared\Billing\Queries\QuoteInvoice;
+use Modules\Shared\Billing\Queries\ResolveCollectionItems;
 use Modules\Shared\Billing\Queries\ShowInvoice;
 use Modules\Shared\Printing\Data\PdfDocument;
 
@@ -27,6 +30,7 @@ final class InvoiceController
         private readonly QuoteInvoice $quoteInvoice,
         private readonly PrintInvoice $printInvoice,
         private readonly PreviewInvoice $previewInvoice,
+        private readonly ResolveCollectionItems $resolveCollectionItems,
     ) {}
 
     public function index(Request $request): AnonymousResourceCollection
@@ -45,6 +49,11 @@ final class InvoiceController
     public function quote(QuoteInvoiceData $data): InvoiceQuoteResource
     {
         return InvoiceQuoteResource::make($this->quoteInvoice->get($data));
+    }
+
+    public function collectionItems(CollectionItemsData $data): AnonymousResourceCollection
+    {
+        return CollectionItemResource::collection($this->resolveCollectionItems->get($data));
     }
 
     public function show(Billing $billing): InvoiceResource

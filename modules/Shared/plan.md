@@ -11,7 +11,7 @@ Source: `brief.md` (scope) and `CLAUDE.md` / `README.md` (conventions). **[Qn]**
 | 3. HN cards and corporate clients | Not started, needs re-scoping (HN Card is disabled and Corporate stores no company code since Phase 4b) |
 | 4. Bill lines | **Built** (2026-12-05). Consumables per exam were moved out to "Next: consumables per exam". |
 | 4b. Discount update, approval, partial online payment | **Built** (2026-12-05, see `task.md`; EPRS side is its Phase 5d) |
-| Next: consumables per exam | Not started; the user builds it after Phase 4 |
+| Next: consumables per exam | **Built** (2026-12-06): needles and containers from per-exam collection settings, see below |
 | Discount references dashboard (Config > Marketing) | **Built** (2026-12-06, see `task.md`); the admin discount report by reference moves to Phase 7 |
 | 5. Payment methods and online invoices | **Built** (as built differs from the plan, see Phase 5) |
 | 6. Corporate health packages | Not started |
@@ -120,10 +120,10 @@ Goal: a bill is raised under a patient type (enum) with that type's conditional 
 
 ## Phase 2: Catalog admin (exam setup, billing scope)
 
-Goal: staff maintain the catalog and the discount table through the API. The item fields themselves (`short_name`, `kind`, delivery hours, `gender`, the urgent line range) and `sh_test_item_consumables` with their seeds are built in Phase 4, which needs them first.
+Goal: staff maintain the catalog and the discount table through the API. The item fields themselves (`short_name`, `kind`, delivery hours, `gender`, the urgent line range, `old_rate`, `vat_rate_bp` and the collection settings) and the needle/container seeds are already built (Phase 4 and "consumables per exam").
 
-- API (`/api/catalog/...`, `sh.test_item.manage`, `sh.department.manage`, `sh.discount_policy.manage`): test items (with their consumable links), departments and rooms, and the discount table (edit a policy's rates, activate/deactivate), all audit-logged.
-- Rules: an `urgent_delivery` item needs `urgent_min_lines`; a consumable link must point to a `consumable` item; an exam can't link itself.
+- API (`/api/catalog/...`, `sh.test_item.manage`, `sh.department.manage`, `sh.discount_policy.manage`): test items (with their collection settings), departments and rooms, and the discount table (edit a policy's rates, activate/deactivate), all audit-logged.
+- Rules: an `urgent_delivery` item needs `urgent_min_lines`; an exam's `container_item_id` must point to an active `consumable` item with role `container`; `consumable_role` only on consumables; at most one active `needle` and one active `child_needle` item.
 - Tests: the two rules above; permission refusals.
 
 ## Phase 3: HN cards and corporate clients
@@ -267,17 +267,18 @@ Config > Marketing, per "Decisions taken (2026-12-06, discount references dashbo
 - `CreateDiscountReference`, `UpdateDiscountReference`, `DeleteDiscountReference` (audited `discount_reference.created|updated|deleted`); `DiscountReferenceAttributes` checks the code and kind against the list.
 - The admin discount report by reference (grouping bills on `discount_reference_type` / `_id`) is part of Phase 7.
 
-## Next: consumables per exam (after Phase 4; the user builds it)
+## Next: consumables per exam (built 2026-12-06)
 
-Brief §7, configured per exam (decided 2026-12-05). Phase 4 leaves the hooks ready: the `consumable` item kind, rounding and print rules that already skip non-test lines.
+Brief §7, reworked after the lab visit (decided 2026-12-06; full rules and the legacy field mapping in `docs/exam-setup/README.md` §16). It replaces the planned `sh_test_item_consumables` link list, which could not express "one tube per department and tube type".
 
 | Change | Detail |
 |---|---|
-| `sh_test_item_consumables` (new) | `test_item_id` (the exam), `consumable_item_id`, `quantity`, `charge_per` (`ConsumableChargePer`: `exam` = per exam line, `bill` = once per bill, e.g. the needle), `is_active`. Mirrors the legacy Default Service tab. Grouping rules (one tube for several tests, child needle, several collections) come with the Pathology module. |
-| Seeds | Needle `NDL01` (per bill) and the tubes/containers (EDTA, Clot Activator, Sodium Citrate, Lithium Heparin, Sterile Container) as `consumable` items, non-discountable; links for the demo lab items by department. |
-| Pricing | When the bill is priced (quote and save), each exam line adds its active links: `exam` links × the line's quantity, `bill` links once per bill. Lines of the same consumable merge into one line with the summed quantity (`sh_billing_items` stays unique per item). The lines are flagged `is_auto_added`. |
-| Rules | The client never sends consumables: one in `items` is refused, and staff can't remove an auto-added one. Consumables are not discountable, take no rounding share and no delivery time or status, and print on the Customer Copy only. `test-items/lookup` doesn't return them. |
-| Tests | Per exam and per bill, merged; a consumable sent by the client is refused. |
+| `sh_test_items` columns (migration edited in place) | `old_rate`, `vat_rate_bp` (nullable, stored only). Exams: `container_item_id`, `collect_individually`, `needle` (`NeedleRequirement`: `none` / `shared` / `separate`), `collection_count`. Consumables: `consumable_role` (`ConsumableRole`: `container` / `needle` / `child_needle`; a partial unique index allows one active item per needle role). |
+| Seeds | `CollectionItemSeeder` (before `TestItemSeeder`): `NDL01` needle, `NDL02` butterfly needle, `CNT01`–`CNT06` tubes/containers, under `SERV`, never discounted, demo rates. `TestItemSeeder` gives the demo exams a container and needle per department, with exceptions per exam (citrate tests, glucose, 2 Hours ABF, OGTT, ABG, blood culture). |
+| Add Vacuette | `POST /api/billing/invoices/collection-items` (`ResolveCollectionItems`, `sh.billing.create`): takes `items` and `patient_id`, or the new patient's `patient_date_of_birth` / `patient_age_years`, and returns the needle and container items (test item shape plus `quantity`). The form puts them on the bill. `CollectionItemsResolver` decides them. Needles: one for all `shared` exams, plus `collection_count` per `separate` exam, plus one per extra draw. Containers: one per department + container type, plus one per extra draw; `collect_individually` exams take `collection_count` of their own. The butterfly needle replaces the needle for a patient under 1 year (`InfantRule`). One entry per item with the total quantity, needle first. `item_kind = consumable` marks the lines. |
+| Quote and save | The quote prices the consumable lines sent like any line (never discounted). Save (`CreateInvoice`) refuses a bill whose consumable lines are not exactly the needed ones (`COLLECTION_ITEMS_MISMATCH`, 422); it never adds them. |
+| Rules | A missing needle or container item refuses Add Vacuette and save (`COLLECTION_ITEM_MISSING`, 409). Not discountable, rounding only as a last resort, no delivery time or status. They print at the bottom of the Customer Copy only. `test-items/lookup` doesn't return them. Invoice lines are returned in bill order. |
+| Tests | `modules/Shared/Tests/Feature/Billing/CollectionItemsTest.php`. |
 
 ## Phase 5: Payment methods and online invoices (built)
 

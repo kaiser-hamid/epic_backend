@@ -31,6 +31,10 @@ use Modules\Shared\TestCatalog\Models\TestItem;
  * It also times each exam line (normal or urgent hours after `billedAt`), proposes the bill's delivery time (the
  * earliest exam line's) unless the user picked one, and checks the urgent lines against the urgent delivery item.
  * Only exam lines may be urgent, and an urgent delivery item is billed once.
+ *
+ * Needles and containers (`consumable` lines) come from the form's Add Vacuette (`ResolveCollectionItems`) and are
+ * priced like any line, but never discounted and with no delivery time. Whether they match the tests is checked on
+ * save (`CreateInvoice`), not here, so the quote prices what the form shows.
  */
 final class InvoicePricer
 {
@@ -84,7 +88,7 @@ final class InvoicePricer
                 rate: $testItem->rate,
                 kind: $testItem->kind,
                 discountGroup: $testItem->discount_group,
-                itemDiscountRateBp: $testItem->discount_rate_bp,
+                itemDiscountRateBp: $testItem->kind === TestItemKind::Consumable ? 0 : $testItem->discount_rate_bp,
             );
         }
 

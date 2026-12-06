@@ -11,8 +11,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Modules\Shared\Patient\Enums\Gender;
 use Modules\Shared\TestCatalog\Database\Factories\TestItemFactory;
+use Modules\Shared\TestCatalog\Enums\ConsumableRole;
 use Modules\Shared\TestCatalog\Enums\DepartmentKind;
 use Modules\Shared\TestCatalog\Enums\DiscountGroup;
+use Modules\Shared\TestCatalog\Enums\NeedleRequirement;
 use Modules\Shared\TestCatalog\Enums\TestItemKind;
 use Modules\Shared\TestCatalog\Enums\TestType;
 
@@ -22,8 +24,9 @@ use Modules\Shared\TestCatalog\Enums\TestType;
  */
 #[Table('sh_test_items')]
 #[Fillable([
-    'department_id', 'code', 'name', 'short_name', 'kind', 'department_name', 'discount_group', 'rate', 'discount_rate_bp',
-    'normal_delivery_hours', 'urgent_delivery_hours', 'gender', 'urgent_min_lines', 'urgent_max_lines', 'is_active',
+    'department_id', 'code', 'name', 'short_name', 'kind', 'department_name', 'discount_group', 'rate', 'old_rate', 'vat_rate_bp',
+    'discount_rate_bp', 'normal_delivery_hours', 'urgent_delivery_hours', 'gender', 'urgent_min_lines', 'urgent_max_lines',
+    'container_item_id', 'collect_individually', 'needle', 'collection_count', 'consumable_role', 'is_active',
 ])]
 #[UseFactory(TestItemFactory::class)]
 final class TestItem extends Model
@@ -40,6 +43,9 @@ final class TestItem extends Model
             'kind' => TestItemKind::class,
             'discount_group' => DiscountGroup::class,
             'gender' => Gender::class,
+            'needle' => NeedleRequirement::class,
+            'consumable_role' => ConsumableRole::class,
+            'collect_individually' => 'boolean',
             'is_active' => 'boolean',
         ];
     }
