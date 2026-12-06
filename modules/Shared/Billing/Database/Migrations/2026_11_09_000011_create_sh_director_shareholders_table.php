@@ -7,8 +7,8 @@ use Illuminate\Support\Facades\Schema;
 /**
  * Directors and shareholders (`kind`: `DirectorShareholderKind`), the discount reference of the three Director &
  * Shareholder policies (`DiscountReferenceType::DirectorShareholder`, morph alias `sh.director_shareholder`): a unique
- * code (upper case, kept by deleted rows too) and the name the bill shows. Kept by the marketing team under
- * Config > Marketing; only an active one can be picked on a bill.
+ * generated code (`DSH0001`: the list's three-letter prefix and a four-digit counter; kept by deleted rows) and the
+ * name the bill shows. Kept by the marketing team under Config > Marketing; only an active one can be picked on a bill.
  */
 return new class extends Migration
 {

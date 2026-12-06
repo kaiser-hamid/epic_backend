@@ -19,7 +19,7 @@ use Modules\Shared\Billing\Services\DiscountReferenceAttributes;
 
 /**
  * Edits an entry of a Config > Marketing list, its status included: a deactivated entry can no longer be picked on a
- * bill. Bills already saved keep the code and name they were billed with.
+ * bill. The code never changes. Bills already saved keep the code and name they were billed with.
  */
 final class UpdateDiscountReference
 {
@@ -37,7 +37,7 @@ final class UpdateDiscountReference
         DiscountReferenceData $data,
     ): Corporate|Lab|Vendor|SisterConcern|DirectorShareholder|SpecialDoctorWard {
         return DB::transaction(function () use ($list, $record, $data): Corporate|Lab|Vendor|SisterConcern|DirectorShareholder|SpecialDoctorWard {
-            $record->fill($this->attributes->columns($list, $data, $record));
+            $record->fill($this->attributes->columns($list, $data));
             $changes = $record->getDirty();
 
             if ($changes !== []) {

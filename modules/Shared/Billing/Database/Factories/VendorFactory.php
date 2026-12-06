@@ -20,7 +20,7 @@ final class VendorFactory extends Factory
     public function definition(): array
     {
         return [
-            'code' => fake()->unique()->bothify('VEN###'),
+            'code' => fake()->unique()->numerify('VEN####'),
             'name' => fake()->company().' Supplies',
             'is_active' => true,
         ];

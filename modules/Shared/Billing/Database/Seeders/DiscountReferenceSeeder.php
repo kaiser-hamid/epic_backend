@@ -14,7 +14,8 @@ use Modules\Shared\Billing\Models\Vendor;
 
 /**
  * Sample rows of every Config > Marketing list, for development only: the marketing team keeps the real ones. EHCL
- * employees are the staff accounts, seeded with the users. Matched on code; re-running leaves an edited row alone.
+ * employees are the staff accounts, seeded with the users. Codes follow the generated format (`COR0001`); entries added
+ * on the screen skip them (`DiscountReferenceCode`). Matched on code; re-running leaves an edited row alone.
  */
 final class DiscountReferenceSeeder extends Seeder
 {
@@ -23,21 +24,21 @@ final class DiscountReferenceSeeder extends Seeder
      */
     private const array LISTS = [
         Corporate::class => [
-            'COR001' => 'Sample Steels Ltd.',
-            'COR002' => 'Sample Shipping Ltd.',
+            'COR0001' => 'Sample Steels Ltd.',
+            'COR0002' => 'Sample Shipping Ltd.',
         ],
         Lab::class => [
-            'LAB001' => 'Chattogram Diagnostic Lab',
-            'LAB002' => 'Panchlaish Pathology Centre',
-            'LAB003' => 'Agrabad Medical Lab',
+            'LAB0001' => 'Chattogram Diagnostic Lab',
+            'LAB0002' => 'Panchlaish Pathology Centre',
+            'LAB0003' => 'Agrabad Medical Lab',
         ],
         Vendor::class => [
-            'VEN001' => 'Medi Supplies Ltd.',
-            'VEN002' => 'Clean Care Services',
+            'VEN0001' => 'Medi Supplies Ltd.',
+            'VEN0002' => 'Clean Care Services',
         ],
         SisterConcern::class => [
-            'SC001' => 'Epic Properties Ltd.',
-            'SC002' => 'Epic Pharma Ltd.',
+            'SCN0001' => 'Epic Properties Ltd.',
+            'SCN0002' => 'Epic Pharma Ltd.',
         ],
     ];
 
@@ -45,17 +46,17 @@ final class DiscountReferenceSeeder extends Seeder
      * @var array<string, array{0: DirectorShareholderKind, 1: string}> code => kind, name
      */
     private const array DIRECTOR_SHAREHOLDERS = [
-        'DS001' => [DirectorShareholderKind::Director, 'Sample Director'],
-        'DS002' => [DirectorShareholderKind::Shareholder, 'Sample Shareholder'],
+        'DSH0001' => [DirectorShareholderKind::Director, 'Sample Director'],
+        'DSH0002' => [DirectorShareholderKind::Shareholder, 'Sample Shareholder'],
     ];
 
     /**
      * @var array<string, array{0: SpecialDoctorWardKind, 1: string}> code => kind, name
      */
     private const array SPECIAL_DOCTOR_WARDS = [
-        'SDW001' => [SpecialDoctorWardKind::Doctor, 'Dr. Sample Physician'],
-        'SDW002' => [SpecialDoctorWardKind::Ward, 'Medical Ward 5 (CMCH)'],
-        'SDW003' => [SpecialDoctorWardKind::Ward, 'Surgery Ward 2 (CMCH)'],
+        'SDW0001' => [SpecialDoctorWardKind::Doctor, 'Dr. Sample Physician'],
+        'SDW0002' => [SpecialDoctorWardKind::Ward, 'Medical Ward 5 (CMCH)'],
+        'SDW0003' => [SpecialDoctorWardKind::Ward, 'Surgery Ward 2 (CMCH)'],
     ];
 
     public function run(): void

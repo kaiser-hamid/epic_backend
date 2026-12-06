@@ -20,7 +20,7 @@ final class LabFactory extends Factory
     public function definition(): array
     {
         return [
-            'code' => fake()->unique()->bothify('LAB###'),
+            'code' => fake()->unique()->numerify('LAB####'),
             'name' => fake()->company().' Lab',
             'is_active' => true,
         ];

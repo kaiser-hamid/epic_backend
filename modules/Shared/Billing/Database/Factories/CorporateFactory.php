@@ -20,7 +20,7 @@ final class CorporateFactory extends Factory
     public function definition(): array
     {
         return [
-            'code' => fake()->unique()->bothify('COR###'),
+            'code' => fake()->unique()->numerify('COR####'),
             'name' => fake()->company().' Ltd.',
             'is_active' => true,
         ];

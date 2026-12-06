@@ -91,6 +91,24 @@ enum DiscountReferenceType: string
     }
 
     /**
+     * The three letters a Config > Marketing list's generated codes start with (`COR0001`, `DiscountReferenceCode`).
+     *
+     * @throws LogicException for Staff, whose code is the employee id
+     */
+    public function codePrefix(): string
+    {
+        return match ($this) {
+            self::Staff => throw new LogicException('Staff accounts are not a marketing list.'),
+            self::Corporate => 'COR',
+            self::Lab => 'LAB',
+            self::Vendor => 'VEN',
+            self::SisterConcern => 'SCN',
+            self::DirectorShareholder => 'DSH',
+            self::SpecialDoctorWard => 'SDW',
+        };
+    }
+
+    /**
      * The model of a Config > Marketing list (every type but Staff, whose records are the staff accounts).
      *
      * @return class-string<Corporate|Lab|Vendor|SisterConcern|DirectorShareholder|SpecialDoctorWard>

@@ -5,9 +5,10 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Partner labs, the discount reference of the Lab to Lab policy (`DiscountReferenceType::Lab`, morph alias `sh.lab`):
- * a unique code (upper case, kept by deleted rows too) and the name the bill shows. Kept by the marketing team under
- * Config > Marketing; only an active lab can be picked on a bill.
+ * Partner labs, the discount reference of the Lab to Lab policy (`DiscountReferenceType::Lab`, morph alias `sh.lab`): a
+ * unique generated code (`LAB0001`: the list's three-letter prefix and a four-digit counter; kept by deleted rows) and
+ * the name the bill shows. Kept by the marketing team under Config > Marketing; only an active lab can be picked on a
+ * bill.
  */
 return new class extends Migration
 {

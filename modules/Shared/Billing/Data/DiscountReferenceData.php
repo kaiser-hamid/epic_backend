@@ -9,9 +9,9 @@ use Spatie\LaravelData\Data;
 use Spatie\LaravelData\Mappers\SnakeCaseMapper;
 
 /**
- * An entry of a Config > Marketing list (`POST` / `PUT marketing/{list}[/{id}]`), all fields every time.
+ * An entry of a Config > Marketing list (`POST` / `PUT marketing/{list}[/{id}]`), all fields every time. The code is
+ * not sent: it is generated on create (`DiscountReferenceCode`) and never changes.
  *
- * - `code`: letters, digits, `-`, `_`, `/`; stored in upper case, unique within the list (deleted entries included).
  * - `kind`: required on the lists with kinds (directors & shareholders: `director` / `shareholder`; special doctors &
  *   wards: `doctor` / `ward`), refused on the others; checked by `DiscountReferenceAttributes`.
  * - `phone`: a mobile or a landline number.
@@ -21,8 +21,6 @@ use Spatie\LaravelData\Mappers\SnakeCaseMapper;
 final class DiscountReferenceData extends Data
 {
     public function __construct(
-        #[Max(30), Regex('/^[A-Za-z0-9][A-Za-z0-9\-_\/]*$/')]
-        public string $code,
         #[Max(150)]
         public string $name,
         public bool $isActive,

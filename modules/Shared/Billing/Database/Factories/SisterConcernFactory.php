@@ -20,7 +20,7 @@ final class SisterConcernFactory extends Factory
     public function definition(): array
     {
         return [
-            'code' => fake()->unique()->bothify('SC###'),
+            'code' => fake()->unique()->numerify('SCN####'),
             'name' => 'Epic '.fake()->company(),
             'is_active' => true,
         ];

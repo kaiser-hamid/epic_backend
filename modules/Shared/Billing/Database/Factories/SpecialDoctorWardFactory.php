@@ -22,7 +22,7 @@ final class SpecialDoctorWardFactory extends Factory
     {
         return [
             'kind' => SpecialDoctorWardKind::Doctor,
-            'code' => fake()->unique()->bothify('SDW###'),
+            'code' => fake()->unique()->numerify('SDW####'),
             'name' => 'Dr. '.fake()->name(),
             'is_active' => true,
         ];

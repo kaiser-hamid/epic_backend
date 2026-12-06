@@ -22,7 +22,7 @@ final class DirectorShareholderFactory extends Factory
     {
         return [
             'kind' => DirectorShareholderKind::Shareholder,
-            'code' => fake()->unique()->bothify('DS###'),
+            'code' => fake()->unique()->numerify('DSH####'),
             'name' => fake()->name(),
             'is_active' => true,
         ];
