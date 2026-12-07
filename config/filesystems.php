@@ -47,6 +47,31 @@ return [
             'report' => false,
         ],
 
+        /*
+         * Every file the ERP keeps (e.g. the photo of a bill's document). `sh_files` records each by its path
+         * relative to this disk, never by URL, so the whole directory can move to another server or disk: copy it,
+         * then point FILES_DRIVER / FILES_ROOT / FILES_URL (and the AWS_* keys for an S3 or S3-compatible server) at
+         * the new place. The files are public.
+         *
+         * - local (default): storage/app/public/files, served at APP_URL/storage/files after
+         *   `php artisan storage:link`.
+         * - s3: FILES_ROOT is the key prefix in the bucket (may be empty), FILES_URL the bucket's public base URL
+         *   (the prefix is added), and the bucket must allow public reads. Needs `league/flysystem-aws-s3-v3`.
+         */
+        'files' => [
+            'driver' => env('FILES_DRIVER', 'local'),
+            'root' => env('FILES_ROOT', storage_path('app/public/files')),
+            'url' => env('FILES_URL', rtrim(env('APP_URL', 'http://localhost'), '/').'/storage/files'),
+            'key' => env('AWS_ACCESS_KEY_ID'),
+            'secret' => env('AWS_SECRET_ACCESS_KEY'),
+            'region' => env('AWS_DEFAULT_REGION'),
+            'bucket' => env('AWS_BUCKET'),
+            'endpoint' => env('AWS_ENDPOINT'),
+            'use_path_style_endpoint' => env('AWS_USE_PATH_STYLE_ENDPOINT', false),
+            'throw' => true,
+            'report' => false,
+        ],
+
         's3' => [
             'driver' => 's3',
             'key' => env('AWS_ACCESS_KEY_ID'),

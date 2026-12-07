@@ -177,10 +177,10 @@ The cashier adds the needles and tubes with **Add Vacuette**, worked out from ea
 - **Butterfly needle:** replaces the normal needle for a patient **under 1 year**.
 - **Tube / container:** exams of the **same department** with the **same tube type** share one tube. Different departments get separate tubes even of the same type. Some exams always get their own tube, and each extra draw of a timed test gets its own.
 - **Print:** at the bottom of the Customer Copy only.
-- **Add Vacuette** (button left of Cancel): puts the needle and tube lines on the bill, replacing any already there, so the total shows them before saving. Press it again after changing the tests.
+- **Add Vacuette** (next to Add test): puts the needle and tube lines on the bill, replacing any already there, so the total shows them before saving. Press it again after changing the tests.
 - **Save:** checks the bill carries exactly the needles and tubes its tests need. If not, it asks to add the vacuette again and saves nothing; it never adds them itself.
 
-They are never discounted. **Capture Doc** (next to Add Vacuette) is disabled for now; the feature comes later.
+They are never discounted. **Capture Doc** (before Clear) photographs the bill's document (prescription / requisition) with the webcam. Every bill needs the photo: it is posted with the bill as `document` (multipart), kept on the `files` disk, recorded in `sh_files` and referenced by `sh_billing.document_file_id`.
 
 ---
 

@@ -1,5 +1,7 @@
 <?php
 
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Modules\Shared\Audit\Enums\AuditAction;
@@ -18,6 +20,7 @@ use Modules\Shared\Billing\Models\SpecialDoctorWard;
 use Modules\Shared\Billing\Models\Vendor;
 use Modules\Shared\Branch\Models\Branch;
 use Modules\Shared\Doctor\Models\Doctor;
+use Modules\Shared\Files\Models\StoredFile;
 use Modules\Shared\Patient\Models\PatientMaster;
 use Modules\Shared\Rbac\Enums\SharedPermission;
 use Modules\Shared\TestCatalog\Enums\DiscountGroup;
@@ -40,6 +43,7 @@ function createInvoice(TestCase $test, array $payload): TestResponse
 {
     return signInToBranch($test, $test->cashier, $test->branch)->postJson('/api/billing/invoices', [
         'idempotency_key' => (string) Str::uuid(),
+        'document' => billDocument(),
         'patient_type' => 'general',
         'delivery_at' => now()->toIso8601String(),
         'paid_amount' => 0,
@@ -98,6 +102,7 @@ it('keeps a separate invoice counter for each branch', function () {
     signInToBranch($this, $this->cashier, $otherBranch)
         ->postJson('/api/billing/invoices', [
             'idempotency_key' => (string) Str::uuid(),
+            'document' => billDocument(),
             'patient_type' => 'general',
             'delivery_at' => now()->toIso8601String(),
             'paid_amount' => 0,
@@ -139,8 +144,21 @@ it('returns 422 VALIDATION_FAILED for an invalid bill', function (Closure $paylo
         ->assertJson(['code' => 'VALIDATION_FAILED'])
         ->assertJsonValidationErrors([$field]);
 
-    expect(Billing::count())->toBe(0);
+    expect(Billing::count())->toBe(0)
+        ->and(Storage::disk(StoredFile::DISK)->allFiles())->toBeEmpty();
 })->with([
+    'no photo of the document' => [fn () => [
+        'patient_id' => PatientMaster::factory()->create()->id,
+        'items' => [['test_item_id' => TestItem::factory()->create()->id]],
+        'referral' => ['is_self_referral' => true],
+        'document' => null,
+    ], 'document'],
+    'a document that is not an image' => [fn () => [
+        'patient_id' => PatientMaster::factory()->create()->id,
+        'items' => [['test_item_id' => TestItem::factory()->create()->id]],
+        'referral' => ['is_self_referral' => true],
+        'document' => UploadedFile::fake()->create('notes.pdf', 20, 'application/pdf'),
+    ], 'document'],
     'neither patient nor patient_id' => [fn () => [
         'items' => [['test_item_id' => TestItem::factory()->create()->id]],
         'referral' => ['is_self_referral' => true],
@@ -238,6 +256,57 @@ it('saves a bill mixing Lab and Blood Bank items, each line keeping its own test
         ->assertJsonPath('data.items.1.test_type', 'blood_bank');
 });
 
+it('keeps the photo of the bill\'s document on the files disk, recorded in sh_files by its path', function () {
+    $this->travelTo(now()->setDate(2026, 10, 29)->setTime(11, 0));
+
+    $response = createInvoice($this, [
+        'patient_id' => PatientMaster::factory()->create()->id,
+        'items' => [['test_item_id' => TestItem::factory()->create()->id]],
+        'referral' => ['is_self_referral' => true],
+    ])->assertCreated();
+
+    $document = StoredFile::sole();
+
+    expect(Billing::sole()->document_file_id)->toBe($document->id)
+        ->and($document->path)->toStartWith('billing/documents/2026/10/')->toEndWith('.jpg')
+        ->and($document->mime_type)->toBe('image/jpeg')
+        ->and($document->uploaded_by)->toBe($this->cashier->id);
+    Storage::disk(StoredFile::DISK)->assertExists($document->path);
+    $response->assertJsonPath('data.document_url', Storage::disk(StoredFile::DISK)->url($document->path));
+});
+
+it('saves a bill posted as multipart form data, the way the bill form sends it with its photo', function () {
+    enableModulesIn($this->branch, 'blood-bank');
+    $lab = TestItem::factory()->create();
+    $bloodBank = TestItem::factory()->bloodBank()->create();
+
+    // Every value arrives as a string: booleans as 1 / 0, and an empty optional as "" (null after the middleware).
+    signInToBranch($this, $this->cashier, $this->branch)
+        ->withHeader('Accept', 'application/json')
+        ->post('/api/billing/invoices', [
+            'idempotency_key' => (string) Str::uuid(),
+            'patient' => ['title' => '', 'name' => 'Rahim Uddin', 'age_years' => '40', 'phone' => '', 'address' => ''],
+            'items' => [
+                ['test_item_id' => (string) $lab->id, 'quantity' => '1'],
+                ['test_item_id' => (string) $bloodBank->id, 'quantity' => '1'],
+            ],
+            'referral' => ['is_self_referral' => '1', 'remark' => ''],
+            'patient_type' => 'general',
+            'remarks' => '',
+            'delivery_at' => now()->toIso8601String(),
+            'payment_method' => 'cash',
+            'paid_amount' => '0',
+            'test_type_details' => ['care_type' => 'out'],
+            'document' => billDocument(),
+        ])
+        ->assertCreated()
+        ->assertJsonPath('data.test_types', ['lab', 'blood_bank'])
+        ->assertJsonPath('data.remarks', null)
+        ->assertJsonPath('data.patient.name', 'Rahim Uddin');
+
+    expect(StoredFile::count())->toBe(1);
+});
+
 it('returns the bill already saved when the same form is submitted again, and refuses another user\'s key', function () {
     $payload = [
         'idempotency_key' => (string) Str::uuid(),
@@ -250,7 +319,10 @@ it('returns the bill already saved when the same form is submitted again, and re
     $first = createInvoice($this, $payload)->assertCreated();
     createInvoice($this, $payload)->assertOk()->assertJsonPath('data.id', $first->json('data.id'));
 
-    expect(Billing::count())->toBe(1)->and(PatientMaster::count())->toBe(1);
+    expect(Billing::count())->toBe(1)->and(PatientMaster::count())->toBe(1)
+        // The resubmitted photo is not stored again.
+        ->and(StoredFile::count())->toBe(1)
+        ->and(Storage::disk(StoredFile::DISK)->allFiles())->toHaveCount(1);
 
     $otherCashier = User::factory()->create();
     grantInBranch($otherCashier, $this->branch, SharedPermission::BillingCreate);
@@ -260,6 +332,7 @@ it('returns the bill already saved when the same form is submitted again, and re
             ...$payload,
             'patient_type' => 'general',
             'paid_amount' => 0,
+            'document' => billDocument(),
         ])
         ->assertConflict()
         ->assertJson(['code' => 'IDEMPOTENCY_KEY_REUSED']);
@@ -295,6 +368,10 @@ it('uses a typed vendor invoice number, which must be unused', function () {
 
     createInvoice($this, $payload())->assertCreated()->assertJsonPath('data.invoice_no', 'VND12345');
     createInvoice($this, $payload())->assertUnprocessable()->assertJson(['code' => 'INVOICE_NO_TAKEN']);
+
+    // The refused bill's photo, written before its transaction, is deleted again.
+    expect(StoredFile::count())->toBe(1)
+        ->and(Storage::disk(StoredFile::DISK)->allFiles())->toBe([StoredFile::sole()->path]);
 });
 
 it('records what was paid against the server\'s payable and when the reports will be delivered', function () {

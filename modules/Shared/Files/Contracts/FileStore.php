@@ -1,0 +1,32 @@
+<?php
+
+namespace Modules\Shared\Files\Contracts;
+
+use Illuminate\Http\UploadedFile;
+use Modules\Shared\Auth\Models\User;
+use Modules\Shared\Files\Models\StoredFile;
+
+/**
+ * Keeps uploaded files for any module on the `files` disk, recorded in `sh_files`. The record that owns a file
+ * references its `StoredFile` by id.
+ *
+ * A disk is not transactional, so a file is written first and recorded with its owner:
+ *
+ * 1. `put()` the upload once the owner has passed its checks.
+ * 2. Save the returned record in the transaction that saves the owner, and reference its id there.
+ * 3. If that transaction fails, `discard()` the file.
+ */
+interface FileStore
+{
+    /**
+     * Writes the upload under `$directory` (e.g. `billing/documents/2026/12`) with a random name keeping its
+     * extension, and returns its record, not yet saved.
+     */
+    public function put(UploadedFile $upload, string $directory, User $uploadedBy): StoredFile;
+
+    /**
+     * Deletes a `put()` file whose record was never saved. Never throws: a file it cannot delete is left behind and
+     * logged.
+     */
+    public function discard(StoredFile $file): void;
+}

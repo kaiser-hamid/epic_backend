@@ -42,6 +42,7 @@ function createOnlineInvoice(TestCase $test, array $payload = []): TestResponse
 {
     return signInToBranch($test, $test->cashier, $test->branch)->postJson('/api/billing/invoices', [
         'idempotency_key' => (string) Str::uuid(),
+        'document' => billDocument(),
         'payment_method' => 'online',
         'patient_type' => 'general',
         'patient' => ['name' => 'Rahim Uddin', 'age_years' => 40, 'phone' => '01711000000'],

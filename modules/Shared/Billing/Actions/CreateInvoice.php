@@ -43,6 +43,8 @@ use Modules\Shared\Billing\Services\InvoiceNumber;
 use Modules\Shared\Billing\Services\InvoicePricer;
 use Modules\Shared\Branch\Contracts\CurrentBranch;
 use Modules\Shared\Branch\Models\Branch;
+use Modules\Shared\Files\Contracts\FileStore;
+use Modules\Shared\Files\Models\StoredFile;
 use Modules\Shared\Patient\Actions\RegisterPatient;
 use Modules\Shared\Patient\Models\PatientMaster;
 use Modules\Shared\Support\Contracts\IdempotencyGuard;
@@ -50,6 +52,7 @@ use Modules\Shared\Support\Exceptions\IdempotencyKeyMismatch;
 use Modules\Shared\Support\Exceptions\RequestInProgress;
 use Modules\Shared\TestCatalog\Enums\TestType;
 use Spatie\LaravelData\Data;
+use Throwable;
 
 /**
  * Bills tests to a patient in the session's branch, registering the patient first when they are new.
@@ -77,9 +80,15 @@ use Spatie\LaravelData\Data;
  * - A cash bill records what was paid at the counter (`Paid` or `Due`). An online bill takes nothing there: its
  *   payment link charges the paid amount typed (`online_payable_amount`; the rest stays due) and, once saved, is
  *   texted to the patient in the background.
+ * - The photo of the bill's document (Capture Doc) is written to the `files` disk once every check has passed,
+ *   recorded in `sh_files` in the bill's transaction and referenced by `document_file_id`. If the bill is not
+ *   saved, the photo is deleted again; a resubmitted form stores no second photo.
  */
 final class CreateInvoice
 {
+    /** Where bill document photos go on the `files` disk, by billing month. */
+    private const string DOCUMENT_DIRECTORY = 'billing/documents';
+
     /**
      * @param  iterable<InvoiceTestTypeHandler>  $testTypeHandlers
      */
@@ -95,6 +104,7 @@ final class CreateInvoice
         private readonly DiscountReferenceDirectory $discountReferences,
         private readonly InfantRule $infantRule,
         private readonly CollectionItemsResolver $collectionItems,
+        private readonly FileStore $files,
     ) {}
 
     /**
@@ -121,7 +131,8 @@ final class CreateInvoice
             'sh.billing.create',
             $actor->id,
             $data->idempotencyKey,
-            Arr::except($data->toArray(), 'idempotency_key'),
+            // A retry uploads the same photo again as another temporary file: not a change of details.
+            Arr::except($data->toArray(), ['idempotency_key', 'document']),
             fn (): Billing => $this->create($actor, $data, $branch),
         );
     }
@@ -190,10 +201,22 @@ final class CreateInvoice
         $handlers = $this->handlersFor($priced->recordTestTypes());
         $details = $this->testTypeDetails($handlers, $data->testTypeDetails);
 
+        $document = $this->files->put(
+            $data->document,
+            self::DOCUMENT_DIRECTORY.'/'.$priced->billedAt->format('Y/m'),
+            $actor,
+        );
+
         try {
-            $billing = DB::transaction(fn (): Billing => $this->save($actor, $data, $branch, $priced, $reference, $handlers, $details));
+            $billing = DB::transaction(fn (): Billing => $this->save($actor, $data, $branch, $priced, $reference, $handlers, $details, $document));
         } catch (UniqueConstraintViolationException $exception) {
+            $this->files->discard($document);
+
             return $this->afterUniqueViolation($actor, $data, $exception);
+        } catch (Throwable $exception) {
+            $this->files->discard($document);
+
+            throw $exception;
         }
 
         return $this->showInvoice->get($billing);
@@ -236,10 +259,13 @@ final class CreateInvoice
         ?DiscountReferenceEntry $reference,
         array $handlers,
         array $details,
+        StoredFile $document,
     ): Billing {
         if ($data->invoiceNo !== null && Billing::withTrashed()->where('invoice_no', $data->invoiceNo)->exists()) {
             throw new InvoiceNoTaken;
         }
+
+        $document->save();
 
         $patient = $data->patient === null
             ? PatientMaster::query()->findOrFail($data->patientId)
@@ -269,6 +295,7 @@ final class CreateInvoice
             'billed_at' => $priced->billedAt,
             'delivery_at' => $priced->deliveryAt,
             'created_by' => $actor->id,
+            'document_file_id' => $document->id,
         ]);
 
         $lines = array_map(fn (PricedLine $line): array => [
@@ -322,6 +349,7 @@ final class CreateInvoice
             ],
             'items' => $lines,
             'referral' => $data->referral->toArray(),
+            'document' => $document->only(['id', 'path', 'mime_type', 'size']),
         ]);
 
         foreach ($handlers as $handler) {

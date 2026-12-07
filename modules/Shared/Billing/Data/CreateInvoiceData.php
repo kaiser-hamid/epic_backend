@@ -3,6 +3,7 @@
 namespace Modules\Shared\Billing\Data;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Http\UploadedFile;
 use Modules\Shared\Billing\Enums\PatientType;
 use Modules\Shared\Billing\Enums\PaymentMethod;
 use Modules\Shared\Patient\Data\RegisterPatientData;
@@ -12,7 +13,9 @@ use Spatie\LaravelData\Attributes\Validation\AfterOrEqual;
 use Spatie\LaravelData\Attributes\Validation\AlphaNumeric;
 use Spatie\LaravelData\Attributes\Validation\ArrayType;
 use Spatie\LaravelData\Attributes\Validation\Exists;
+use Spatie\LaravelData\Attributes\Validation\Image;
 use Spatie\LaravelData\Attributes\Validation\Max;
+use Spatie\LaravelData\Attributes\Validation\Mimes;
 use Spatie\LaravelData\Attributes\Validation\Min;
 use Spatie\LaravelData\Attributes\Validation\Prohibits;
 use Spatie\LaravelData\Attributes\Validation\RequiredWithout;
@@ -47,6 +50,9 @@ use Spatie\LaravelData\Support\Validation\ValidationContext;
  * - `payment_method`: `cash` (default) or `online`. An online bill needs the patient's phone, where its payment link
  *   is texted.
  * - `remarks`: any note about the bill.
+ * - `document`: the photo of the bill's document (prescription / requisition) taken with Capture Doc; required,
+ *   an image up to 5 MB. The form therefore posts the bill as `multipart/form-data` (Laravel bracket notation,
+ *   booleans as `1` / `0`), which validates and maps exactly like the JSON body.
  *
  * Conditionally required properties have no default value: laravel-data skips every rule of a defaulted
  * property that is missing from the payload.
@@ -72,6 +78,8 @@ final class CreateInvoiceData extends Data
         public ?string $hnCardNo,
         #[Min(0)]
         public int $paidAmount,
+        #[Image, Mimes('jpg', 'jpeg', 'png', 'webp'), Max(5_120)]
+        public UploadedFile $document,
         public PaymentMethod $paymentMethod = PaymentMethod::Cash,
         #[AfterOrEqual('today')]
         public ?CarbonImmutable $deliveryAt = null,

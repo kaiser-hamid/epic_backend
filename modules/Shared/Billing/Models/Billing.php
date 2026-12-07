@@ -22,6 +22,7 @@ use Modules\Shared\Billing\Enums\PaymentMethod;
 use Modules\Shared\Billing\Enums\PaymentStatus;
 use Modules\Shared\Billing\Policies\BillingPolicy;
 use Modules\Shared\Branch\Models\Branch;
+use Modules\Shared\Files\Models\StoredFile;
 use Modules\Shared\Patient\Models\PatientMaster;
 use Modules\Shared\TestCatalog\Enums\TestType;
 
@@ -31,7 +32,7 @@ use Modules\Shared\TestCatalog\Enums\TestType;
     'discount_reference_type', 'discount_reference_id',
     'subtotal_amount', 'discount_amount', 'amount', 'paid_amount', 'online_payable_amount', 'payment_method', 'payment_status',
     'gateway_reference', 'gateway_transaction_no', 'status', 'cancelled_at', 'cancelled_by', 'cancellation_reason',
-    'billed_at', 'delivery_at', 'created_by',
+    'billed_at', 'delivery_at', 'created_by', 'document_file_id',
 ])]
 #[UseFactory(BillingFactory::class)]
 #[UsePolicy(BillingPolicy::class)]
@@ -230,6 +231,16 @@ final class Billing extends Model
     public function canceller(): BelongsTo
     {
         return $this->belongsTo(User::class, 'cancelled_by');
+    }
+
+    /**
+     * The photo of the bill's document (Capture Doc); null on bills saved before it existed.
+     *
+     * @return BelongsTo<StoredFile, $this>
+     */
+    public function document(): BelongsTo
+    {
+        return $this->belongsTo(StoredFile::class, 'document_file_id');
     }
 
     /**

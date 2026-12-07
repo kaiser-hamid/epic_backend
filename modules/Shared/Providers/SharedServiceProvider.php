@@ -55,6 +55,8 @@ use Modules\Shared\Branch\Models\Branch;
 use Modules\Shared\Branch\Services\DatabaseBranchModules;
 use Modules\Shared\Branch\Services\SessionCurrentBranch;
 use Modules\Shared\Doctor\Models\Doctor;
+use Modules\Shared\Files\Contracts\FileStore;
+use Modules\Shared\Files\Services\DiskFileStore;
 use Modules\Shared\Notification\Contracts\SmsOutbox;
 use Modules\Shared\Notification\Contracts\SmsSender;
 use Modules\Shared\Notification\Services\LogSmsSender;
@@ -106,6 +108,7 @@ final class SharedServiceProvider extends ServiceProvider
         RecordLock::class => CacheRecordLock::class,
         SmsOutbox::class => QueuedSmsOutbox::class,
         IdempotencyGuard::class => CacheIdempotencyGuard::class,
+        FileStore::class => DiskFileStore::class,
     ];
 
     /**
@@ -187,6 +190,7 @@ final class SharedServiceProvider extends ServiceProvider
             __DIR__.'/../Audit/Database/Migrations',
             __DIR__.'/../Numbering/Database/Migrations',
             __DIR__.'/../Notification/Database/Migrations',
+            __DIR__.'/../Files/Database/Migrations',
         ]);
 
         $this->loadViewsFrom(__DIR__.'/../Billing/Resources/views', 'billing');

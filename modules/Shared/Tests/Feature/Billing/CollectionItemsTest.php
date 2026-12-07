@@ -61,6 +61,7 @@ function saveInfantBill(TestCase $test, array $items): TestResponse
 {
     return signInToBranch($test, $test->cashier, $test->branch)->postJson('/api/billing/invoices', [
         'idempotency_key' => (string) Str::uuid(),
+        'document' => billDocument(),
         'patient_type' => 'general',
         'paid_amount' => 0,
         'patient' => ['name' => 'Baby Rahim', 'age_years' => 0, 'age_months' => 5],

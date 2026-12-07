@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Modules\Shared\Auth\Models\User;
 use Modules\Shared\Branch\Models\Branch;
 use Modules\Shared\Branch\Models\BranchModule;
@@ -92,4 +93,12 @@ function signInToBranch(TestCase $test, User $user, Branch $branch): TestCase
     return $test->actingAs($user)
         ->withHeader('Referer', 'http://localhost')
         ->withSession([SessionCurrentBranch::SESSION_KEY => $branch->id]);
+}
+
+/**
+ * The photo of a bill's document (Capture Doc), which every new bill needs. `postJson` sends it as a file.
+ */
+function billDocument(): UploadedFile
+{
+    return UploadedFile::fake()->image('bill-document.jpg', 1600, 900);
 }

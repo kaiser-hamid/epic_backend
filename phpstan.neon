@@ -23,6 +23,7 @@ parameters:
         - modules/Shared/Billing/Database/Migrations
         - modules/Shared/Branch/Database/Migrations
         - modules/Shared/Doctor/Database/Migrations
+        - modules/Shared/Files/Database/Migrations
         - modules/Shared/Notification/Database/Migrations
         - modules/Shared/Numbering/Database/Migrations
         - modules/Shared/Patient/Database/Migrations
