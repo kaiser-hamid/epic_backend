@@ -31,16 +31,24 @@ enum SharedPermission: string implements PermissionDefinition
     case SmsLogView = 'sh.sms_log.view';
     case DiscountReferenceView = 'sh.discount_reference.view';
     case DiscountReferenceManage = 'sh.discount_reference.manage';
+    case TestItemView = 'sh.test_item.view';
+    case TestItemCreate = 'sh.test_item.create';
+    case TestItemUpdate = 'sh.test_item.update';
+    case DepartmentView = 'sh.department.view';
+    case DepartmentCreate = 'sh.department.create';
+    case DepartmentUpdate = 'sh.department.update';
 
     /**
-     * Shared code serves four screens: billing (with patient registration, which happens on the bill),
-     * user & permission administration, the Config menu (Marketing: the discount reference lists) and the
-     * Miscellaneous menu (the SMS log).
+     * Shared code serves five screens: billing (with patient registration, which happens on the bill),
+     * user & permission administration, the Diagnostic System menu (Configuration: the test catalog's test items
+     * and departments), the Config menu (Marketing: the discount reference lists) and the Miscellaneous menu (the
+     * SMS log).
      */
     public function module(): string
     {
         return match (true) {
             $this->isBilling() => 'billing',
+            $this->isDiagnostic() => 'diagnostic',
             $this->isConfig() => 'config',
             $this->isMiscellaneous() => 'misc',
             default => 'access',
@@ -51,6 +59,7 @@ enum SharedPermission: string implements PermissionDefinition
     {
         return match (true) {
             $this->isBilling() => 'Billing',
+            $this->isDiagnostic() => 'Diagnostic System',
             $this->isConfig() => 'Config',
             $this->isMiscellaneous() => 'Miscellaneous',
             default => 'User & Permission',
@@ -61,6 +70,7 @@ enum SharedPermission: string implements PermissionDefinition
     {
         return match (true) {
             $this->isBilling() => 20,
+            $this->isDiagnostic() => 40,
             $this->isConfig() => 80,
             $this->isMiscellaneous() => 90,
             default => 30,
@@ -78,6 +88,15 @@ enum SharedPermission: string implements PermissionDefinition
             self::PatientView, self::PatientCreate, self::BillingView, self::BillingCreate, self::BillingPrint, self::BillingCancel, self::DoctorCreate,
             self::BillingDiscountApproveStaff, self::BillingDiscountApproveSisterConcern, self::BillingDiscountApproveVendor,
             self::BillingDiscountApproveRequested, self::BillingDiscountApproveKnownCustomer => true,
+            default => false,
+        };
+    }
+
+    private function isDiagnostic(): bool
+    {
+        return match ($this) {
+            self::TestItemView, self::TestItemCreate, self::TestItemUpdate,
+            self::DepartmentView, self::DepartmentCreate, self::DepartmentUpdate => true,
             default => false,
         };
     }
@@ -106,6 +125,8 @@ enum SharedPermission: string implements PermissionDefinition
             self::DoctorCreate => 'Doctors',
             self::SmsLogView => 'SMS',
             self::DiscountReferenceView, self::DiscountReferenceManage => 'Marketing',
+            self::TestItemView, self::TestItemCreate, self::TestItemUpdate => 'Test items',
+            self::DepartmentView, self::DepartmentCreate, self::DepartmentUpdate => 'Departments',
             default => 'Users',
         };
     }
@@ -133,6 +154,12 @@ enum SharedPermission: string implements PermissionDefinition
             self::SmsLogView => 'View the branch\'s SMS log (sent and failed texts)',
             self::DiscountReferenceView => 'View the marketing lists (corporates, labs, vendors, sister concerns, directors & shareholders, special doctors & wards)',
             self::DiscountReferenceManage => 'Add, edit, activate, deactivate and delete entries of the marketing lists',
+            self::TestItemView => 'View the test catalog\'s test items (exams, consumables, urgent delivery items, services)',
+            self::TestItemCreate => 'Add test items to the test catalog',
+            self::TestItemUpdate => 'Edit, activate and deactivate test items (rate, delivery hours, collection settings…)',
+            self::DepartmentView => 'View the test catalog\'s departments',
+            self::DepartmentCreate => 'Add departments to the test catalog',
+            self::DepartmentUpdate => 'Edit, activate and deactivate departments',
             self::BillingDiscountApproveStaff => 'Approve, change or reject Staff/Family/Relatives discounts on the branch\'s invoices',
             self::BillingDiscountApproveSisterConcern => 'Approve, change or reject Epic Sister Concern discounts on the branch\'s invoices',
             self::BillingDiscountApproveVendor => 'Approve, change or reject Epic Vendors & Service Provider discounts on the branch\'s invoices',

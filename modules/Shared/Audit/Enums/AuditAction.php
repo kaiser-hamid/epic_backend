@@ -37,4 +37,8 @@ enum AuditAction: string
     case DiscountReferenceCreated = 'discount_reference.created';
     case DiscountReferenceUpdated = 'discount_reference.updated';
     case DiscountReferenceDeleted = 'discount_reference.deleted';
+    case TestItemCreated = 'test_item.created';
+    case TestItemUpdated = 'test_item.updated';
+    case DepartmentCreated = 'department.created';
+    case DepartmentUpdated = 'department.updated';
 }

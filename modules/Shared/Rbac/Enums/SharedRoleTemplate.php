@@ -5,7 +5,7 @@ namespace Modules\Shared\Rbac\Enums;
 use Modules\Shared\Rbac\Contracts\RoleTemplateDefinition;
 
 /**
- * Default Billing, User & Permission and Marketing role templates, created once by `permissions:sync`; admins may then
+ * Default Billing, User & Permission, Diagnostic System and Marketing role templates, created once by `permissions:sync`; admins may then
  * edit or delete them.
  */
 enum SharedRoleTemplate: string implements RoleTemplateDefinition
@@ -16,6 +16,7 @@ enum SharedRoleTemplate: string implements RoleTemplateDefinition
     case UserAdmin = 'User admin';
     case PermissionAdmin = 'Permission admin';
     case Marketing = 'Marketing';
+    case CatalogAdmin = 'Catalog admin';
 
     public function description(): string
     {
@@ -26,6 +27,7 @@ enum SharedRoleTemplate: string implements RoleTemplateDefinition
             self::UserAdmin => 'Create and manage staff accounts',
             self::PermissionAdmin => 'Assign branch permissions and manage role templates',
             self::Marketing => 'Keep the discount reference lists under Config > Marketing',
+            self::CatalogAdmin => 'Keep the test items and departments under Diagnostic System > Configuration',
         };
     }
 
@@ -47,6 +49,10 @@ enum SharedRoleTemplate: string implements RoleTemplateDefinition
             ],
             self::PermissionAdmin => [SharedPermission::UserView, SharedPermission::UserAssignPermissions, SharedPermission::RoleView, SharedPermission::RoleManage],
             self::Marketing => [SharedPermission::DiscountReferenceView, SharedPermission::DiscountReferenceManage],
+            self::CatalogAdmin => [
+                SharedPermission::TestItemView, SharedPermission::TestItemCreate, SharedPermission::TestItemUpdate,
+                SharedPermission::DepartmentView, SharedPermission::DepartmentCreate, SharedPermission::DepartmentUpdate,
+            ],
         };
     }
 }

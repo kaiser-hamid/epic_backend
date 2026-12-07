@@ -27,6 +27,8 @@ use Modules\Shared\Rbac\Http\Controllers\PermissionController;
 use Modules\Shared\Rbac\Http\Controllers\RoleController;
 use Modules\Shared\Rbac\Http\Controllers\UserAccessController;
 use Modules\Shared\Rbac\Http\Controllers\UserBranchPermissionController;
+use Modules\Shared\TestCatalog\Http\Controllers\DepartmentController;
+use Modules\Shared\TestCatalog\Http\Controllers\TestItemCatalogController;
 use Modules\Shared\TestCatalog\Http\Controllers\TestItemController;
 
 /*
@@ -142,6 +144,23 @@ Route::prefix('marketing')->name('marketing.')->middleware(['erp.auth', 'erp.pas
     Route::get('{discountReferenceList}/{discountReference}', [DiscountReferenceListController::class, 'show'])->middleware('can:sh.discount_reference.view')->name('show');
     Route::put('{discountReferenceList}/{discountReference}', [DiscountReferenceListController::class, 'update'])->middleware('can:sh.discount_reference.manage')->name('update');
     Route::delete('{discountReferenceList}/{discountReference}', [DiscountReferenceListController::class, 'destroy'])->middleware('can:sh.discount_reference.manage')->name('destroy');
+});
+
+/*
+| Diagnostic System > Configuration: the test catalog's test items (shown as "Exams") and departments. The form's
+| department and container options need only the test item view permission.
+*/
+Route::prefix('catalog')->name('catalog.')->middleware(['erp.auth', 'erp.password-changed'])->group(function (): void {
+    Route::get('test-items', [TestItemCatalogController::class, 'index'])->middleware('can:sh.test_item.view')->name('test-items.index');
+    Route::post('test-items', [TestItemCatalogController::class, 'store'])->middleware(['can:sh.test_item.create', 'throttle:catalog-write'])->name('test-items.store');
+    Route::get('test-items/department-options', [TestItemCatalogController::class, 'departmentOptions'])->middleware('can:sh.test_item.view')->name('test-items.department-options');
+    Route::get('test-items/container-options', [TestItemCatalogController::class, 'containerOptions'])->middleware('can:sh.test_item.view')->name('test-items.container-options');
+    Route::get('test-items/{testItem}', [TestItemCatalogController::class, 'show'])->middleware('can:sh.test_item.view')->name('test-items.show');
+    Route::put('test-items/{testItem}', [TestItemCatalogController::class, 'update'])->middleware(['can:sh.test_item.update', 'throttle:catalog-write'])->name('test-items.update');
+
+    Route::get('departments', [DepartmentController::class, 'index'])->middleware('can:sh.department.view')->name('departments.index');
+    Route::post('departments', [DepartmentController::class, 'store'])->middleware(['can:sh.department.create', 'throttle:catalog-write'])->name('departments.store');
+    Route::put('departments/{department}', [DepartmentController::class, 'update'])->middleware(['can:sh.department.update', 'throttle:catalog-write'])->name('departments.update');
 });
 
 Route::prefix('notifications')->name('notifications.')->middleware(['erp.auth', 'erp.password-changed'])->group(function (): void {

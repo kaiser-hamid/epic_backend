@@ -59,6 +59,16 @@ final class TestItem extends Model
     }
 
     /**
+     * The tube or container an exam's sample is collected in (a `consumable` with role `container`).
+     *
+     * @return BelongsTo<TestItem, $this>
+     */
+    public function container(): BelongsTo
+    {
+        return $this->belongsTo(TestItem::class, 'container_item_id')->withTrashed();
+    }
+
+    /**
      * Needs `department` loaded.
      */
     public function testType(): TestType

@@ -1,0 +1,61 @@
+<?php
+
+namespace Modules\Shared\TestCatalog\Http\Controllers;
+
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Modules\Shared\TestCatalog\Actions\CreateTestItem;
+use Modules\Shared\TestCatalog\Actions\UpdateTestItem;
+use Modules\Shared\TestCatalog\Data\TestItemData;
+use Modules\Shared\TestCatalog\Http\Resources\ContainerOptionResource;
+use Modules\Shared\TestCatalog\Http\Resources\DepartmentResource;
+use Modules\Shared\TestCatalog\Http\Resources\TestItemRecordResource;
+use Modules\Shared\TestCatalog\Models\TestItem;
+use Modules\Shared\TestCatalog\Queries\ListContainerOptions;
+use Modules\Shared\TestCatalog\Queries\ListDepartmentOptions;
+use Modules\Shared\TestCatalog\Queries\ListTestItems;
+
+/**
+ * Diagnostic System > Configuration > Exams: the test catalog's items (`/api/catalog/test-items`), plus the
+ * department and container options of its form.
+ */
+final class TestItemCatalogController
+{
+    public function __construct(
+        private readonly ListTestItems $listTestItems,
+        private readonly ListDepartmentOptions $listDepartmentOptions,
+        private readonly ListContainerOptions $listContainerOptions,
+        private readonly CreateTestItem $createTestItem,
+        private readonly UpdateTestItem $updateTestItem,
+    ) {}
+
+    public function index(Request $request): AnonymousResourceCollection
+    {
+        return TestItemRecordResource::collection($this->listTestItems->get($request));
+    }
+
+    public function show(TestItem $testItem): TestItemRecordResource
+    {
+        return TestItemRecordResource::make($testItem->load(['department', 'container']));
+    }
+
+    public function store(TestItemData $data): TestItemRecordResource
+    {
+        return TestItemRecordResource::make($this->createTestItem->handle($data));
+    }
+
+    public function update(TestItem $testItem, TestItemData $data): TestItemRecordResource
+    {
+        return TestItemRecordResource::make($this->updateTestItem->handle($testItem, $data));
+    }
+
+    public function departmentOptions(): AnonymousResourceCollection
+    {
+        return DepartmentResource::collection($this->listDepartmentOptions->get());
+    }
+
+    public function containerOptions(): AnonymousResourceCollection
+    {
+        return ContainerOptionResource::collection($this->listContainerOptions->get());
+    }
+}

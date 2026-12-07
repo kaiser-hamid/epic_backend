@@ -118,13 +118,17 @@ Goal: a bill is raised under a patient type (enum) with that type's conditional 
 
 ---
 
-## Phase 2: Catalog admin (exam setup, billing scope)
+## Phase 2: Catalog admin (exam setup, billing scope; test items and departments built)
 
 Goal: staff maintain the catalog and the discount table through the API. The item fields themselves (`short_name`, `kind`, delivery hours, `gender`, the urgent line range, `old_rate`, `vat_rate_bp` and the collection settings) and the needle/container seeds are already built (Phase 4 and "consumables per exam").
 
-- API (`/api/catalog/...`, `sh.test_item.manage`, `sh.department.manage`, `sh.discount_policy.manage`): test items (with their collection settings), departments and rooms, and the discount table (edit a policy's rates, activate/deactivate), all audit-logged.
-- Rules: an `urgent_delivery` item needs `urgent_min_lines`; an exam's `container_item_id` must point to an active `consumable` item with role `container`; `consumable_role` only on consumables; at most one active `needle` and one active `child_needle` item.
-- Tests: the two rules above; permission refusals.
+- **Built (2026-12-07)**, under the frontend's Diagnostic System > Configuration menu ("Exams" on screen):
+  - `GET/POST /api/catalog/test-items`, `GET/PUT /api/catalog/test-items/{id}`, `GET /api/catalog/test-items/department-options` and `/container-options` (`sh.test_item.view` / `.create` / `.update`). PUT takes every field; `code` and `kind` never change.
+  - `GET/POST /api/catalog/departments`, `PUT /api/catalog/departments/{id}` (`sh.department.view` / `.create` / `.update`). `code` never changes; `test_type` and `kind` are fixed once the department has items; a rename is copied to its items' `department_name`.
+  - Rules (`TestItemAttributes`): unique code (deleted items included, case ignored); an active department when it is set or changed; delivery hours, gender and collection settings on exams only; `urgent_min_lines` required (max not below it) on `urgent_delivery` items only; `consumable_role` required on consumables only; an exam's `container_item_id` an active consumable with role `container`; at most one active `needle` and one active `child_needle` item.
+  - No delete: items and departments are deactivated. Audit actions `test_item.created/updated`, `department.created/updated`. Rate limiter `catalog-write`.
+- Still to do: department rooms per branch (`sh_department_rooms`) and the discount table (`sh.discount_policy.manage`: edit a policy's rates, activate/deactivate).
+- Known gap: `sh_billing_items` keeps no copy of an item's name, so a renamed item shows its new name on old bills' reprints.
 
 ## Phase 3: HN cards and corporate clients
 
