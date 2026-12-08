@@ -51,7 +51,6 @@ final class TestItemAttributes
             'discount_group' => $data->discountGroup,
             'rate' => $data->rate,
             'old_rate' => $data->oldRate,
-            'vat_rate_bp' => $data->vatRateBp,
             'discount_rate_bp' => $data->discountRateBp,
             'normal_delivery_hours' => $data->normalDeliveryHours,
             'urgent_delivery_hours' => $data->urgentDeliveryHours,

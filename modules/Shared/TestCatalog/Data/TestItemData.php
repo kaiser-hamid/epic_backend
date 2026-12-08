@@ -20,8 +20,8 @@ use Spatie\LaravelData\Mappers\SnakeCaseMapper;
  * are set on create and never change: an update must send them unchanged. Which fields a kind may set, and the
  * cross-field rules, are checked by `TestItemAttributes`.
  *
- * - Money is integer paisa (`rate`, `old_rate`); rates are basis points (`vat_rate_bp`, `discount_rate_bp`:
- *   1000 = 10 %; a `discount_rate_bp` of 0 = never discounted, null = follows the bill's discount policy).
+ * - Money is integer paisa (`rate`, `old_rate`); `discount_rate_bp` is basis points
+ *   (1000 = 10 %; 0 = never discounted, null = follows the bill's discount policy).
  * - Exams only: `normal_delivery_hours`, `urgent_delivery_hours`, `gender` and the collection settings
  *   (`container_item_id`, `collect_individually`, `needle`, `collection_count`).
  * - Urgent delivery items only: `urgent_min_lines` (required) and `urgent_max_lines` (null = no upper limit).
@@ -45,8 +45,6 @@ final class TestItemData extends Data
         public ?string $shortName = null,
         #[Between(0, 100_000_000)]
         public ?int $oldRate = null,
-        #[Between(0, 10_000)]
-        public ?int $vatRateBp = null,
         public ?DiscountGroup $discountGroup = null,
         #[Between(0, 10_000)]
         public ?int $discountRateBp = null,

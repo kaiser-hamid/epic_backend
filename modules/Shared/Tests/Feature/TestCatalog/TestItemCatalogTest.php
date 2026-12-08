@@ -54,7 +54,7 @@ it('adds an exam with its collection settings under the department and audits it
     $edta = TestItem::factory()->consumable(ConsumableRole::Container)->create(['code' => 'CNT02', 'name' => 'EDTA Tube']);
 
     testItemCatalog($this, 'POST', payload: examPayload($this, [
-        'short_name' => 'CBC', 'old_rate' => 45000, 'vat_rate_bp' => 500, 'discount_group' => 'pathology_regular',
+        'short_name' => 'CBC', 'old_rate' => 45000, 'discount_group' => 'pathology_regular',
         'discount_rate_bp' => 1000, 'normal_delivery_hours' => 6, 'urgent_delivery_hours' => 2, 'gender' => 'female',
         'container_item_id' => $edta->id, 'collect_individually' => true, 'needle' => 'separate', 'collection_count' => 2,
     ]))
