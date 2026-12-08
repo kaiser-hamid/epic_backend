@@ -26,7 +26,6 @@ enum SharedPermission: string implements PermissionDefinition
     case BillingDiscountApproveSisterConcern = 'sh.billing.discount.approve.sister_concern';
     case BillingDiscountApproveVendor = 'sh.billing.discount.approve.vendor';
     case BillingDiscountApproveRequested = 'sh.billing.discount.approve.requested';
-    case BillingDiscountApproveKnownCustomer = 'sh.billing.discount.approve.known_customer';
     case DoctorCreate = 'sh.doctor.create';
     case SmsLogView = 'sh.sms_log.view';
     case DiscountReferenceView = 'sh.discount_reference.view';
@@ -87,7 +86,7 @@ enum SharedPermission: string implements PermissionDefinition
         return match ($this) {
             self::PatientView, self::PatientCreate, self::BillingView, self::BillingCreate, self::BillingPrint, self::BillingCancel, self::DoctorCreate,
             self::BillingDiscountApproveStaff, self::BillingDiscountApproveSisterConcern, self::BillingDiscountApproveVendor,
-            self::BillingDiscountApproveRequested, self::BillingDiscountApproveKnownCustomer => true,
+            self::BillingDiscountApproveRequested => true,
             default => false,
         };
     }
@@ -121,7 +120,7 @@ enum SharedPermission: string implements PermissionDefinition
             self::PatientView, self::PatientCreate => 'Patients',
             self::BillingView, self::BillingCreate, self::BillingPrint, self::BillingCancel => 'Billing',
             self::BillingDiscountApproveStaff, self::BillingDiscountApproveSisterConcern, self::BillingDiscountApproveVendor,
-            self::BillingDiscountApproveRequested, self::BillingDiscountApproveKnownCustomer => 'Discount approval',
+            self::BillingDiscountApproveRequested => 'Discount approval',
             self::DoctorCreate => 'Doctors',
             self::SmsLogView => 'SMS',
             self::DiscountReferenceView, self::DiscountReferenceManage => 'Marketing',
@@ -164,7 +163,6 @@ enum SharedPermission: string implements PermissionDefinition
             self::BillingDiscountApproveSisterConcern => 'Approve, change or reject Epic Sister Concern discounts on the branch\'s invoices',
             self::BillingDiscountApproveVendor => 'Approve, change or reject Epic Vendors & Service Provider discounts on the branch\'s invoices',
             self::BillingDiscountApproveRequested => 'Approve, change or reject Requested Discounts on the branch\'s invoices',
-            self::BillingDiscountApproveKnownCustomer => 'Approve, change or reject Known Customer / VIP / Political Figure discounts on the branch\'s invoices',
         };
     }
 }

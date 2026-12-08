@@ -650,14 +650,14 @@ it('gives a staff discount for an active staff account, found by employee id or 
 });
 
 it('shares a typed discount over every test line in proportion to its amount, the floor to 10 taka coming after', function (array $typed) {
-    $policy = DiscountPolicy::factory()->ofType(PatientType::KnownCustomer)->custom()->needsApproval(DiscountApproval::KnownCustomer)->create();
+    $policy = DiscountPolicy::factory()->ofType(PatientType::General)->custom()->needsApproval(DiscountApproval::Requested)->create();
     $cbc = TestItem::factory()->create(['rate' => 60000]);
     $xray = TestItem::factory()->create(['rate' => 40000]);
     $neverDiscounted = TestItem::factory()->discountPercent(0)->create(['rate' => 10000]);
     $urgent = TestItem::factory()->urgentDelivery(1, 1)->create(['rate' => 5000]);
     $payload = [
         'items' => [['test_item_id' => $cbc->id, 'delivery_status' => 'urgent'], ['test_item_id' => $xray->id], ['test_item_id' => $neverDiscounted->id], ['test_item_id' => $urgent->id]],
-        'patient_type' => 'known_customer',
+        'patient_type' => 'general',
         'discount_policy_id' => $policy->id,
         ...$typed,
     ];
@@ -720,7 +720,7 @@ it('lists every patient type in dropdown order, disabled ones greyed out, with t
     $staff = $types->firstWhere('value', 'staff');
     expect($types->pluck('value')->all())->toBe([
         'general', 'staff', 'doctor', 'corporate', 'lab_to_lab', 'sister_concern', 'vendor', 'special_doctor',
-        'known_customer', 'director', 'hospital_staff', 'hn_card',
+        'director', 'hospital_staff', 'hn_card',
     ])
         ->and($types->where('is_active', false)->pluck('value')->all())->toBe(['hospital_staff', 'hn_card'])
         ->and($types->firstWhere('value', 'hn_card')['discount_policies'])->toBe([])

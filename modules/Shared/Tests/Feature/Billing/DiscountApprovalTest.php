@@ -112,7 +112,7 @@ it('rejects the discount with a reason, making it due, and decides only once', f
 it('lets only staff holding that discount\'s approval permission in the bill\'s branch decide it', function () {
     $billing = billWithRequestedDiscount($this);
     $otherApprover = User::factory()->create();
-    grantInBranch($otherApprover, $this->branch, SharedPermission::BillingDiscountApproveKnownCustomer);
+    grantInBranch($otherApprover, $this->branch, SharedPermission::BillingDiscountApproveVendor);
     $otherBranch = Branch::factory()->create();
     grantInBranch($this->inCharge, $otherBranch, SharedPermission::BillingDiscountApproveRequested);
 
@@ -127,8 +127,8 @@ it('lists the branch\'s discounts the user may decide, pending by default', func
     $pending = billWithRequestedDiscount($this);
     $rejected = billWithRequestedDiscount($this);
     $rejected->discount->update(['approval_status' => 'rejected']);
-    $knownCustomer = billWithRequestedDiscount($this);
-    $knownCustomer->discount->update(['approval' => DiscountApproval::KnownCustomer]);
+    $vendor = billWithRequestedDiscount($this);
+    $vendor->discount->update(['approval' => DiscountApproval::Vendor]);
     $list = fn (string $query = '') => signInToBranch($this, $this->inCharge, $this->branch)->getJson('/api/billing/discount-approvals'.$query);
 
     expect($list()->assertOk()->json('data.*.id'))->toBe([$pending->id])

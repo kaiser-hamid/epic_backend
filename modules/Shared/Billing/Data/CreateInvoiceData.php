@@ -36,7 +36,7 @@ use Spatie\LaravelData\Support\Validation\ValidationContext;
  *   account or an entry of a Config > Marketing list), required when the policy has one and refused otherwise; checked by
  *   `CreateInvoice`.
  * - `custom_discount_amount` (paisa) or `custom_discount_rate_bp` (basis points): the discount typed for a custom
- *   policy (Requested Discount, Known Customer / VIP), one of them; refused for other policies.
+ *   policy (Requested Discount), one of them; refused for other policies.
  * - `test_type_details`: fields owned by the modules that open a record from the bill (a Blood Bank process item
  *   needs `care_type`); validated by those modules, refused when filled on a bill no module opens a record
  *   from (an empty object is ignored).

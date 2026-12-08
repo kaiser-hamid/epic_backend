@@ -24,7 +24,6 @@ enum PatientType: string
     case Vendor = 'vendor';
     case LabToLab = 'lab_to_lab';
     case SpecialDoctor = 'special_doctor';
-    case KnownCustomer = 'known_customer';
     case HospitalStaff = 'hospital_staff';
 
     public function label(): string
@@ -40,7 +39,6 @@ enum PatientType: string
             self::Vendor => 'Epic Vendors & Service Provider',
             self::LabToLab => 'Lab to Lab',
             self::SpecialDoctor => 'Special Doctor & Medical Ward',
-            self::KnownCustomer => 'Known Customer / VIP / Political Figure',
             self::HospitalStaff => 'Hospital Staff',
         };
     }

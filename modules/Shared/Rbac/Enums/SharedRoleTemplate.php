@@ -40,7 +40,7 @@ enum SharedRoleTemplate: string implements RoleTemplateDefinition
             self::Cashier => [SharedPermission::BillingView, SharedPermission::BillingCreate, SharedPermission::BillingPrint, SharedPermission::PatientView, SharedPermission::PatientCreate],
             self::CashInCharge => [
                 SharedPermission::BillingView, SharedPermission::BillingDiscountApproveStaff, SharedPermission::BillingDiscountApproveSisterConcern,
-                SharedPermission::BillingDiscountApproveVendor, SharedPermission::BillingDiscountApproveRequested, SharedPermission::BillingDiscountApproveKnownCustomer,
+                SharedPermission::BillingDiscountApproveVendor, SharedPermission::BillingDiscountApproveRequested,
             ],
             self::BillingViewer => [SharedPermission::BillingView],
             self::UserAdmin => [

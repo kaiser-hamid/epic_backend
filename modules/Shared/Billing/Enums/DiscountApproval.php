@@ -14,7 +14,6 @@ enum DiscountApproval: string
     case SisterConcern = 'sister_concern';
     case Vendor = 'vendor';
     case Requested = 'requested';
-    case KnownCustomer = 'known_customer';
 
     public function label(): string
     {
@@ -23,7 +22,6 @@ enum DiscountApproval: string
             self::SisterConcern => 'Epic Sister Concern',
             self::Vendor => 'Epic Vendors & Service Provider',
             self::Requested => 'Requested Discount',
-            self::KnownCustomer => 'Known Customer / VIP / Political Figure',
         };
     }
 
@@ -34,7 +32,6 @@ enum DiscountApproval: string
             self::SisterConcern => SharedPermission::BillingDiscountApproveSisterConcern,
             self::Vendor => SharedPermission::BillingDiscountApproveVendor,
             self::Requested => SharedPermission::BillingDiscountApproveRequested,
-            self::KnownCustomer => SharedPermission::BillingDiscountApproveKnownCustomer,
         };
     }
 }

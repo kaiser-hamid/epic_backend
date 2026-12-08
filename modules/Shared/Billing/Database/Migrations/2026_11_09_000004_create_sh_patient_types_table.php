@@ -25,7 +25,6 @@ return new class extends Migration
         ['sister_concern', true],
         ['vendor', true],
         ['special_doctor', true],
-        ['known_customer', true],
         ['director', true],
         ['hospital_staff', false],
         ['hn_card', false],

@@ -5,7 +5,7 @@ namespace Modules\Shared\Billing\Services;
 /**
  * Shares a discount among a bill's lines in proportion to a weight per line, in integer paisa (2026-12-05):
  *
- * - a custom discount (Requested Discount, Known Customer / VIP) by line amount, so every line gets the same %;
+ * - a custom discount (Requested Discount) by line amount, so every line gets the same %;
  * - a discount the cash in-charge changed on approval by each line's requested discount, so lines the policy left
  *   at 0 stay at 0.
  *

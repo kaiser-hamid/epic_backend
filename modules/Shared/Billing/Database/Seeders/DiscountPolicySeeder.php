@@ -19,7 +19,7 @@ use Modules\Shared\TestCatalog\Enums\DiscountGroup;
  *   in-charge's approval ("Need approval"): `docs/discount/discount-policy-updates.csv` (2026-12-05). Since
  *   2026-12-06 the Corporate, Sister Concern, Vendor and Director & Shareholder policies also name an entry of their
  *   Config > Marketing list. Lab to Lab is
- *   30 % and Special Doctor & Medical Ward 40 % on every group; Requested Discount and Known Customer / VIP are typed
+ *   30 % and Special Doctor & Medical Ward 40 % on every group; Requested Discount (also used for VIPs) is typed
  *   on the bill (custom).
  * - Rows without rates (Dignitaries, Corporate Customers, Concern Doctors, Thesis, Hospital Staff) are inactive
  *   until their rates are set.
@@ -79,9 +79,7 @@ final class DiscountPolicySeeder extends Seeder
         [17, 'LAB_TO_LAB', 'Lab to Lab', PatientType::LabToLab, self::ALL_30, ['reference' => DiscountReferenceType::Lab]],
         [18, 'SPECIAL_DOCTOR_WARD', 'Special Doctor & Medical Ward', PatientType::SpecialDoctor, self::ALL_40,
             ['reference' => DiscountReferenceType::SpecialDoctorWard]],
-        [19, 'KNOWN_CUSTOMER', 'Known Customer / VIP / Political Figure', PatientType::KnownCustomer, null,
-            ['custom' => true, 'approval' => DiscountApproval::KnownCustomer]],
-        [20, 'HOSPITAL_STAFF', 'Hospital Staff', PatientType::HospitalStaff, null],
+        [19, 'HOSPITAL_STAFF', 'Hospital Staff', PatientType::HospitalStaff, null],
     ];
 
     public function __construct(private readonly ListPatientTypes $patientTypes) {}
