@@ -30,4 +30,9 @@ interface FileStore
      * logged.
      */
     public function discard(StoredFile $file): void;
+
+    /**
+     * The file's content; null when it is missing from the disk.
+     */
+    public function read(StoredFile $file): ?string;
 }

@@ -125,6 +125,7 @@ Route::prefix('billing')->name('billing.')->middleware(['erp.auth', 'erp.passwor
     Route::get('discount-approvals', [InvoiceDiscountController::class, 'index'])->can('viewDiscountApprovals', Billing::class)->name('discount-approvals.index');
     Route::get('invoices/{billing}', [InvoiceController::class, 'show'])->middleware('can:view,billing')->name('invoices.show');
     Route::get('invoices/{billing}/preview', [InvoiceController::class, 'preview'])->middleware('can:view,billing')->name('invoices.preview');
+    Route::get('invoices/{billing}/prescription', [InvoiceController::class, 'prescription'])->middleware('can:view,billing')->name('invoices.prescription');
     Route::post('invoices/{billing}/print', [InvoiceController::class, 'print'])->middleware('can:print,billing')->name('invoices.print');
     // Each refresh asks the payment gateway live; the form's own cooldown resets on a page reload.
     Route::post('invoices/{billing}/payment/refresh', [InvoicePaymentController::class, 'refresh'])->middleware(['can:collectPayment,billing', 'throttle:billing-payment'])->name('invoices.payment.refresh');

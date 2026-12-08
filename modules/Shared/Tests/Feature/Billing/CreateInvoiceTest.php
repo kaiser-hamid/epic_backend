@@ -321,6 +321,11 @@ it('deletes the photos already written when the bill cannot be saved', function 
         {
             $this->disk->discard($file);
         }
+
+        public function read(StoredFile $file): ?string
+        {
+            return $this->disk->read($file);
+        }
     });
 
     createInvoice($this, [

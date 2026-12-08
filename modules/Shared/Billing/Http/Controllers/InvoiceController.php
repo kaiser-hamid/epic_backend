@@ -6,6 +6,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Modules\Shared\Billing\Actions\CreateInvoice;
 use Modules\Shared\Billing\Actions\PreviewInvoice;
+use Modules\Shared\Billing\Actions\PreviewPrescription;
 use Modules\Shared\Billing\Actions\PrintInvoice;
 use Modules\Shared\Billing\Data\CollectionItemsData;
 use Modules\Shared\Billing\Data\CreateInvoiceData;
@@ -30,6 +31,7 @@ final class InvoiceController
         private readonly QuoteInvoice $quoteInvoice,
         private readonly PrintInvoice $printInvoice,
         private readonly PreviewInvoice $previewInvoice,
+        private readonly PreviewPrescription $previewPrescription,
         private readonly ResolveCollectionItems $resolveCollectionItems,
     ) {}
 
@@ -64,6 +66,11 @@ final class InvoiceController
     public function preview(Billing $billing): PdfDocument
     {
         return $this->previewInvoice->handle($billing);
+    }
+
+    public function prescription(Billing $billing): PdfDocument
+    {
+        return $this->previewPrescription->handle($billing);
     }
 
     public function print(Request $request, Billing $billing, PrintInvoiceData $data): PdfDocument

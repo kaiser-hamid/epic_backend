@@ -62,4 +62,15 @@ final class DiskFileStore implements FileStore
             ]);
         }
     }
+
+    public function read(StoredFile $file): ?string
+    {
+        $content = $this->filesystems->disk(StoredFile::DISK)->get($file->path);
+
+        if ($content === null) {
+            $this->logger->warning('Recorded file missing from the files disk.', ['path' => $file->path]);
+        }
+
+        return $content;
+    }
 }
