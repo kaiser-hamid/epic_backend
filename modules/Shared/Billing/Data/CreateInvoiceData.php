@@ -4,6 +4,8 @@ namespace Modules\Shared\Billing\Data;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\File;
 use Modules\Shared\Billing\Enums\PatientType;
 use Modules\Shared\Billing\Enums\PaymentMethod;
 use Modules\Shared\Patient\Data\RegisterPatientData;
@@ -13,9 +15,7 @@ use Spatie\LaravelData\Attributes\Validation\AfterOrEqual;
 use Spatie\LaravelData\Attributes\Validation\AlphaNumeric;
 use Spatie\LaravelData\Attributes\Validation\ArrayType;
 use Spatie\LaravelData\Attributes\Validation\Exists;
-use Spatie\LaravelData\Attributes\Validation\Image;
 use Spatie\LaravelData\Attributes\Validation\Max;
-use Spatie\LaravelData\Attributes\Validation\Mimes;
 use Spatie\LaravelData\Attributes\Validation\Min;
 use Spatie\LaravelData\Attributes\Validation\Prohibits;
 use Spatie\LaravelData\Attributes\Validation\RequiredWithout;
@@ -50,9 +50,11 @@ use Spatie\LaravelData\Support\Validation\ValidationContext;
  * - `payment_method`: `cash` (default) or `online`. An online bill needs the patient's phone, where its payment link
  *   is texted.
  * - `remarks`: any note about the bill.
- * - `document`: the photo of the bill's document (prescription / requisition) taken with Capture Doc; required,
- *   an image up to 5 MB. The form therefore posts the bill as `multipart/form-data` (Laravel bracket notation,
- *   booleans as `1` / `0`), which validates and maps exactly like the JSON body.
+ * - `documents`: the photos of the prescription taken with Capture Prescription, in the order taken; 1 to 5. Each
+ *   is read from its content: a JPEG, PNG or WebP image (by content type and by name), up to 5 MB, between
+ *   300 × 300 and 8000 × 8000 pixels (an unreadable image has no size and fails too). The form therefore posts the
+ *   bill as `multipart/form-data` (Laravel bracket notation, booleans as `1` / `0`), which validates and maps
+ *   exactly like the JSON body.
  *
  * Conditionally required properties have no default value: laravel-data skips every rule of a defaulted
  * property that is missing from the payload.
@@ -60,8 +62,20 @@ use Spatie\LaravelData\Support\Validation\ValidationContext;
 #[MapName(SnakeCaseMapper::class)]
 final class CreateInvoiceData extends Data
 {
+    /** The most prescription photos one bill takes. */
+    public const int MAX_DOCUMENTS = 5;
+
+    /** Largest photo in kilobytes (5 MB). */
+    private const int MAX_DOCUMENT_KB = 5_120;
+
+    private const int MIN_DOCUMENT_SIDE = 300;
+
+    /** Far above any camera frame; stops an image that would take too much memory to read. */
+    private const int MAX_DOCUMENT_SIDE = 8_000;
+
     /**
      * @param  list<InvoiceItemData>  $items
+     * @param  list<UploadedFile>  $documents
      * @param  array<string, mixed>|null  $testTypeDetails
      */
     public function __construct(
@@ -78,8 +92,8 @@ final class CreateInvoiceData extends Data
         public ?string $hnCardNo,
         #[Min(0)]
         public int $paidAmount,
-        #[Image, Mimes('jpg', 'jpeg', 'png', 'webp'), Max(5_120)]
-        public UploadedFile $document,
+        #[ArrayType, Min(1), Max(self::MAX_DOCUMENTS)]
+        public array $documents,
         public PaymentMethod $paymentMethod = PaymentMethod::Cash,
         #[AfterOrEqual('today')]
         public ?CarbonImmutable $deliveryAt = null,
@@ -107,7 +121,32 @@ final class CreateInvoiceData extends Data
     {
         return [
             'items.*.test_item_id' => ['distinct'],
+            'documents.*' => [
+                'required',
+                File::image()
+                    ->types(['jpg', 'jpeg', 'png', 'webp', 'image/jpeg', 'image/png', 'image/webp'])
+                    ->extensions(['jpg', 'jpeg', 'png', 'webp'])
+                    ->max(self::MAX_DOCUMENT_KB)
+                    ->dimensions(Rule::dimensions()
+                        ->minWidth(self::MIN_DOCUMENT_SIDE)
+                        ->minHeight(self::MIN_DOCUMENT_SIDE)
+                        ->maxWidth(self::MAX_DOCUMENT_SIDE)
+                        ->maxHeight(self::MAX_DOCUMENT_SIDE)),
+            ],
             ...PatientTypeFieldRules::for($context->payload['patient_type'] ?? null),
+        ];
+    }
+
+    /**
+     * Names the photos in error messages ("The photo field must be an image.") instead of `documents.1`.
+     *
+     * @return array<string, string>
+     */
+    public static function attributes(): array
+    {
+        return [
+            'documents' => 'prescription photos',
+            'documents.*' => 'photo',
         ];
     }
 

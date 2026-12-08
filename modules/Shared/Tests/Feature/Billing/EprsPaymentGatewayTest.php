@@ -259,7 +259,7 @@ it('completes a cash bill without ever calling EPRS', function () {
 
     signInToBranch($this, $this->cashier, $this->branch)->postJson('/api/billing/invoices', [
         'idempotency_key' => (string) Str::uuid(),
-        'document' => billDocument(),
+        'documents' => [billDocument()],
         'payment_method' => 'cash',
         'patient_type' => 'general',
         'patient' => ['name' => 'Rahim Uddin', 'age_years' => 40, 'phone' => '01711000000'],

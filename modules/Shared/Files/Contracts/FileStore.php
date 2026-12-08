@@ -19,8 +19,9 @@ use Modules\Shared\Files\Models\StoredFile;
 interface FileStore
 {
     /**
-     * Writes the upload under `$directory` (e.g. `billing/documents/2026/12`) with a random name keeping its
-     * extension, and returns its record, not yet saved.
+     * Writes the upload under `$directory` (e.g. `prescription/2026/12/31/dhk2612310042`) as `{time}-{hash}.{ext}`
+     * (`143005-k3f9a2c1.jpg`: the time it was written, a random part, and the extension of its actual content, never
+     * of its name), and returns its record, not yet saved.
      */
     public function put(UploadedFile $upload, string $directory, User $uploadedBy): StoredFile;
 

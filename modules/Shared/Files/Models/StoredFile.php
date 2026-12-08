@@ -10,8 +10,8 @@ use Illuminate\Support\Facades\Storage;
 use Modules\Shared\Auth\Models\User;
 
 /**
- * A file the ERP keeps (e.g. the photo of a bill's document), recorded by its path relative to the `files` disk. A
- * record that owns a file references it by id (`sh_billing.document_file_id`); the file itself knows nothing of
+ * A file the ERP keeps (e.g. a photo of a bill's prescription), recorded by its path relative to the `files` disk. A
+ * record that owns a file references it by id (`sh_billing_documents.file_id`); the file itself knows nothing of
  * its owner.
  *
  * Only the relative path is stored, so the whole directory can move to another server or disk: copy it and change

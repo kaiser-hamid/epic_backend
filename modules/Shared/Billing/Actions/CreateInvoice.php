@@ -4,8 +4,10 @@ namespace Modules\Shared\Billing\Actions;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Modules\Shared\Audit\Contracts\AuditLogger;
 use Modules\Shared\Audit\Enums\AuditAction;
@@ -80,14 +82,15 @@ use Throwable;
  * - A cash bill records what was paid at the counter (`Paid` or `Due`). An online bill takes nothing there: its
  *   payment link charges the paid amount typed (`online_payable_amount`; the rest stays due) and, once saved, is
  *   texted to the patient in the background.
- * - The photo of the bill's document (Capture Doc) is written to the `files` disk once every check has passed,
- *   recorded in `sh_files` in the bill's transaction and referenced by `document_file_id`. If the bill is not
- *   saved, the photo is deleted again; a resubmitted form stores no second photo.
+ * - The prescription photos (Capture Prescription, 1 to 5) are written to the `files` disk in the bill's transaction,
+ *   once the bill has its number (their folder is named after it), recorded in `sh_files` and linked to the bill
+ *   in `sh_billing_documents` in the order taken. If the bill is not saved, every photo already written is deleted
+ *   again; a resubmitted form stores no second set.
  */
 final class CreateInvoice
 {
-    /** Where bill document photos go on the `files` disk, by billing month. */
-    private const string DOCUMENT_DIRECTORY = 'billing/documents';
+    /** Where prescription photos go on the `files` disk, then `{Y}/{m}/{d}/{invoice no}`. */
+    private const string DOCUMENT_DIRECTORY = 'prescription';
 
     /**
      * @param  iterable<InvoiceTestTypeHandler>  $testTypeHandlers
@@ -131,8 +134,8 @@ final class CreateInvoice
             'sh.billing.create',
             $actor->id,
             $data->idempotencyKey,
-            // A retry uploads the same photo again as another temporary file: not a change of details.
-            Arr::except($data->toArray(), ['idempotency_key', 'document']),
+            // A retry uploads the same photos again as other temporary files: not a change of details.
+            Arr::except($data->toArray(), ['idempotency_key', 'documents']),
             fn (): Billing => $this->create($actor, $data, $branch),
         );
     }
@@ -201,20 +204,19 @@ final class CreateInvoice
         $handlers = $this->handlersFor($priced->recordTestTypes());
         $details = $this->testTypeDetails($handlers, $data->testTypeDetails);
 
-        $document = $this->files->put(
-            $data->document,
-            self::DOCUMENT_DIRECTORY.'/'.$priced->billedAt->format('Y/m'),
-            $actor,
-        );
+        /** @var list<StoredFile> $written the photos on the disk so far, deleted again if the bill is not saved */
+        $written = [];
 
         try {
-            $billing = DB::transaction(fn (): Billing => $this->save($actor, $data, $branch, $priced, $reference, $handlers, $details, $document));
+            $billing = DB::transaction(function () use ($actor, $data, $branch, $priced, $reference, $handlers, $details, &$written): Billing {
+                return $this->save($actor, $data, $branch, $priced, $reference, $handlers, $details, $written);
+            });
         } catch (UniqueConstraintViolationException $exception) {
-            $this->files->discard($document);
+            $this->discardAll($written);
 
             return $this->afterUniqueViolation($actor, $data, $exception);
         } catch (Throwable $exception) {
-            $this->files->discard($document);
+            $this->discardAll($written);
 
             throw $exception;
         }
@@ -259,13 +261,11 @@ final class CreateInvoice
         ?DiscountReferenceEntry $reference,
         array $handlers,
         array $details,
-        StoredFile $document,
+        array &$written,
     ): Billing {
         if ($data->invoiceNo !== null && Billing::withTrashed()->where('invoice_no', $data->invoiceNo)->exists()) {
             throw new InvoiceNoTaken;
         }
-
-        $document->save();
 
         $patient = $data->patient === null
             ? PatientMaster::query()->findOrFail($data->patientId)
@@ -295,7 +295,6 @@ final class CreateInvoice
             'billed_at' => $priced->billedAt,
             'delivery_at' => $priced->deliveryAt,
             'created_by' => $actor->id,
-            'document_file_id' => $document->id,
         ]);
 
         $lines = array_map(fn (PricedLine $line): array => [
@@ -336,6 +335,8 @@ final class CreateInvoice
             'requested_amount' => $totals->policyDiscountAmount,
         ]);
 
+        $documents = $this->storeDocuments($actor, $billing, $data->documents, $written);
+
         $this->auditLogger->record(AuditAction::InvoiceCreated, $billing, newValues: [
             ...$billing->only([
                 'invoice_no', 'patient_master_id', 'patient_type', 'hn_card_no', 'remarks', 'subtotal_amount', 'discount_amount',
@@ -349,7 +350,10 @@ final class CreateInvoice
             ],
             'items' => $lines,
             'referral' => $data->referral->toArray(),
-            'document' => $document->only(['id', 'path', 'mime_type', 'size']),
+            'documents' => array_map(
+                fn (StoredFile $file): array => $file->only(['id', 'path', 'mime_type', 'size']),
+                $documents,
+            ),
         ]);
 
         foreach ($handlers as $handler) {
@@ -367,6 +371,43 @@ final class CreateInvoice
         }
 
         return $billing;
+    }
+
+    /**
+     * Writes the prescription photos under `prescription/{Y}/{m}/{d}/{invoice no}` (the bill's date; the number in
+     * lowercase, any character but a-z, 0-9, `-` and `_` turned into `-`, so it never makes another folder), records
+     * them in `sh_files` and links them to the bill in the order taken. Each written file goes into `$written` at
+     * once, so the caller can delete it if the bill is not saved.
+     *
+     * @param  list<UploadedFile>  $uploads
+     * @param  list<StoredFile>  $written
+     * @return list<StoredFile>
+     */
+    private function storeDocuments(User $actor, Billing $billing, array $uploads, array &$written): array
+    {
+        $folder = preg_replace('/[^a-z0-9_-]/', '-', Str::lower($billing->invoice_no));
+        $directory = self::DOCUMENT_DIRECTORY.'/'.$billing->billed_at->format('Y/m/d').'/'.$folder;
+        $stored = [];
+
+        foreach ($uploads as $index => $upload) {
+            $file = $this->files->put($upload, $directory, $actor);
+            $written[] = $file;
+            $file->save();
+            $billing->documents()->attach($file->id, ['position' => $index + 1]);
+            $stored[] = $file;
+        }
+
+        return $stored;
+    }
+
+    /**
+     * @param  list<StoredFile>  $files
+     */
+    private function discardAll(array $files): void
+    {
+        foreach ($files as $file) {
+            $this->files->discard($file);
+        }
     }
 
     /**

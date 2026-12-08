@@ -7,6 +7,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 use Modules\Shared\Billing\Enums\InvoiceAction;
 use Modules\Shared\Billing\Models\Billing;
 use Modules\Shared\Billing\Models\BillingItem;
+use Modules\Shared\Files\Models\StoredFile;
 use Modules\Shared\Patient\Http\Resources\PatientResource;
 use Modules\Shared\TestCatalog\Enums\TestType;
 
@@ -20,8 +21,8 @@ use Modules\Shared\TestCatalog\Enums\TestType;
  * allowed) for the approve dialog. `paid_amount` was paid (at the counter
  * or online) and `due_amount` = `amount` − `paid_amount`; `online_payable_amount` is what an online bill's payment
  * link charges (null on cash bills). `remarks` is the cashier's note. `delivery_at` is null only on bills saved
- * before it existed. `document_url` (single bill only) is the public URL of the Capture Doc photo, built from the
- * `files` disk's config; null on bills saved before Capture Doc.
+ * before it existed. `document_urls` (single bill only) are the public URLs of the prescription photos in the order
+ * they were taken, built from the `files` disk's config; empty on bills saved before Capture Prescription.
  * `payment_method` (`cash`, `online`) and `payment_status` (`PaymentStatus`); `gateway_transaction_no` once an
  * online payment arrived. `allowed_actions` (`InvoiceAction` values) are the buttons the bill form shows; approve and
  * reject the discount only to staff who may decide it.
@@ -59,7 +60,10 @@ final class InvoiceResource extends JsonResource
             ],
             'hn_card_no' => $this->hn_card_no,
             'remarks' => $this->remarks,
-            'document_url' => $this->whenLoaded('document', fn (): ?string => $this->document?->url()),
+            'document_urls' => $this->whenLoaded('documents', fn (): array => $this->documents
+                ->map(fn (StoredFile $file): string => $file->url())
+                ->values()
+                ->all()),
             'discount' => $this->whenLoaded('discount', fn () => $this->discount === null ? null : BillingDiscountResource::make($this->discount)),
             'discount_limits' => $this->when(
                 $this->relationLoaded('discount') && $this->relationLoaded('items') && $this->hasPendingDiscount(),

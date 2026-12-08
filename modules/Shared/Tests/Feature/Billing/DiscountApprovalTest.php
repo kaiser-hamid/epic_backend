@@ -33,7 +33,7 @@ function billWithRequestedDiscount(TestCase $test): Billing
 
     $id = signInToBranch($test, $test->cashier, $test->branch)->postJson('/api/billing/invoices', [
         'idempotency_key' => (string) Str::uuid(),
-        'document' => billDocument(),
+        'documents' => [billDocument()],
         'patient_type' => 'general',
         'patient_id' => PatientMaster::factory()->create()->id,
         'items' => [

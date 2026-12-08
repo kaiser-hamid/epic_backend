@@ -181,7 +181,7 @@ The cashier adds the needles and tubes with **Add Vacuette**, worked out from ea
 - **Add Vacuette** (next to Add test): puts the needle and tube lines on the bill, replacing any already there, so the total shows them before saving. Press it again after changing the tests.
 - **Save:** checks the bill carries exactly the needles and tubes its tests need. If not, it asks to add the vacuette again and saves nothing; it never adds them itself.
 
-They are never discounted. **Capture Doc** (before Clear) photographs the bill's document (prescription / requisition) with the webcam. Every bill needs the photo: it is posted with the bill as `document` (multipart), kept on the `files` disk, recorded in `sh_files` and referenced by `sh_billing.document_file_id`.
+They are never discounted. **Capture Prescription** (before Clear) photographs the prescription with the webcam, 1 to 5 photos. Every bill needs at least one: they are posted with the bill as `documents[]` (multipart), kept on the `files` disk under `prescription/{Y}/{m}/{d}/{invoice no in lowercase}/{time}-{hash}.{ext}`, recorded in `sh_files` and linked in order through `sh_billing_documents`.
 
 ---
 

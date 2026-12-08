@@ -20,7 +20,9 @@ use Modules\Shared\Billing\Models\SpecialDoctorWard;
 use Modules\Shared\Billing\Models\Vendor;
 use Modules\Shared\Branch\Models\Branch;
 use Modules\Shared\Doctor\Models\Doctor;
+use Modules\Shared\Files\Contracts\FileStore;
 use Modules\Shared\Files\Models\StoredFile;
+use Modules\Shared\Files\Services\DiskFileStore;
 use Modules\Shared\Patient\Models\PatientMaster;
 use Modules\Shared\Rbac\Enums\SharedPermission;
 use Modules\Shared\TestCatalog\Enums\DiscountGroup;
@@ -43,7 +45,7 @@ function createInvoice(TestCase $test, array $payload): TestResponse
 {
     return signInToBranch($test, $test->cashier, $test->branch)->postJson('/api/billing/invoices', [
         'idempotency_key' => (string) Str::uuid(),
-        'document' => billDocument(),
+        'documents' => [billDocument()],
         'patient_type' => 'general',
         'delivery_at' => now()->toIso8601String(),
         'paid_amount' => 0,
@@ -102,7 +104,7 @@ it('keeps a separate invoice counter for each branch', function () {
     signInToBranch($this, $this->cashier, $otherBranch)
         ->postJson('/api/billing/invoices', [
             'idempotency_key' => (string) Str::uuid(),
-            'document' => billDocument(),
+            'documents' => [billDocument()],
             'patient_type' => 'general',
             'delivery_at' => now()->toIso8601String(),
             'paid_amount' => 0,
@@ -147,18 +149,36 @@ it('returns 422 VALIDATION_FAILED for an invalid bill', function (Closure $paylo
     expect(Billing::count())->toBe(0)
         ->and(Storage::disk(StoredFile::DISK)->allFiles())->toBeEmpty();
 })->with([
-    'no photo of the document' => [fn () => [
+    'no photo of the prescription' => [fn () => [
         'patient_id' => PatientMaster::factory()->create()->id,
         'items' => [['test_item_id' => TestItem::factory()->create()->id]],
         'referral' => ['is_self_referral' => true],
-        'document' => null,
-    ], 'document'],
-    'a document that is not an image' => [fn () => [
+        'documents' => [],
+    ], 'documents'],
+    'more than 5 photos' => [fn () => [
         'patient_id' => PatientMaster::factory()->create()->id,
         'items' => [['test_item_id' => TestItem::factory()->create()->id]],
         'referral' => ['is_self_referral' => true],
-        'document' => UploadedFile::fake()->create('notes.pdf', 20, 'application/pdf'),
-    ], 'document'],
+        'documents' => array_map(fn (): UploadedFile => billDocument(), range(1, 6)),
+    ], 'documents'],
+    'a PDF named as a photo' => [fn () => [
+        'patient_id' => PatientMaster::factory()->create()->id,
+        'items' => [['test_item_id' => TestItem::factory()->create()->id]],
+        'referral' => ['is_self_referral' => true],
+        'documents' => [billDocument(), UploadedFile::fake()->createWithContent('scan.jpg', "%PDF-1.4\n%âãÏÓ\n1 0 obj\n<<>>\nendobj\n")],
+    ], 'documents.1'],
+    'a photo too small to read' => [fn () => [
+        'patient_id' => PatientMaster::factory()->create()->id,
+        'items' => [['test_item_id' => TestItem::factory()->create()->id]],
+        'referral' => ['is_self_referral' => true],
+        'documents' => [UploadedFile::fake()->image('tiny.jpg', 200, 120)],
+    ], 'documents.0'],
+    'a photo over 5 MB' => [fn () => [
+        'patient_id' => PatientMaster::factory()->create()->id,
+        'items' => [['test_item_id' => TestItem::factory()->create()->id]],
+        'referral' => ['is_self_referral' => true],
+        'documents' => [billDocument()->size(5_121)],
+    ], 'documents.0'],
     'neither patient nor patient_id' => [fn () => [
         'items' => [['test_item_id' => TestItem::factory()->create()->id]],
         'referral' => ['is_self_referral' => true],
@@ -256,23 +276,63 @@ it('saves a bill mixing Lab and Blood Bank items, each line keeping its own test
         ->assertJsonPath('data.items.1.test_type', 'blood_bank');
 });
 
-it('keeps the photo of the bill\'s document on the files disk, recorded in sh_files by its path', function () {
+it('keeps the prescription photos in order under the bill\'s date and lowercase invoice no', function () {
     $this->travelTo(now()->setDate(2026, 10, 29)->setTime(11, 0));
 
     $response = createInvoice($this, [
+        'invoice_no' => 'VND12345',
         'patient_id' => PatientMaster::factory()->create()->id,
         'items' => [['test_item_id' => TestItem::factory()->create()->id]],
         'referral' => ['is_self_referral' => true],
+        'documents' => [billDocument(), UploadedFile::fake()->image('page-2.png', 900, 1600), billDocument()],
     ])->assertCreated();
 
-    $document = StoredFile::sole();
+    $documents = Billing::sole()->documents;
+    $disk = Storage::disk(StoredFile::DISK);
 
-    expect(Billing::sole()->document_file_id)->toBe($document->id)
-        ->and($document->path)->toStartWith('billing/documents/2026/10/')->toEndWith('.jpg')
-        ->and($document->mime_type)->toBe('image/jpeg')
-        ->and($document->uploaded_by)->toBe($this->cashier->id);
-    Storage::disk(StoredFile::DISK)->assertExists($document->path);
-    $response->assertJsonPath('data.document_url', Storage::disk(StoredFile::DISK)->url($document->path));
+    expect($documents)->toHaveCount(3)
+        ->and($documents->pluck('pivot.position')->all())->toBe([1, 2, 3])
+        ->and($documents[0]->path)->toMatch('#^prescription/2026/10/29/vnd12345/110000-[a-z0-9]{8}\.jpg$#')
+        ->and($documents[1]->path)->toMatch('#^prescription/2026/10/29/vnd12345/110000-[a-z0-9]{8}\.png$#')
+        ->and($documents[1]->mime_type)->toBe('image/png')
+        ->and($documents->pluck('uploaded_by')->unique()->all())->toBe([$this->cashier->id])
+        ->and($disk->allFiles())->toHaveCount(3);
+    $response->assertJsonPath('data.document_urls', $documents->map(fn (StoredFile $file): string => $disk->url($file->path))->all());
+});
+
+it('deletes the photos already written when the bill cannot be saved', function () {
+    // The disk fails on the second photo, after the first is written.
+    $this->app->bind(FileStore::class, fn ($app): FileStore => new class($app->make(DiskFileStore::class)) implements FileStore
+    {
+        private int $puts = 0;
+
+        public function __construct(private readonly FileStore $disk) {}
+
+        public function put(UploadedFile $upload, string $directory, User $uploadedBy): StoredFile
+        {
+            if (++$this->puts === 2) {
+                throw new RuntimeException('Disk full.');
+            }
+
+            return $this->disk->put($upload, $directory, $uploadedBy);
+        }
+
+        public function discard(StoredFile $file): void
+        {
+            $this->disk->discard($file);
+        }
+    });
+
+    createInvoice($this, [
+        'patient_id' => PatientMaster::factory()->create()->id,
+        'items' => [['test_item_id' => TestItem::factory()->create()->id]],
+        'referral' => ['is_self_referral' => true],
+        'documents' => [billDocument(), billDocument()],
+    ])->assertServerError();
+
+    expect(Billing::count())->toBe(0)
+        ->and(StoredFile::count())->toBe(0)
+        ->and(Storage::disk(StoredFile::DISK)->allFiles())->toBeEmpty();
 });
 
 it('saves a bill posted as multipart form data, the way the bill form sends it with its photo', function () {
@@ -297,7 +357,7 @@ it('saves a bill posted as multipart form data, the way the bill form sends it w
             'payment_method' => 'cash',
             'paid_amount' => '0',
             'test_type_details' => ['care_type' => 'out'],
-            'document' => billDocument(),
+            'documents' => [billDocument()],
         ])
         ->assertCreated()
         ->assertJsonPath('data.test_types', ['lab', 'blood_bank'])
@@ -332,7 +392,7 @@ it('returns the bill already saved when the same form is submitted again, and re
             ...$payload,
             'patient_type' => 'general',
             'paid_amount' => 0,
-            'document' => billDocument(),
+            'documents' => [billDocument()],
         ])
         ->assertConflict()
         ->assertJson(['code' => 'IDEMPOTENCY_KEY_REUSED']);
@@ -369,7 +429,7 @@ it('uses a typed vendor invoice number, which must be unused', function () {
     createInvoice($this, $payload())->assertCreated()->assertJsonPath('data.invoice_no', 'VND12345');
     createInvoice($this, $payload())->assertUnprocessable()->assertJson(['code' => 'INVOICE_NO_TAKEN']);
 
-    // The refused bill's photo, written before its transaction, is deleted again.
+    // The refused bill keeps no photo.
     expect(StoredFile::count())->toBe(1)
         ->and(Storage::disk(StoredFile::DISK)->allFiles())->toBe([StoredFile::sole()->path]);
 });

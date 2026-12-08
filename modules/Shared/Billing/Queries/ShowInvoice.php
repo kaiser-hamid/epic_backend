@@ -23,7 +23,7 @@ final class ShowInvoice
             'referral.referredByStaff',
             'creator',
             'canceller',
-            'document',
+            'documents',
         ]);
     }
 }

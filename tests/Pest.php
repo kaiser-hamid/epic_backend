@@ -96,7 +96,8 @@ function signInToBranch(TestCase $test, User $user, Branch $branch): TestCase
 }
 
 /**
- * The photo of a bill's document (Capture Doc), which every new bill needs. `postJson` sends it as a file.
+ * A photo of a bill's prescription (Capture Prescription); every new bill needs at least one, sent as
+ * `documents`. `postJson` sends it as a file.
  */
 function billDocument(): UploadedFile
 {

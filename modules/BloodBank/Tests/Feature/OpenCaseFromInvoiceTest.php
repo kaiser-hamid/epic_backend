@@ -30,7 +30,7 @@ beforeEach(function () {
     $this->bill = fn (array $payload): TestResponse => signInToBranch($this, $this->cashier, $this->branch)
         ->postJson('/api/billing/invoices', [
             'idempotency_key' => (string) Str::uuid(),
-            'document' => billDocument(),
+            'documents' => [billDocument()],
             'patient_type' => 'general',
             'delivery_at' => now()->toIso8601String(),
             'paid_amount' => 0,
@@ -124,7 +124,7 @@ it('refuses a Blood Bank bill in a branch without a blood bank and saves nothing
     signInToBranch($this, $this->cashier, $branch)
         ->postJson('/api/billing/invoices', [
             'idempotency_key' => (string) Str::uuid(),
-            'document' => billDocument(),
+            'documents' => [billDocument()],
             'patient_type' => 'general',
             'delivery_at' => now()->toIso8601String(),
             'paid_amount' => 0,

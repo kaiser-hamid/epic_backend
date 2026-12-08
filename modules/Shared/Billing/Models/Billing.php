@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Attributes\UsePolicy;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
@@ -32,7 +33,7 @@ use Modules\Shared\TestCatalog\Enums\TestType;
     'discount_reference_type', 'discount_reference_id',
     'subtotal_amount', 'discount_amount', 'amount', 'paid_amount', 'online_payable_amount', 'payment_method', 'payment_status',
     'gateway_reference', 'gateway_transaction_no', 'status', 'cancelled_at', 'cancelled_by', 'cancellation_reason',
-    'billed_at', 'delivery_at', 'created_by', 'document_file_id',
+    'billed_at', 'delivery_at', 'created_by',
 ])]
 #[UseFactory(BillingFactory::class)]
 #[UsePolicy(BillingPolicy::class)]
@@ -234,13 +235,17 @@ final class Billing extends Model
     }
 
     /**
-     * The photo of the bill's document (Capture Doc); null on bills saved before it existed.
+     * The photos of the bill's prescription (Capture Prescription), in the order they were taken; none on bills
+     * saved before it existed.
      *
-     * @return BelongsTo<StoredFile, $this>
+     * @return BelongsToMany<StoredFile, $this>
      */
-    public function document(): BelongsTo
+    public function documents(): BelongsToMany
     {
-        return $this->belongsTo(StoredFile::class, 'document_file_id');
+        return $this->belongsToMany(StoredFile::class, 'sh_billing_documents', 'billing_id', 'file_id')
+            ->withPivot('position')
+            ->withTimestamps()
+            ->orderByPivot('position');
     }
 
     /**
