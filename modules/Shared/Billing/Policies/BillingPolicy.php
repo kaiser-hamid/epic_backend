@@ -20,6 +20,15 @@ final class BillingPolicy
         return $this->accessChecker->allowsOnRecord($user, SharedPermission::BillingView, $billing->branch_id);
     }
 
+    /**
+     * See the bill's Customer Copy: whoever may view the bill, and the approver who may decide its discount (the
+     * discount approvals list opens it).
+     */
+    public function viewCustomerCopy(User $user, Billing $billing): bool
+    {
+        return $this->view($user, $billing) || $this->decideDiscount($user, $billing);
+    }
+
     public function print(User $user, Billing $billing): bool
     {
         return $this->accessChecker->allowsOnRecord($user, SharedPermission::BillingPrint, $billing->branch_id);

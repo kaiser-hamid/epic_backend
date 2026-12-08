@@ -45,15 +45,20 @@ final class InvoicePrintBuilder
     /**
      * @param  bool  $isDuplicate  printed before; the header says "Duplicate Copy" instead of "Original Copy"
      * @param  bool  $isPreview  not a print: the header says "Preview" and nothing is logged
+     * @param  bool  $customerCopyOnly  only the Customer Copy, without the Lab and Non-Lab Copies
      */
-    public function build(Billing $billing, bool $isDuplicate = false, bool $isPreview = false): PdfDocument
-    {
+    public function build(
+        Billing $billing,
+        bool $isDuplicate = false,
+        bool $isPreview = false,
+        bool $customerCopyOnly = false,
+    ): PdfDocument {
         $billing = $this->showInvoice->get($billing)->loadMissing(['items.testItem.department']);
 
         $content = $this->pdfRenderer->render('billing::invoice', [
             'header' => $this->header($billing, $isDuplicate, $isPreview),
             'customerCopy' => $this->customerCopy($billing),
-            'copies' => $this->copies($billing),
+            'copies' => $customerCopyOnly ? [] : $this->copies($billing),
         ], new PdfPageSetup(
             width: 148,
             height: 210,
@@ -110,7 +115,6 @@ final class InvoicePrintBuilder
             ), withPrice: true),
             'item_total' => $this->taka($billing->subtotal_amount),
             'discount' => $this->taka($billing->discount_amount),
-            'discount_pending_approval' => $billing->hasPendingDiscount(),
             'payable' => $this->taka($billing->amount),
             'paid' => $this->taka($billing->paid_amount),
             'due' => $this->taka($billing->dueAmount()),

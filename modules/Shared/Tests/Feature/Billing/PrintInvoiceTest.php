@@ -126,19 +126,17 @@ it('marks urgent lines and shows the delivery time of a line ready after the bil
         ->and(array_column($renders[0]['copies'][0]['items'], 'name'))->toBe($titles);
 });
 
-it('labels the discount "Pending Approval" on the Customer Copy until it is decided', function () {
+it('never labels the discount "Pending Approval" on the Customer Copy', function () {
     $renders = captureRenders();
-    $discount = BillingDiscount::query()->create([
+    BillingDiscount::query()->create([
         'billing_id' => $this->billing->id, 'discount_policy_id' => DiscountPolicy::factory()->custom()->create()->id,
         'name' => 'Requested Discount', 'rates' => [], 'amount' => 0,
         'approval' => DiscountApproval::Requested, 'approval_status' => DiscountApprovalStatus::Pending,
     ]);
 
     ($this->print)()->assertOk();
-    $discount->update(['approval_status' => DiscountApprovalStatus::Approved]);
-    ($this->print)(['reprint_reason' => 'Discount approved'])->assertOk();
 
-    expect(array_column(array_column($renders->getArrayCopy(), 'customerCopy'), 'discount_pending_approval'))->toBe([true, false]);
+    expect(view('billing::invoice', $renders[0])->render())->not->toContain('Pending Approval');
 });
 
 it('previews the bill without logging a print', function () {
@@ -150,6 +148,30 @@ it('previews the bill without logging a print', function () {
         ->assertHeader('Content-Type', 'application/pdf');
 
     expect($renders[0]['header']['copy_status'])->toBe('Preview')
+        ->and(PrintLog::count())->toBe(0);
+});
+
+it('previews only the Customer Copy to the approver who may decide the bill\'s discount', function () {
+    $renders = captureRenders();
+    BillingDiscount::query()->create([
+        'billing_id' => $this->billing->id, 'discount_policy_id' => DiscountPolicy::factory()->custom()->create()->id,
+        'name' => 'Requested Discount', 'rates' => [], 'amount' => 0,
+        'approval' => DiscountApproval::Requested, 'approval_status' => DiscountApprovalStatus::Pending,
+    ]);
+    $approver = User::factory()->create();
+    grantInBranch($approver, $this->branch, DiscountApproval::Requested->permission());
+    $stranger = User::factory()->create();
+    grantInBranch($stranger, $this->branch, SharedPermission::BillingCreate);
+    $url = "/api/billing/invoices/{$this->billing->id}/preview/customer-copy";
+
+    signInToBranch($this, $approver, $this->branch)->getJson($url)
+        ->assertOk()
+        ->assertHeader('Content-Type', 'application/pdf');
+    signInToBranch($this, $stranger, $this->branch)->getJson($url)->assertForbidden();
+
+    expect($renders)->toHaveCount(1)
+        ->and($renders[0]['copies'])->toBe([])
+        ->and($renders[0]['header']['copy_status'])->toBe('Preview')
         ->and(PrintLog::count())->toBe(0);
 });
 

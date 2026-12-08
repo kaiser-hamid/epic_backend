@@ -68,6 +68,11 @@ final class InvoiceController
         return $this->previewInvoice->handle($billing);
     }
 
+    public function previewCustomerCopy(Billing $billing): PdfDocument
+    {
+        return $this->previewInvoice->handle($billing, customerCopyOnly: true);
+    }
+
     public function prescription(Billing $billing): PdfDocument
     {
         return $this->previewPrescription->handle($billing);
