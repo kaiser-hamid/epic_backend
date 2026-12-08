@@ -41,10 +41,40 @@ return new class extends Migration
             $table->dropConstrainedForeignId('branch_id');
         });
 
+        $this->mergeLocationsSharingACode();
+
         Schema::table('bb_storage_locations', function (Blueprint $table) {
             $table->dropUnique(['branch_id', 'code']);
             $table->unique(['code']);
             $table->dropConstrainedForeignId('branch_id');
         });
+    }
+
+    /**
+     * Codes are unique again once branches are gone, so each code's locations (one per branch) become its oldest
+     * one: units and their movements are moved onto it, then the other rows are deleted.
+     */
+    private function mergeLocationsSharingACode(): void
+    {
+        $keptIdByCode = DB::table('bb_storage_locations')
+            ->selectRaw('code, min(id) as id')
+            ->groupBy('code')
+            ->pluck('id', 'code');
+
+        foreach ($keptIdByCode as $code => $keptId) {
+            $duplicateIds = DB::table('bb_storage_locations')
+                ->where('code', $code)
+                ->where('id', '!=', $keptId)
+                ->pluck('id');
+
+            if ($duplicateIds->isEmpty()) {
+                continue;
+            }
+
+            DB::table('bb_units')->whereIn('storage_location_id', $duplicateIds)->update(['storage_location_id' => $keptId]);
+            DB::table('bb_unit_movements')->whereIn('from_location_id', $duplicateIds)->update(['from_location_id' => $keptId]);
+            DB::table('bb_unit_movements')->whereIn('to_location_id', $duplicateIds)->update(['to_location_id' => $keptId]);
+            DB::table('bb_storage_locations')->whereIn('id', $duplicateIds)->delete();
+        }
     }
 };
