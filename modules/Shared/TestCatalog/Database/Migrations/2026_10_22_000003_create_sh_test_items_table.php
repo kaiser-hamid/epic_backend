@@ -27,6 +27,9 @@ use Illuminate\Support\Facades\Schema;
  *   drawn (2 for a timed test), each extra draw taking its own needle and container.
  * - `consumable_role` (`ConsumableRole`), consumables only: container, needle or child needle. At most one active
  *   item per needle role.
+ * - `code`: the department's numbering code + three digits (`BC001`), generated unless a reserved number
+ *   (`sh_reserve_exam_codes`) is picked. Items added by seeders and migrations may keep older codes (`BB-ADDL-DONOR`).
+ * - `idempotency_key`: the Add exam form that created the item; a resubmitted form finds it instead of adding another.
  */
 return new class extends Migration
 {
@@ -56,6 +59,7 @@ return new class extends Migration
             $table->unsignedSmallInteger('collection_count')->default(1);
             $table->string('consumable_role')->nullable();
             $table->boolean('is_active')->default(true);
+            $table->uuid('idempotency_key')->nullable()->unique();
             $table->timestampsTz();
             $table->softDeletesTz();
         });

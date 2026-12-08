@@ -13,6 +13,7 @@ use Modules\Shared\Doctor\Database\Seeders\DoctorSeeder;
 use Modules\Shared\Patient\Database\Seeders\PatientSeeder;
 use Modules\Shared\TestCatalog\Database\Seeders\BloodBankTestItemSeeder;
 use Modules\Shared\TestCatalog\Database\Seeders\DepartmentSeeder;
+use Modules\Shared\TestCatalog\Database\Seeders\ReservedExamNumberSeeder;
 use Modules\Shared\TestCatalog\Database\Seeders\TestItemSeeder;
 
 /**
@@ -28,6 +29,7 @@ class DemoDataSeeder extends Seeder
         $this->call([
             UserSeeder::class,
             DepartmentSeeder::class,
+            ReservedExamNumberSeeder::class,
             TestItemSeeder::class,
             BloodBankTestItemSeeder::class,
             DoctorDepartmentSeeder::class,

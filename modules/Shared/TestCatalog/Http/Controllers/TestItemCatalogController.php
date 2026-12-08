@@ -6,18 +6,21 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Modules\Shared\TestCatalog\Actions\CreateTestItem;
 use Modules\Shared\TestCatalog\Actions\UpdateTestItem;
+use Modules\Shared\TestCatalog\Data\ReservedExamCodeOptionsData;
 use Modules\Shared\TestCatalog\Data\TestItemData;
 use Modules\Shared\TestCatalog\Http\Resources\ContainerOptionResource;
 use Modules\Shared\TestCatalog\Http\Resources\DepartmentResource;
+use Modules\Shared\TestCatalog\Http\Resources\ReservedExamCodeOptionResource;
 use Modules\Shared\TestCatalog\Http\Resources\TestItemRecordResource;
 use Modules\Shared\TestCatalog\Models\TestItem;
 use Modules\Shared\TestCatalog\Queries\ListContainerOptions;
 use Modules\Shared\TestCatalog\Queries\ListDepartmentOptions;
+use Modules\Shared\TestCatalog\Queries\ListReservedExamCodeOptions;
 use Modules\Shared\TestCatalog\Queries\ListTestItems;
 
 /**
  * Diagnostic System > Configuration > Exams: the test catalog's items (`/api/catalog/test-items`), plus the
- * department and container options of its form.
+ * department, container and reserved code options of its form.
  */
 final class TestItemCatalogController
 {
@@ -25,6 +28,7 @@ final class TestItemCatalogController
         private readonly ListTestItems $listTestItems,
         private readonly ListDepartmentOptions $listDepartmentOptions,
         private readonly ListContainerOptions $listContainerOptions,
+        private readonly ListReservedExamCodeOptions $listReservedExamCodeOptions,
         private readonly CreateTestItem $createTestItem,
         private readonly UpdateTestItem $updateTestItem,
     ) {}
@@ -39,9 +43,9 @@ final class TestItemCatalogController
         return TestItemRecordResource::make($testItem->load(['department', 'container']));
     }
 
-    public function store(TestItemData $data): TestItemRecordResource
+    public function store(Request $request, TestItemData $data): TestItemRecordResource
     {
-        return TestItemRecordResource::make($this->createTestItem->handle($data));
+        return TestItemRecordResource::make($this->createTestItem->handle($request->user(), $data));
     }
 
     public function update(TestItem $testItem, TestItemData $data): TestItemRecordResource
@@ -57,5 +61,10 @@ final class TestItemCatalogController
     public function containerOptions(): AnonymousResourceCollection
     {
         return ContainerOptionResource::collection($this->listContainerOptions->get());
+    }
+
+    public function reservedCodeOptions(ReservedExamCodeOptionsData $data): AnonymousResourceCollection
+    {
+        return ReservedExamCodeOptionResource::collection($this->listReservedExamCodeOptions->get($data));
     }
 }

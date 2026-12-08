@@ -12,8 +12,8 @@ use Modules\Shared\TestCatalog\Models\TestItem;
 use Modules\Shared\TestCatalog\Services\TestItemAttributes;
 
 /**
- * Edits a test item, its status included: a deactivated item can no longer be billed. The code and kind never
- * change. Saved bills keep the rate, discount and delivery time they were billed with; their lines show the item's
+ * Edits a test item, its status included: a deactivated item can no longer be billed. The code, kind and department
+ * never change. Saved bills keep the rate, discount and delivery time they were billed with; their lines show the item's
  * current name.
  */
 final class UpdateTestItem

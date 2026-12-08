@@ -150,13 +150,14 @@ Route::prefix('marketing')->name('marketing.')->middleware(['erp.auth', 'erp.pas
 
 /*
 | Diagnostic System > Configuration: the test catalog's test items (shown as "Exams") and departments. The form's
-| department and container options need only the test item view permission.
+| department and container options need only the test item view permission; its reserved codes, the create one.
 */
 Route::prefix('catalog')->name('catalog.')->middleware(['erp.auth', 'erp.password-changed'])->group(function (): void {
     Route::get('test-items', [TestItemCatalogController::class, 'index'])->middleware('can:sh.test_item.view')->name('test-items.index');
     Route::post('test-items', [TestItemCatalogController::class, 'store'])->middleware(['can:sh.test_item.create', 'throttle:catalog-write'])->name('test-items.store');
     Route::get('test-items/department-options', [TestItemCatalogController::class, 'departmentOptions'])->middleware('can:sh.test_item.view')->name('test-items.department-options');
     Route::get('test-items/container-options', [TestItemCatalogController::class, 'containerOptions'])->middleware('can:sh.test_item.view')->name('test-items.container-options');
+    Route::get('test-items/reserved-code-options', [TestItemCatalogController::class, 'reservedCodeOptions'])->middleware('can:sh.test_item.create')->name('test-items.reserved-code-options');
     Route::get('test-items/{testItem}', [TestItemCatalogController::class, 'show'])->middleware('can:sh.test_item.view')->name('test-items.show');
     Route::put('test-items/{testItem}', [TestItemCatalogController::class, 'update'])->middleware(['can:sh.test_item.update', 'throttle:catalog-write'])->name('test-items.update');
 

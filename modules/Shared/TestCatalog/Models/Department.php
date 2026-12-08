@@ -15,10 +15,11 @@ use Modules\Shared\TestCatalog\Enums\TestType;
 
 /**
  * A department of one test type (Test Type › Department › Test Item). Its kind decides whether its items open the
- * test type module's record (`process`) or are charges only (`charge`).
+ * test type module's record (`process`) or are charges only (`charge`). Its two-letter `numbering_code` starts its
+ * test item codes (`BC001`, see `ExamCode`).
  */
 #[Table('sh_departments')]
-#[Fillable(['code', 'name', 'test_type', 'kind', 'is_active'])]
+#[Fillable(['code', 'numbering_code', 'name', 'test_type', 'kind', 'is_active'])]
 #[UseFactory(DepartmentFactory::class)]
 final class Department extends Model
 {

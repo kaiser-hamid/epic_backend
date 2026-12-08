@@ -18,6 +18,7 @@ return new class extends Migration
 
         DB::table('sh_departments')->insertOrIgnore([
             'code' => 'BB-CHRG',
+            'numbering_code' => 'BH',
             'name' => 'Blood Bank Charge',
             'test_type' => 'blood_bank',
             'kind' => 'charge',

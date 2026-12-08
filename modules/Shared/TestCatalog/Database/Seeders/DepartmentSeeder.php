@@ -15,52 +15,52 @@ use Modules\Shared\TestCatalog\Models\DepartmentRoom;
  * they stay until the real catalog says otherwise. Blood Bank has two process departments (they open a case) and
  * one charge department (`BB-CHRG`, also inserted by a migration for the additional donor charge). `SERV` holds
  * charges that are not tests, such as the urgent delivery items; it is a charge department, and its items print by
- * their own kind, not by its test type. Branches that do
- * not exist yet are skipped. Matched on `code`, so it is safe to re-run.
+ * their own kind, not by its test type. The numbering code (two letters) starts each department's test item codes
+ * (`BC001`). Branches that do not exist yet are skipped. Matched on `code`, so it is safe to re-run.
  */
 final class DepartmentSeeder extends Seeder
 {
     /**
-     * @var array<string, array{0: string, 1: TestType, 2?: DepartmentKind}> code => [name, test type, kind (default process)]
+     * @var array<string, array{0: string, 1: string, 2: TestType, 3?: DepartmentKind}> code => [name, numbering code, test type, kind (default process)]
      */
     private const array DEPARTMENTS = [
-        'BIOC' => ['Biochemistry', TestType::Lab],
-        'CLIN' => ['Clinical Pathology', TestType::Lab],
-        'HAEM' => ['Haematology', TestType::Lab],
-        'CYTO' => ['Cyto-Pathology', TestType::Lab],
-        'HORM' => ['Hormone', TestType::Lab],
-        'MICR' => ['Microbiology', TestType::Lab],
-        'MOLB' => ['Molecular Biology', TestType::Lab],
-        'SERO' => ['Serology', TestType::Lab],
-        'COVID' => ['Covid Lab', TestType::Lab],
-        'COVAG' => ['Covid Antigen Lab', TestType::Lab],
-        'IMMU' => ['Immunology', TestType::Lab],
-        'HIST' => ['Histopathology', TestType::Lab],
-        'FNAC' => ['Cyto-Pathology (FNAC)', TestType::Lab],
-        'THES' => ['Thesis', TestType::Lab],
-        'HONC' => ['Haemato-Oncology', TestType::Lab],
-        'OUTS' => ['Outsourcing', TestType::Outsourcing],
-        'RAD' => ['Radiology', TestType::Imaging],
-        'MRI' => ['MRI', TestType::Imaging],
-        'AUDIO' => ['Audiometry', TestType::Imaging],
-        'OPG' => ['OPG', TestType::Imaging],
-        'XRAY' => ['X-Ray', TestType::Imaging],
-        'DXRAY' => ['Dental X-Ray', TestType::Imaging],
-        'CBCT' => ['CBCT', TestType::Imaging],
-        'USG' => ['USG', TestType::Imaging],
-        'CT' => ['CT Scan', TestType::Imaging],
-        'ECG' => ['ECG', TestType::Imaging],
-        'EEG' => ['EEG', TestType::Imaging],
-        'ECHO' => ['Echo', TestType::Imaging],
-        'ENDO' => ['Endoscopy', TestType::Imaging],
-        'PFT' => ['Pulmonary Function Test', TestType::Imaging],
-        'NEURO' => ['Neuro Diagnosis', TestType::Imaging],
-        'NUCM' => ['Nuclear Medicine', TestType::Imaging],
-        'OPHT' => ['Ophthalmology', TestType::Imaging],
-        'BB-COMP' => ['Blood Component', TestType::BloodBank],
-        'BB-SERV' => ['Blood Bank Service', TestType::BloodBank],
-        'BB-CHRG' => ['Blood Bank Charge', TestType::BloodBank, DepartmentKind::Charge],
-        'SERV' => ['Service Charges', TestType::Lab, DepartmentKind::Charge],
+        'BIOC' => ['Biochemistry', 'BC', TestType::Lab],
+        'CLIN' => ['Clinical Pathology', 'CP', TestType::Lab],
+        'HAEM' => ['Haematology', 'HM', TestType::Lab],
+        'CYTO' => ['Cyto-Pathology', 'CY', TestType::Lab],
+        'HORM' => ['Hormone', 'HR', TestType::Lab],
+        'MICR' => ['Microbiology', 'MB', TestType::Lab],
+        'MOLB' => ['Molecular Biology', 'ML', TestType::Lab],
+        'SERO' => ['Serology', 'SR', TestType::Lab],
+        'COVID' => ['Covid Lab', 'CV', TestType::Lab],
+        'COVAG' => ['Covid Antigen Lab', 'CA', TestType::Lab],
+        'IMMU' => ['Immunology', 'IM', TestType::Lab],
+        'HIST' => ['Histopathology', 'HS', TestType::Lab],
+        'FNAC' => ['Cyto-Pathology (FNAC)', 'FN', TestType::Lab],
+        'THES' => ['Thesis', 'TH', TestType::Lab],
+        'HONC' => ['Haemato-Oncology', 'HO', TestType::Lab],
+        'OUTS' => ['Outsourcing', 'OS', TestType::Outsourcing],
+        'RAD' => ['Radiology', 'RD', TestType::Imaging],
+        'MRI' => ['MRI', 'MR', TestType::Imaging],
+        'AUDIO' => ['Audiometry', 'AU', TestType::Imaging],
+        'OPG' => ['OPG', 'OP', TestType::Imaging],
+        'XRAY' => ['X-Ray', 'XR', TestType::Imaging],
+        'DXRAY' => ['Dental X-Ray', 'DX', TestType::Imaging],
+        'CBCT' => ['CBCT', 'CB', TestType::Imaging],
+        'USG' => ['USG', 'US', TestType::Imaging],
+        'CT' => ['CT Scan', 'CT', TestType::Imaging],
+        'ECG' => ['ECG', 'EC', TestType::Imaging],
+        'EEG' => ['EEG', 'EE', TestType::Imaging],
+        'ECHO' => ['Echo', 'EH', TestType::Imaging],
+        'ENDO' => ['Endoscopy', 'EN', TestType::Imaging],
+        'PFT' => ['Pulmonary Function Test', 'PF', TestType::Imaging],
+        'NEURO' => ['Neuro Diagnosis', 'NR', TestType::Imaging],
+        'NUCM' => ['Nuclear Medicine', 'NM', TestType::Imaging],
+        'OPHT' => ['Ophthalmology', 'OT', TestType::Imaging],
+        'BB-COMP' => ['Blood Component', 'BP', TestType::BloodBank],
+        'BB-SERV' => ['Blood Bank Service', 'BS', TestType::BloodBank],
+        'BB-CHRG' => ['Blood Bank Charge', 'BH', TestType::BloodBank, DepartmentKind::Charge],
+        'SERV' => ['Service Charges', 'SC', TestType::Lab, DepartmentKind::Charge],
     ];
 
     /**
@@ -75,8 +75,9 @@ final class DepartmentSeeder extends Seeder
         foreach (self::DEPARTMENTS as $code => $department) {
             Department::query()->updateOrCreate(['code' => $code], [
                 'name' => $department[0],
-                'test_type' => $department[1],
-                'kind' => $department[2] ?? DepartmentKind::Process,
+                'numbering_code' => $department[1],
+                'test_type' => $department[2],
+                'kind' => $department[3] ?? DepartmentKind::Process,
                 'is_active' => true,
             ]);
         }

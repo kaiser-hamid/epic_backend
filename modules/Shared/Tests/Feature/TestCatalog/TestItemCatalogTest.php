@@ -10,12 +10,13 @@ use Modules\Shared\TestCatalog\Database\Factories\DepartmentFactory;
 use Modules\Shared\TestCatalog\Enums\ConsumableRole;
 use Modules\Shared\TestCatalog\Enums\NeedleRequirement;
 use Modules\Shared\TestCatalog\Models\Department;
+use Modules\Shared\TestCatalog\Models\ReservedExamNumber;
 use Modules\Shared\TestCatalog\Models\TestItem;
 
 beforeEach(function () {
     $this->branch = Branch::factory()->create();
     $this->catalogAdmin = User::factory()->create();
-    $this->department = DepartmentFactory::new()->create(['code' => 'HAEM', 'name' => 'Haematology']);
+    $this->department = DepartmentFactory::new()->create(['code' => 'HAEM', 'numbering_code' => 'HM', 'name' => 'Haematology']);
 });
 
 /**
@@ -40,7 +41,7 @@ function testItemCatalog(mixed $test, string $method, string $path = '', array $
 function examPayload(mixed $test, array $overrides = []): array
 {
     return [
-        'code' => 'HAEM-001',
+        'idempotency_key' => (string) Str::uuid(),
         'name' => 'Complete Blood Count',
         'kind' => 'exam',
         'department_id' => $test->department->id,
@@ -50,7 +51,7 @@ function examPayload(mixed $test, array $overrides = []): array
     ];
 }
 
-it('adds an exam with its collection settings under the department and audits it', function () {
+it('adds an exam with a generated code and its collection settings under the department, and audits it', function () {
     $edta = TestItem::factory()->consumable(ConsumableRole::Container)->create(['code' => 'CNT02', 'name' => 'EDTA Tube']);
 
     testItemCatalog($this, 'POST', payload: examPayload($this, [
@@ -59,7 +60,7 @@ it('adds an exam with its collection settings under the department and audits it
         'container_item_id' => $edta->id, 'collect_individually' => true, 'needle' => 'separate', 'collection_count' => 2,
     ]))
         ->assertCreated()
-        ->assertJsonPath('data.code', 'HAEM-001')
+        ->assertJsonPath('data.code', 'HM001')
         ->assertJsonPath('data.department.name', 'Haematology')
         ->assertJsonPath('data.department_name', 'Haematology')
         ->assertJsonPath('data.test_type', 'lab')
@@ -70,11 +71,11 @@ it('adds an exam with its collection settings under the department and audits it
         ->assertJsonPath('data.needle', 'separate')
         ->assertJsonPath('data.collection_count', 2);
 
-    $item = TestItem::where('code', 'HAEM-001')->sole();
+    $item = TestItem::where('code', 'HM001')->sole();
     expect($item->department_name)->toBe('Haematology')
         ->and($item->needle)->toBe(NeedleRequirement::Separate)
         ->and(AuditLog::where('action', AuditAction::TestItemCreated)->sole()->new_values)
-        ->toMatchArray(['code' => 'HAEM-001', 'rate' => 50000, 'container_item_id' => $edta->id]);
+        ->toMatchArray(['code' => 'HM001', 'rate' => 50000, 'container_item_id' => $edta->id]);
 });
 
 it('refuses settings that do not belong to the item\'s kind', function () {
@@ -94,7 +95,7 @@ it('refuses settings that do not belong to the item\'s kind', function () {
     testItemCatalog($this, 'POST', payload: examPayload($this, ['kind' => 'consumable']))
         ->assertJsonValidationErrors(['consumable_role' => 'A consumable needs its role.']);
 
-    expect(TestItem::where('code', 'HAEM-001')->exists())->toBeFalse();
+    expect($this->department->testItems()->exists())->toBeFalse();
 });
 
 it('takes only an active container as an exam\'s tube', function () {
@@ -109,38 +110,80 @@ it('takes only an active container as an exam\'s tube', function () {
 
 it('keeps one active item per needle role', function () {
     $needle = TestItem::factory()->consumable(ConsumableRole::Needle)->create();
-    $payload = examPayload($this, ['code' => 'NDL03', 'kind' => 'consumable', 'consumable_role' => 'needle']);
+    $payload = examPayload($this, ['kind' => 'consumable', 'consumable_role' => 'needle']);
 
     testItemCatalog($this, 'POST', payload: $payload)
         ->assertJsonValidationErrors(['consumable_role' => 'Another active item is already the Needle. Deactivate it first.']);
-    testItemCatalog($this, 'POST', payload: [...$payload, 'is_active' => false])->assertCreated();
+    $spare = testItemCatalog($this, 'POST', payload: [...$payload, 'idempotency_key' => (string) Str::uuid(), 'is_active' => false])->assertCreated()->json('data');
 
     $needle->update(['is_active' => false]);
-    testItemCatalog($this, 'PUT', '/'.TestItem::where('code', 'NDL03')->sole()->id, $payload)->assertOk();
+    testItemCatalog($this, 'PUT', "/{$spare['id']}", [...$payload, 'code' => $spare['code']])->assertOk();
 });
 
-it('refuses a taken code, deleted items and other cases included, and an inactive department', function () {
-    TestItem::factory()->create(['code' => 'HAEM-001'])->delete();
+it('generates the department\'s next code, skipping reserved numbers and codes already taken', function () {
+    ReservedExamNumber::create(['number' => '002']);
+    TestItem::factory()->create(['code' => 'HM003'])->delete();
+    $code = fn () => testItemCatalog($this, 'POST', payload: examPayload($this))->assertCreated()->json('data.code');
+
+    expect([$code(), $code()])->toBe(['HM001', 'HM004']);
+});
+
+it('takes a free reserved code of the department only', function () {
+    ReservedExamNumber::create(['number' => '100']);
+    $biochemistry = DepartmentFactory::new()->create(['numbering_code' => 'BC']);
     $closed = DepartmentFactory::new()->create(['is_active' => false]);
 
-    testItemCatalog($this, 'POST', payload: examPayload($this, ['code' => 'haem-001', 'department_id' => $closed->id]))
-        ->assertJsonValidationErrors(['code' => 'This code is already taken.', 'department_id' => 'Pick an active department.']);
+    testItemCatalog($this, 'POST', payload: examPayload($this, ['code' => 'hm100']))->assertCreated()->assertJsonPath('data.code', 'HM100');
+
+    foreach (['HM100', 'HM005', 'BC100'] as $notFree) {
+        testItemCatalog($this, 'POST', payload: examPayload($this, ['code' => $notFree]))
+            ->assertJsonValidationErrors(['code' => 'Pick a free reserved code of this department.']);
+    }
+
+    testItemCatalog($this, 'POST', payload: examPayload($this, ['code' => 'BC100', 'department_id' => $biochemistry->id]))->assertCreated();
+    testItemCatalog($this, 'POST', payload: examPayload($this, ['department_id' => $closed->id]))
+        ->assertJsonValidationErrors(['department_id' => 'Pick an active department.']);
 });
 
-it('edits an item, keeping its code and kind and auditing only what changed', function () {
-    $item = TestItem::factory()->create(['code' => 'HAEM-001', 'department_id' => $this->department->id, 'rate' => 50000, 'discount_group' => null]);
+it('offers the department\'s free reserved codes, narrowed by search', function () {
+    foreach (['100', '111', '220'] as $number) {
+        ReservedExamNumber::create(['number' => $number]);
+    }
+    TestItem::factory()->create(['code' => 'HM100']);
+    $codes = fn (string $query) => testItemCatalog($this, 'GET', "/reserved-code-options?department_id={$this->department->id}{$query}")
+        ->assertOk()->json('data.*.code');
+
+    expect($codes(''))->toBe(['HM111', 'HM220'])
+        ->and($codes('&search=m2'))->toBe(['HM220']);
+});
+
+it('returns the item already saved when the same form is submitted again', function () {
+    $payload = examPayload($this);
+
+    $first = testItemCatalog($this, 'POST', payload: $payload)->assertCreated()->json('data.id');
+    $again = testItemCatalog($this, 'POST', payload: $payload)->assertSuccessful()->json('data.id');
+
+    expect($again)->toBe($first)->and($this->department->testItems()->count())->toBe(1);
+});
+
+it('edits an item, keeping its code, kind and department and auditing only what changed', function () {
+    $item = TestItem::factory()->create(['code' => 'HM001', 'department_id' => $this->department->id, 'rate' => 50000, 'discount_group' => null]);
     $biochemistry = DepartmentFactory::new()->create(['name' => 'Biochemistry']);
 
-    testItemCatalog($this, 'PUT', "/{$item->id}", examPayload($this, ['code' => 'HAEM-999', 'kind' => 'service']))
-        ->assertJsonValidationErrors(['code' => 'The code cannot change.', 'kind' => 'The kind cannot change.']);
+    testItemCatalog($this, 'PUT', "/{$item->id}", examPayload($this, ['code' => 'HM999', 'kind' => 'service', 'department_id' => $biochemistry->id]))
+        ->assertJsonValidationErrors([
+            'code' => 'The code cannot change.',
+            'kind' => 'The kind cannot change.',
+            'department_id' => 'The department cannot change.',
+        ]);
 
     testItemCatalog($this, 'PUT', "/{$item->id}", examPayload($this, [
-        'name' => $item->name, 'department_id' => $biochemistry->id, 'rate' => 60000, 'is_active' => false,
-    ]))->assertOk()->assertJsonPath('data.department_name', 'Biochemistry')->assertJsonPath('data.is_active', false);
+        'code' => 'HM001', 'name' => $item->name, 'rate' => 60000, 'is_active' => false,
+    ]))->assertOk()->assertJsonPath('data.code', 'HM001')->assertJsonPath('data.is_active', false);
 
     $audit = AuditLog::where('action', AuditAction::TestItemUpdated)->sole();
-    expect($audit->old_values)->toBe(['department_id' => $this->department->id, 'department_name' => 'Haematology', 'rate' => 50000, 'is_active' => true])
-        ->and($audit->new_values)->toBe(['department_id' => $biochemistry->id, 'department_name' => 'Biochemistry', 'rate' => 60000, 'is_active' => false]);
+    expect($audit->old_values)->toBe(['rate' => 50000, 'is_active' => true])
+        ->and($audit->new_values)->toBe(['rate' => 60000, 'is_active' => false]);
 });
 
 it('lists the catalog filtered by search, test type, kind and status', function () {

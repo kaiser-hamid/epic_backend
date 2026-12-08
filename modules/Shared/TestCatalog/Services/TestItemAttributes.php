@@ -7,6 +7,7 @@ use Modules\Shared\TestCatalog\Data\TestItemData;
 use Modules\Shared\TestCatalog\Enums\ConsumableRole;
 use Modules\Shared\TestCatalog\Enums\NeedleRequirement;
 use Modules\Shared\TestCatalog\Enums\TestItemKind;
+use Modules\Shared\TestCatalog\Exceptions\ExamCodesExhausted;
 use Modules\Shared\TestCatalog\Models\Department;
 use Modules\Shared\TestCatalog\Models\TestItem;
 
@@ -14,8 +15,9 @@ use Modules\Shared\TestCatalog\Models\TestItem;
  * Checks a test item form against the catalog rules, then fills the item (new or existing) with it. Every broken
  * rule is reported at once, on its field:
  *
- * - `code` is unique (deleted items included, case ignored) and, like `kind`, never changes once created.
- * - A new or changed department must be active. `department_name` is copied from it.
+ * - `code` is generated on create (`ExamCode`) unless one of the department's free reserved codes is picked; like
+ *   `kind` and the department, it never changes once created.
+ * - A new item's department must be active. `department_name` is copied from it.
  * - Only exams have delivery hours, a gender and collection settings; only urgent delivery items have an urgent
  *   line range (the minimum required, the maximum not below it); only consumables have a role (required).
  * - An exam's container is an active consumable with the `container` role.
@@ -24,14 +26,18 @@ use Modules\Shared\TestCatalog\Models\TestItem;
  */
 final class TestItemAttributes
 {
+    public function __construct(private readonly ExamCode $examCode) {}
+
     /**
      * @throws ValidationException
+     * @throws ExamCodesExhausted
      */
     public function fill(TestItem $item, TestItemData $data): void
     {
+        $department = Department::query()->findOrFail($data->departmentId);
+
         $errors = [
-            ...$this->identityErrors($item, $data),
-            ...$this->departmentErrors($item, $data),
+            ...$this->identityErrors($item, $data, $department),
             ...$this->kindErrors($data),
             ...$this->containerErrors($data),
             ...$this->needleRoleErrors($item, $data),
@@ -42,12 +48,12 @@ final class TestItemAttributes
         }
 
         $item->fill([
-            'code' => $data->code,
+            'code' => $this->code($item, $data, $department),
             'name' => $data->name,
             'short_name' => $data->shortName,
             'kind' => $data->kind,
-            'department_id' => $data->departmentId,
-            'department_name' => Department::query()->whereKey($data->departmentId)->value('name'),
+            'department_id' => $department->id,
+            'department_name' => $department->name,
             'discount_group' => $data->discountGroup,
             'rate' => $data->rate,
             'old_rate' => $data->oldRate,
@@ -69,32 +75,36 @@ final class TestItemAttributes
     /**
      * @return array<string, string>
      */
-    private function identityErrors(TestItem $item, TestItemData $data): array
+    private function identityErrors(TestItem $item, TestItemData $data, Department $department): array
     {
         if ($item->exists) {
             return array_filter([
                 'code' => $data->code === $item->code ? null : 'The code cannot change.',
                 'kind' => $data->kind === $item->kind ? null : 'The kind cannot change.',
+                'department_id' => $data->departmentId === $item->department_id ? null : 'The department cannot change.',
             ]);
         }
 
-        $taken = TestItem::withTrashed()->whereRaw('upper(code) = ?', [mb_strtoupper($data->code)])->exists();
-
-        return $taken ? ['code' => 'This code is already taken.'] : [];
+        return array_filter([
+            'department_id' => $department->is_active ? null : 'Pick an active department.',
+            'code' => $data->code === null || $this->examCode->isFreeReservedCode($department, $data->code)
+                ? null
+                : 'Pick a free reserved code of this department.',
+        ]);
     }
 
     /**
-     * @return array<string, string>
+     * The saved code on edit; on create the picked reserved code, or the department's next generated one.
+     *
+     * @throws ExamCodesExhausted
      */
-    private function departmentErrors(TestItem $item, TestItemData $data): array
+    private function code(TestItem $item, TestItemData $data, Department $department): string
     {
-        if ($item->exists && $item->department_id === $data->departmentId) {
-            return [];
+        if ($item->exists) {
+            return $item->code;
         }
 
-        $active = Department::query()->whereKey($data->departmentId)->where('is_active', true)->exists();
-
-        return $active ? [] : ['department_id' => 'Pick an active department.'];
+        return $data->code === null ? $this->examCode->next($department) : mb_strtoupper($data->code);
     }
 
     /**

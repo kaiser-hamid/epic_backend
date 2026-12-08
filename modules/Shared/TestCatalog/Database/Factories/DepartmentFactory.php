@@ -23,6 +23,8 @@ final class DepartmentFactory extends Factory
     {
         return [
             'code' => fake()->unique()->lexify('DEPT-????'),
+            // Q–Z only, so tests can name their own numbering codes (HM, BC…) without a clash.
+            'numbering_code' => fake()->unique()->regexify('[Q-Z][A-Z]'),
             'name' => fake()->unique()->words(2, true),
             'test_type' => TestType::Lab,
             'kind' => DepartmentKind::Process,

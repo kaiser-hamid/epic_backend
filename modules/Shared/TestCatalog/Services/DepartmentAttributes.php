@@ -10,7 +10,8 @@ use Modules\Shared\TestCatalog\Models\TestItem;
 /**
  * Checks a department form, then fills the department (new or existing) with it:
  *
- * - `code` is unique (deleted departments included, case ignored) and never changes once created.
+ * - `code` and `numbering_code` are unique (deleted departments included, case ignored) and never change once
+ *   created. The numbering code is kept in capitals; it starts the department's test item codes.
  * - `test_type` and `kind` decide the bill copy and whether a bill opens a module's record, so they are fixed once
  *   any test item (deleted ones included) is under the department.
  */
@@ -29,6 +30,7 @@ final class DepartmentAttributes
 
         $department->fill([
             'code' => $data->code,
+            'numbering_code' => mb_strtoupper($data->numberingCode),
             'name' => $data->name,
             'test_type' => $data->testType,
             'kind' => $data->kind,
@@ -41,9 +43,13 @@ final class DepartmentAttributes
      */
     private function createErrors(DepartmentData $data): array
     {
-        $taken = Department::withTrashed()->whereRaw('upper(code) = ?', [mb_strtoupper($data->code)])->exists();
+        $codeTaken = Department::withTrashed()->whereRaw('upper(code) = ?', [mb_strtoupper($data->code)])->exists();
+        $numberingCodeTaken = Department::withTrashed()->where('numbering_code', mb_strtoupper($data->numberingCode))->exists();
 
-        return $taken ? ['code' => 'This code is already taken.'] : [];
+        return array_filter([
+            'code' => $codeTaken ? 'This code is already taken.' : null,
+            'numbering_code' => $numberingCodeTaken ? 'This numbering code is already taken.' : null,
+        ]);
     }
 
     /**
@@ -55,6 +61,10 @@ final class DepartmentAttributes
 
         if ($data->code !== $department->code) {
             $errors['code'] = 'The code cannot change.';
+        }
+
+        if (mb_strtoupper($data->numberingCode) !== $department->numbering_code) {
+            $errors['numbering_code'] = 'The numbering code cannot change.';
         }
 
         $settingChanged = $data->testType !== $department->test_type || $data->kind !== $department->kind;

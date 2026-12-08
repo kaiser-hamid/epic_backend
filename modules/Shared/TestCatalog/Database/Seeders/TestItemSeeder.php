@@ -8,15 +8,16 @@ use Modules\Shared\TestCatalog\Enums\DiscountGroup;
 use Modules\Shared\TestCatalog\Enums\NeedleRequirement;
 use Modules\Shared\TestCatalog\Models\Department;
 use Modules\Shared\TestCatalog\Models\TestItem;
+use Modules\Shared\TestCatalog\Services\ExamCode;
 use RuntimeException;
 
 /**
- * 485 demo Lab and Imaging test items with realistic names and rates, coded per department (`HAEM-001`,
- * `XRAY-012`), about 1 in 30 inactive, each discounted under its department's group (Pathology Regular unless
- * listed) and delivered in its department's demo hours, with a demo container and needle per department (and per
+ * 485 demo Lab and Imaging test items with realistic names and rates, coded per department by `ExamCode` (`HM001`,
+ * `XR012`, skipping the reserved numbers), about 1 in 30 inactive, each discounted under its department's group
+ * (Pathology Regular unless listed) and delivered in its department's demo hours, with a demo container and needle per department (and per
  * exam for the exceptions). Blood Bank items are the real price list in `BloodBankTestItemSeeder`. Needs
- * `DepartmentSeeder` and `CollectionItemSeeder`. Skipped
- * when the demo items exist (fixed items added by migrations, such as `BB-ADDL-DONOR`, do not count).
+ * `DepartmentSeeder`, `ReservedExamNumberSeeder` and `CollectionItemSeeder`. Skipped when Haematology already has
+ * items (fixed items added by migrations, such as `BB-ADDL-DONOR`, do not count).
  */
 final class TestItemSeeder extends Seeder
 {
@@ -109,9 +110,9 @@ final class TestItemSeeder extends Seeder
         'Culture & Sensitivity of Blood' => ['CNT06', NeedleRequirement::Separate, true, 1],
     ];
 
-    public function run(): void
+    public function run(ExamCode $examCode): void
     {
-        if (TestItem::query()->where('code', 'HAEM-001')->exists()) {
+        if (TestItem::query()->whereRelation('department', 'code', 'HAEM')->exists()) {
             return;
         }
 
@@ -122,13 +123,15 @@ final class TestItemSeeder extends Seeder
         foreach ($this->catalog() as $departmentCode => $tests) {
             $department = $departments->get($departmentCode)
                 ?? throw new RuntimeException("Department {$departmentCode} is missing; run DepartmentSeeder first.");
-            $serial = 0;
-
             foreach ($tests as $name => $rateInTaka) {
+                if (count($items) === self::COUNT) {
+                    break 2;
+                }
+
                 $items[] = [
                     'department_id' => $department->id,
                     'department_name' => $department->name,
-                    'code' => sprintf('%s-%03d', $departmentCode, ++$serial),
+                    'code' => $examCode->next($department),
                     'discount_group' => self::DISCOUNT_GROUPS[$departmentCode] ?? DiscountGroup::PathologyRegular,
                     'normal_delivery_hours' => self::DELIVERY_HOURS[$departmentCode][0] ?? null,
                     'urgent_delivery_hours' => self::DELIVERY_HOURS[$departmentCode][1] ?? null,
@@ -142,8 +145,6 @@ final class TestItemSeeder extends Seeder
         if (count($items) < self::COUNT) {
             throw new RuntimeException('The test catalog has fewer than '.self::COUNT.' items.');
         }
-
-        $items = array_slice($items, 0, self::COUNT);
 
         TestItem::factory()
             ->count(self::COUNT)
