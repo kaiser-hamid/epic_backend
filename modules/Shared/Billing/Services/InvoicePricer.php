@@ -89,6 +89,7 @@ final class InvoicePricer
                 kind: $testItem->kind,
                 discountGroup: $testItem->discount_group,
                 itemDiscountRateBp: $testItem->kind === TestItemKind::Consumable ? 0 : $testItem->discount_rate_bp,
+                discountNotAllowed: $testItem->discount_not_allowed,
             );
         }
 

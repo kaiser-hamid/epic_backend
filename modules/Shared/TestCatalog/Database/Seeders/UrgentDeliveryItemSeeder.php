@@ -37,6 +37,7 @@ final class UrgentDeliveryItemSeeder extends Seeder
                 'kind' => TestItemKind::UrgentDelivery,
                 'discount_group' => null,
                 'discount_rate_bp' => 0,
+                'discount_not_allowed' => true,
                 'rate' => $rateInTaka * 100,
                 'urgent_min_lines' => $minLines,
                 'urgent_max_lines' => $maxLines,

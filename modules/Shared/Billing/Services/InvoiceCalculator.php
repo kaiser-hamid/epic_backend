@@ -13,16 +13,17 @@ use Modules\Shared\Billing\Data\PricedLine;
  *
  * The policy's part of each line's discount comes first:
  *
- * - group rates: every line is discounted at the item's own rate when it has one (0 = never discounted), else at the
- *   policy's rate for the line's discount group (0 when the item has no group or the policy no rate for it), half up
- *   to the paisa; without a policy nothing is discounted, whatever the item says;
+ * - group rates: a Discount Not Allowed item is never discounted; any other line is discounted at the item's own rate
+ *   when it has one, else at the policy's rate for the line's discount group (0 when the item has no group or the
+ *   policy no rate for it), half up to the paisa; without a policy nothing is discounted, whatever the item says;
  * - a custom discount (typed on the bill, already resolved to paisa): shared by `ProportionalDiscountAllocator` in
  *   proportion to the amounts of the lines it reaches (`BillLineInput::takesCustomDiscount()`);
  * - given per line (`withPolicyDiscounts`): when the cash in-charge changed a discount on approval.
  *
- * The payable is then floored to the 10 taka below on every bill (1,963.40 → 1,960), and the cut-off becomes extra
- * discount on the lines (`RoundingDiscountAllocator`), so the line discounts always add up to the bill's. A line's
- * rate becomes its effective one: 25 % on 1,000 plus a 2 tk share shows 25.20 %.
+ * The payable is then floored to the 10 taka below (1,963.40 → 1,960), and the cut-off becomes extra discount on the
+ * lines (`RoundingDiscountAllocator`), so the line discounts always add up to the bill's. Discount Not Allowed lines
+ * never take it: what the other lines cannot take stays payable, so a bill of such items only is not rounded. A
+ * line's rate becomes its effective one: 25 % on 1,000 plus a 2 tk share shows 25.20 %.
  */
 final class InvoiceCalculator
 {
@@ -51,7 +52,7 @@ final class InvoiceCalculator
         $policyDiscounts = [];
 
         foreach ($lines as $index => $line) {
-            $policyRates[$index] = $rates === null ? null : ($line->itemDiscountRateBp ?? $rates->for($line->discountGroup));
+            $policyRates[$index] = $rates === null ? null : $line->policyRateBp($rates);
             $policyDiscounts[$index] = $policyRates[$index] === null ? 0 : $this->percentOf($line->amount(), $policyRates[$index]);
         }
 
@@ -95,12 +96,18 @@ final class InvoiceCalculator
         $nets = [];
 
         foreach ($lines as $index => $line) {
-            $nets[$index] = ['kind' => $line->kind, 'net' => $line->amount() - $policyDiscounts[$index]];
+            $nets[$index] = [
+                'kind' => $line->kind,
+                'net' => $line->amount() - $policyDiscounts[$index],
+                'takes_rounding' => ! $line->discountNotAllowed,
+            ];
         }
 
         $net = array_sum(array_column($nets, 'net'));
-        $payable = intdiv($net, self::ROUND_TO_PAISA) * self::ROUND_TO_PAISA;
-        $roundingShares = $this->roundingAllocator->allocate($nets, $net - $payable);
+        $flooredPayable = intdiv($net, self::ROUND_TO_PAISA) * self::ROUND_TO_PAISA;
+        $roundingShares = $this->roundingAllocator->allocate($nets, $net - $flooredPayable);
+        $roundingDiscount = array_sum($roundingShares);
+        $payable = $net - $roundingDiscount;
 
         $pricedLines = [];
 
@@ -115,7 +122,7 @@ final class InvoiceCalculator
             subtotalAmount: $subtotal,
             discountAmount: $subtotal - $payable,
             policyDiscountAmount: array_sum($policyDiscounts),
-            roundingDiscountAmount: $net - $payable,
+            roundingDiscountAmount: $roundingDiscount,
             amount: $payable,
         );
     }
@@ -136,6 +143,7 @@ final class InvoiceCalculator
             discountAmount: $discount,
             roundingDiscountAmount: $roundingShare,
             netAmount: $amount - $discount,
+            discountNotAllowed: $line->discountNotAllowed,
         );
     }
 }

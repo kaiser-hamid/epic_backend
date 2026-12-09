@@ -62,6 +62,7 @@ final class InvoiceDiscountRepricer
                 rate: $item->rate,
                 kind: $item->item_kind,
                 discountGroup: $item->discount_group,
+                discountNotAllowed: $item->discount_not_allowed,
             ), $items);
             $totals = $this->calculator->withPolicyDiscounts($lines, $this->allocator->allocate($approvedAmount, $requested, $caps));
 

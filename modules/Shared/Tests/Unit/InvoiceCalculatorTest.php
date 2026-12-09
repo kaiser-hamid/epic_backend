@@ -105,3 +105,24 @@ it('ignores the item\'s own rate when the bill has no discount policy', function
     expect($totals->lines[0]->discountRateBp)->toBeNull()
         ->and($totals->discountAmount)->toBe(0);
 });
+
+it('never discounts a Discount Not Allowed line, by its group\'s rate, a custom discount or the rounding cut-off', function () {
+    $notAllowed = new BillLineInput(1, 1, 100350, discountGroup: DiscountGroup::PathologyRegular, itemDiscountRateBp: 0, discountNotAllowed: true);
+    $exam = new BillLineInput(2, 1, 50000, discountGroup: DiscountGroup::PathologyRegular);
+
+    $groupRates = calculator()->calculate([$notAllowed, $exam], new DiscountRates(['pathology_regular' => 1000]));
+    $custom = calculator()->calculate([$notAllowed, $exam], null, 10000);
+
+    expect([$groupRates->lines[0]->discountAmount, $custom->lines[0]->discountAmount])->toBe([0, 0])
+        ->and(roundingShares($groupRates->lines))->toBe([0, 350])
+        ->and($groupRates->amount)->toBe(145000)
+        ->and($custom->lines[1]->discountAmount)->toBe(10350);
+});
+
+it('leaves a bill of Discount Not Allowed lines only unrounded', function () {
+    $totals = calculator()->calculate([new BillLineInput(1, 1, 196340, itemDiscountRateBp: 0, discountNotAllowed: true)], null);
+
+    expect($totals->amount)->toBe(196340)
+        ->and($totals->discountAmount)->toBe(0)
+        ->and($totals->roundingDiscountAmount)->toBe(0);
+});

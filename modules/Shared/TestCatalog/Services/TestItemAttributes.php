@@ -21,6 +21,8 @@ use Modules\Shared\TestCatalog\Models\TestItem;
  * - Only exams have delivery hours, a gender and collection settings; only urgent delivery items have an urgent
  *   line range (the minimum required, the maximum not below it); only consumables have a role (required).
  * - An exam's container is an active consumable with the `container` role.
+ * - Discount Not Allowed and an own discount of 0 % are one setting: either saves both, so ticking it zeroes any own
+ *   discount sent with it.
  * - At most one active item holds each needle role (`needle`, `child_needle`); the database's partial unique index
  *   stays the lasting guard.
  */
@@ -47,6 +49,8 @@ final class TestItemAttributes
             throw ValidationException::withMessages($errors);
         }
 
+        $discountNotAllowed = $data->discountNotAllowed || $data->discountRateBp === 0;
+
         $item->fill([
             'code' => $this->code($item, $data, $department),
             'name' => $data->name,
@@ -57,7 +61,8 @@ final class TestItemAttributes
             'discount_group' => $data->discountGroup,
             'rate' => $data->rate,
             'old_rate' => $data->oldRate,
-            'discount_rate_bp' => $data->discountRateBp,
+            'discount_rate_bp' => $discountNotAllowed ? 0 : $data->discountRateBp,
+            'discount_not_allowed' => $discountNotAllowed,
             'normal_delivery_hours' => $data->normalDeliveryHours,
             'urgent_delivery_hours' => $data->urgentDeliveryHours,
             'gender' => $data->gender,

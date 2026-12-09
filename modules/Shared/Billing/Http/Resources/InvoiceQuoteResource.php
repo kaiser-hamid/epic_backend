@@ -74,6 +74,7 @@ final class InvoiceQuoteResource extends JsonResource
                     'kind' => $line->kind->value,
                     'opens_record' => $priced->opensRecord($line->testItemId),
                     'discount_group' => $line->discountGroup?->value,
+                    'discount_not_allowed' => $line->discountNotAllowed,
                     'delivery_status' => $delivery->status?->value,
                     'delivery_at' => $delivery->deliveryAt?->toIso8601String(),
                     'shows_delivery_time' => $priced->deliversAfterBill($line->testItemId),

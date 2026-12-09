@@ -88,6 +88,7 @@ final class TestItemFactory extends Factory
             'kind' => TestItemKind::UrgentDelivery,
             'discount_group' => null,
             'discount_rate_bp' => 0,
+            'discount_not_allowed' => true,
             'urgent_min_lines' => $minLines,
             'urgent_max_lines' => $maxLines,
         ]);
@@ -104,6 +105,7 @@ final class TestItemFactory extends Factory
             'consumable_role' => $role,
             'discount_group' => null,
             'discount_rate_bp' => 0,
+            'discount_not_allowed' => true,
         ]);
     }
 
@@ -131,10 +133,18 @@ final class TestItemFactory extends Factory
     }
 
     /**
-     * Overrides the bill's discount policy for this item, in percent (0 = never discounted).
+     * Overrides the bill's discount policy for this item, in percent (0 = Discount Not Allowed).
      */
     public function discountPercent(int $percent): self
     {
-        return $this->state(['discount_rate_bp' => $percent * 100]);
+        return $this->state(['discount_rate_bp' => $percent * 100, 'discount_not_allowed' => $percent === 0]);
+    }
+
+    /**
+     * Never discounted on a bill (Discount Not Allowed, own discount 0).
+     */
+    public function discountNotAllowed(): self
+    {
+        return $this->discountPercent(0);
     }
 }

@@ -46,6 +46,7 @@ final class CollectionItemSeeder extends Seeder
                 'consumable_role' => $role,
                 'discount_group' => null,
                 'discount_rate_bp' => 0,
+                'discount_not_allowed' => true,
                 'rate' => $rateInTaka * 100,
                 'is_active' => true,
             ]);

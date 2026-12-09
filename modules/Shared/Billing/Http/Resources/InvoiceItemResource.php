@@ -9,7 +9,8 @@ use Modules\Shared\Billing\Models\BillingItem;
 
 /**
  * A bill line. Code, name and department come from the catalog; `test_type`, `kind`, `opens_record`,
- * `discount_group`, rate, gross `amount`, the discount it got and `net_amount` are the billed snapshot.
+ * `discount_group`, `discount_not_allowed` (never discounted), rate, gross `amount`, the discount it got and
+ * `net_amount` are the billed snapshot.
  * `discount_percent` is the effective rate, its share of the bill's rounding (`rounding_discount_amount`) included.
  * Exam lines have a `delivery_status` and, when the exam has delivery hours, a `delivery_at`;
  * `shows_delivery_time` is true when the line is ready after the bill's delivery time.
@@ -38,6 +39,7 @@ final class InvoiceItemResource extends JsonResource
             'kind' => $this->item_kind->value,
             'opens_record' => $this->opens_record,
             'discount_group' => $this->discount_group?->value,
+            'discount_not_allowed' => $this->discount_not_allowed,
             'code' => $this->whenLoaded('testItem', fn () => $this->testItem->code),
             'name' => $this->whenLoaded('testItem', fn () => $this->testItem->name),
             'department_name' => $this->whenLoaded('testItem', fn () => $this->testItem->department_name),

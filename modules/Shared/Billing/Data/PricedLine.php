@@ -9,7 +9,8 @@ use Modules\Shared\TestCatalog\Enums\TestItemKind;
  * A priced bill line in paisa: `amount` is gross (rate × quantity) and `netAmount` = amount − discountAmount.
  * `discountAmount` is the policy's discount plus the line's share of the bill's rounding (`roundingDiscountAmount`);
  * `discountRateBp` is the effective rate (discountAmount ÷ amount, half up to the basis point), or the policy's rate
- * when the line got no discount (null when the bill has no policy).
+ * when the line got no discount (null when the bill has no policy). `discountNotAllowed`: the item was Discount Not
+ * Allowed when billed (snapshotted on the line, so an approval never discounts it).
  */
 final readonly class PricedLine
 {
@@ -24,5 +25,6 @@ final readonly class PricedLine
         public int $discountAmount,
         public int $roundingDiscountAmount,
         public int $netAmount,
+        public bool $discountNotAllowed = false,
     ) {}
 }

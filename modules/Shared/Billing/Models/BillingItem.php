@@ -17,14 +17,16 @@ use Modules\Shared\TestCatalog\Enums\TestType;
 use Modules\Shared\TestCatalog\Models\TestItem;
 
 /**
- * A bill line. `test_type`, `item_kind`, `opens_record` (its department was a `process` one) and `discount_group`
+ * A bill line. `test_type`, `item_kind`, `opens_record` (its department was a `process` one), `discount_group` and
+ * `discount_not_allowed` (never discounted, not even by rounding or an approval)
  * are snapshots of the catalog when billed. Exam lines have a `delivery_status` and, when the exam has delivery
  * hours, a `delivery_at`. `discount_amount` includes the line's share of the bill's rounding
  * (`rounding_discount_amount`), and `discount_rate_bp` is the effective rate.
  */
 #[Table('sh_billing_items')]
 #[Fillable([
-    'billing_id', 'test_item_id', 'test_type', 'item_kind', 'opens_record', 'discount_group', 'delivery_status',
+    'billing_id', 'test_item_id', 'test_type', 'item_kind', 'opens_record', 'discount_group', 'discount_not_allowed',
+    'delivery_status',
     'delivery_at', 'quantity', 'rate', 'amount', 'discount_rate_bp', 'discount_amount', 'rounding_discount_amount',
     'net_amount',
 ])]
@@ -44,6 +46,7 @@ final class BillingItem extends Model
             'item_kind' => TestItemKind::class,
             'opens_record' => 'boolean',
             'discount_group' => DiscountGroup::class,
+            'discount_not_allowed' => 'boolean',
             'delivery_status' => DeliveryStatus::class,
             'delivery_at' => 'datetime',
         ];

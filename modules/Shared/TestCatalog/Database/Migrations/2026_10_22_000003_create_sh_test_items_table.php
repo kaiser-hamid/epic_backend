@@ -10,8 +10,10 @@ use Illuminate\Support\Facades\Schema;
  *
  * - `discount_group` (`DiscountGroup`): the discount table column the item is discounted under; null means no
  *   discount policy ever discounts it.
- * - `discount_rate_bp`: the item's own rate, overriding the policy's, in basis points (1000 = 10 %, 0 = never
- *   discounted); null follows the policy.
+ * - `discount_not_allowed`: the item is never discounted (no policy rate, custom discount, approval share or
+ *   rounding cut-off). Kept in step with `discount_rate_bp` = 0 (check constraint).
+ * - `discount_rate_bp`: the item's own rate, overriding the policy's, in basis points (1000 = 10 %); 0 exactly when
+ *   `discount_not_allowed`; null follows the policy.
  * - `kind` (`TestItemKind`): exam, consumable, urgent delivery item or other service.
  * - `normal_delivery_hours` / `urgent_delivery_hours`: an exam's report is ready this many hours after billing; an
  *   urgent line uses the urgent hours (the normal ones when it has none). Null normal hours = no delivery time.
@@ -48,6 +50,7 @@ return new class extends Migration
             $table->unsignedBigInteger('old_rate')->nullable();
             $table->unsignedSmallInteger('vat_rate_bp')->nullable();
             $table->unsignedSmallInteger('discount_rate_bp')->nullable();
+            $table->boolean('discount_not_allowed')->default(false);
             $table->unsignedSmallInteger('normal_delivery_hours')->nullable();
             $table->unsignedSmallInteger('urgent_delivery_hours')->nullable();
             $table->string('gender')->nullable();
@@ -63,6 +66,11 @@ return new class extends Migration
             $table->timestampsTz();
             $table->softDeletesTz();
         });
+
+        DB::statement(<<<'SQL'
+            alter table sh_test_items add constraint sh_test_items_discount_not_allowed_check
+            check (discount_not_allowed = coalesce(discount_rate_bp = 0, false))
+            SQL);
 
         DB::statement(<<<'SQL'
             create unique index sh_test_items_needle_role_unique on sh_test_items (consumable_role)

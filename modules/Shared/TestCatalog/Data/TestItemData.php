@@ -26,7 +26,9 @@ use Spatie\LaravelData\Mappers\SnakeCaseMapper;
  * - `idempotency_key` (create only, required there): one UUID per Add exam form; resubmitting it returns the item
  *   already saved instead of a second one.
  * - Money is integer paisa (`rate`, `old_rate`); `discount_rate_bp` is basis points
- *   (1000 = 10 %; 0 = never discounted, null = follows the bill's discount policy).
+ *   (1000 = 10 %; null = follows the bill's discount policy).
+ * - `discount_not_allowed` and `discount_rate_bp` = 0 mean the same and are saved in step: either one saves both
+ *   (Discount Not Allowed ticked, own discount 0), whatever own discount was sent with the tick.
  * - Exams only: `normal_delivery_hours`, `urgent_delivery_hours`, `gender` and the collection settings
  *   (`container_item_id`, `collect_individually`, `needle`, `collection_count`).
  * - Urgent delivery items only: `urgent_min_lines` (required) and `urgent_max_lines` (null = no upper limit).
@@ -55,6 +57,7 @@ final class TestItemData extends Data
         public ?DiscountGroup $discountGroup = null,
         #[Between(0, 10_000)]
         public ?int $discountRateBp = null,
+        public bool $discountNotAllowed = false,
         #[Between(1, 8_760)]
         public ?int $normalDeliveryHours = null,
         #[Between(1, 8_760)]

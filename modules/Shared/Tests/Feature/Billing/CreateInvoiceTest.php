@@ -663,16 +663,17 @@ it('shares a typed discount over every test line in proportion to its amount, th
     ];
 
     // 12.35 % of the 1,000 tk the two discountable tests cover is 123.50 tk: 74.50 + 49 by line amount. Net 1,026.50
-    // floors to 1,020, its 6.50 tk cut-off shared by the three tests (2.50 + 2 + 2).
+    // floors to 1,020, its 6.50 tk cut-off shared by the two discountable tests (3.50 + 3); the Discount Not Allowed
+    // test takes none.
     signInToBranch($this, $this->cashier, $this->branch)->postJson('/api/billing/invoices/quote', $payload)->assertOk()
         ->assertJsonPath('data.custom_discount', ['amount' => 12350, 'percent' => 12.35, 'base_amount' => 100000])
         ->assertJsonPath('data.discount_policy.requires_approval', true);
 
     createInvoice($this, ['patient_id' => PatientMaster::factory()->create()->id, 'referral' => ['is_self_referral' => true], ...$payload])
         ->assertCreated()
-        ->assertJsonPath('data.items.0.discount_amount', 7450 + 250)
-        ->assertJsonPath('data.items.1.discount_amount', 4900 + 200)
-        ->assertJsonPath('data.items.2.discount_amount', 200)
+        ->assertJsonPath('data.items.0.discount_amount', 7450 + 350)
+        ->assertJsonPath('data.items.1.discount_amount', 4900 + 300)
+        ->assertJsonPath('data.items.2.discount_amount', 0)
         ->assertJsonPath('data.items.3.discount_amount', 0)
         ->assertJsonPath('data.amount', 102000)
         ->assertJsonPath('data.discount.amount', 12350)

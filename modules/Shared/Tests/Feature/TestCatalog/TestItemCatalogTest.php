@@ -222,3 +222,14 @@ it('needs the permission of each action', function () {
     $outsider = User::factory()->create();
     signInToBranch($this, $outsider, $this->branch)->getJson('/api/catalog/test-items')->assertForbidden();
 });
+
+it('keeps Discount Not Allowed and an own discount of 0 % in step', function (array $discount, bool $notAllowed, ?int $rateBp) {
+    testItemCatalog($this, 'POST', payload: examPayload($this, $discount))
+        ->assertCreated()
+        ->assertJsonPath('data.discount_not_allowed', $notAllowed)
+        ->assertJsonPath('data.discount_rate_bp', $rateBp);
+})->with([
+    'ticked with an own discount typed' => [['discount_not_allowed' => true, 'discount_rate_bp' => 1200], true, 0],
+    'own discount 0, not ticked' => [['discount_not_allowed' => false, 'discount_rate_bp' => 0], true, 0],
+    'own discount 12 %, not ticked' => [['discount_not_allowed' => false, 'discount_rate_bp' => 1200], false, 1200],
+]);

@@ -25,7 +25,7 @@ use Modules\Shared\TestCatalog\Enums\TestType;
 #[Table('sh_test_items')]
 #[Fillable([
     'department_id', 'code', 'name', 'short_name', 'kind', 'department_name', 'discount_group', 'rate', 'old_rate',
-    'discount_rate_bp', 'normal_delivery_hours', 'urgent_delivery_hours', 'gender', 'urgent_min_lines', 'urgent_max_lines',
+    'discount_rate_bp', 'discount_not_allowed', 'normal_delivery_hours', 'urgent_delivery_hours', 'gender', 'urgent_min_lines', 'urgent_max_lines',
     'container_item_id', 'collect_individually', 'needle', 'collection_count', 'consumable_role', 'is_active',
 ])]
 #[UseFactory(TestItemFactory::class)]
@@ -45,6 +45,7 @@ final class TestItem extends Model
             'gender' => Gender::class,
             'needle' => NeedleRequirement::class,
             'consumable_role' => ConsumableRole::class,
+            'discount_not_allowed' => 'boolean',
             'collect_individually' => 'boolean',
             'is_active' => 'boolean',
         ];

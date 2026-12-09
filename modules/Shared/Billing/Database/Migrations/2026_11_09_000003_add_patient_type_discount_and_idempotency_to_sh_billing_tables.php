@@ -14,7 +14,8 @@ use Illuminate\Support\Facades\Schema;
  * code: the patient shows an ID card the cashier checks by hand, or the policy names a discount reference (above).
  *
  * Each line snapshots its item's test type, item kind (`TestItemKind`), whether it opened the test type module's
- * record (its department was a `process` one) and its discount group, so later catalog changes never alter the bill
+ * record (its department was a `process` one), its discount group and whether it was Discount Not Allowed (never
+ * discounted, not even by rounding or an approval), so later catalog changes never alter the bill
  * (a Blood Bank process line belongs to the bill's Blood Bank case). Exam lines carry a `delivery_status`
  * (`DeliveryStatus`) and, when the exam has delivery hours, their own `delivery_at`; other lines have neither.
  *
@@ -47,7 +48,8 @@ return new class extends Migration
             $table->string('item_kind')->default('exam')->after('test_type');
             $table->boolean('opens_record')->default(false)->after('item_kind');
             $table->string('discount_group')->nullable()->after('opens_record');
-            $table->string('delivery_status')->nullable()->after('discount_group');
+            $table->boolean('discount_not_allowed')->default(false)->after('discount_group');
+            $table->string('delivery_status')->nullable()->after('discount_not_allowed');
             $table->timestampTz('delivery_at')->nullable()->after('delivery_status');
             $table->unsignedSmallInteger('discount_rate_bp')->nullable()->after('amount');
             $table->unsignedBigInteger('discount_amount')->default(0)->after('discount_rate_bp');
@@ -84,7 +86,7 @@ return new class extends Migration
         Schema::table('sh_billing_items', function (Blueprint $table) {
             $table->dropIndex(['test_type']);
             $table->dropColumn([
-                'test_type', 'item_kind', 'opens_record', 'discount_group', 'delivery_status', 'delivery_at', 'discount_rate_bp',
+                'test_type', 'item_kind', 'opens_record', 'discount_group', 'discount_not_allowed', 'delivery_status', 'delivery_at', 'discount_rate_bp',
                 'discount_amount', 'rounding_discount_amount', 'net_amount',
             ]);
         });

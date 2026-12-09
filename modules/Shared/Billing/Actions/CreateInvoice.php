@@ -303,6 +303,7 @@ final class CreateInvoice
             'item_kind' => $line->kind,
             'opens_record' => $priced->opensRecord($line->testItemId),
             'discount_group' => $line->discountGroup,
+            'discount_not_allowed' => $line->discountNotAllowed,
             'delivery_status' => $priced->deliveryOf($line->testItemId)->status,
             'delivery_at' => $priced->deliveryOf($line->testItemId)->deliveryAt,
             'quantity' => $line->quantity,

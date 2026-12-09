@@ -8,8 +8,8 @@ use Modules\Shared\TestCatalog\Models\TestItem;
 
 /**
  * A test item of Diagnostic System > Configuration > Exams, every field of its form. Money is integer paisa
- * (`rate`, `old_rate`); `discount_rate_bp` is basis points (0 = never
- * discounted, null = follows the bill's discount policy). `test_type` and `opens_record` come from the department;
+ * (`rate`, `old_rate`); `discount_rate_bp` is basis points (null = follows the bill's discount policy; 0 exactly when
+ * `discount_not_allowed`, the item never discounted). `test_type` and `opens_record` come from the department;
  * `container` is the exam's tube (`{id, code, name}` or null). Needs `department` and `container` loaded.
  *
  * @mixin TestItem
@@ -35,6 +35,7 @@ final class TestItemRecordResource extends JsonResource
             'old_rate' => $this->old_rate,
             'discount_group' => $this->discount_group?->value,
             'discount_rate_bp' => $this->discount_rate_bp,
+            'discount_not_allowed' => $this->discount_not_allowed,
             'normal_delivery_hours' => $this->normal_delivery_hours,
             'urgent_delivery_hours' => $this->urgent_delivery_hours,
             'gender' => $this->gender?->value,
