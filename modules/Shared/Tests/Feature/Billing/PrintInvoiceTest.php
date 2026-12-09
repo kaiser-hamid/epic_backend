@@ -121,7 +121,7 @@ it('marks urgent lines and shows the delivery time of a line ready after the bil
 
     ($this->print)()->assertOk();
 
-    $titles = ['CBC (Urgent)', 'Urine Culture (delivery time: 08/12/2026 8:00pm)', 'ESR'];
+    $titles = ['CBC (Urgent)', 'Urine Culture (delivery time: 08/12/2026 08:00pm)', 'ESR'];
     expect(array_column($renders[0]['customerCopy']['items'], 'name'))->toBe($titles)
         ->and(array_column($renders[0]['copies'][0]['items'], 'name'))->toBe($titles);
 });

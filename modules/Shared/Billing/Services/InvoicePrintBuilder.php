@@ -22,7 +22,7 @@ use Modules\Shared\TestCatalog\Models\DepartmentRoom;
  * Non-Lab Copy per other department on the bill ("Department: X-Ray (Room no.: 602)", the room in the bill's
  * branch). The later copies repeat the header and list their lines without prices; urgent delivery items and
  * consumables print on the Customer Copy only, the consumables (needles, containers) at the bottom of its lines. An urgent line says "(Urgent)", and a line ready after the bill's
- * delivery time shows its own ("(delivery time: 18/10/2026 8:00pm)"). Recording the print is the caller's job.
+ * delivery time shows its own ("(delivery time: 18/10/2026 08:00pm)"). Recording the print is the caller's job.
  */
 final class InvoicePrintBuilder
 {
@@ -30,9 +30,8 @@ final class InvoicePrintBuilder
 
     private const string BILL_DATE = 'd/m/y h:i A';
 
-    private const string DELIVERY_DATE = 'd/m/y h:i:s A';
-
-    private const string LINE_DELIVERY_DATE = 'd/m/Y g:ia';
+    /** "31/12/2026 04:30pm", as the bill form and the bill page show it. */
+    private const string DELIVERY_DATE = 'd/m/Y h:ia';
 
     private const string PRINTED_AT = 'd/m/Y h:i:s A';
 
@@ -194,7 +193,7 @@ final class InvoicePrintBuilder
             }
 
             if ($item->deliversAfter($billing->delivery_at)) {
-                $title .= ' (delivery time: '.$item->delivery_at?->format(self::LINE_DELIVERY_DATE).')';
+                $title .= ' (delivery time: '.$item->delivery_at?->format(self::DELIVERY_DATE).')';
             }
 
             $lines[] = [
