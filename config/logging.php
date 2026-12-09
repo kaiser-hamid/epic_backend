@@ -1,5 +1,6 @@
 <?php
 
+use Modules\Shared\Notification\Services\CreateErrorAlertLogger;
 use Monolog\Handler\NullHandler;
 use Monolog\Handler\StreamHandler;
 use Monolog\Handler\SyslogUdpHandler;
@@ -88,6 +89,13 @@ return [
             'emoji' => env('LOG_SLACK_EMOJI', ':boom:'),
             'level' => env('LOG_LEVEL', 'critical'),
             'replace_placeholders' => true,
+        ],
+
+        // Errors posted to Slack for IT; add it to LOG_STACK. Settings are under `services.slack.alerts`.
+        'slack_alerts' => [
+            'driver' => 'custom',
+            'via' => CreateErrorAlertLogger::class,
+            'level' => 'error',
         ],
 
         'papertrail' => [

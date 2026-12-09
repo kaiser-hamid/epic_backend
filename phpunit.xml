@@ -33,6 +33,7 @@
         <env name="SESSION_DRIVER" value="array"/>
         <env name="SCOUT_DRIVER" value="collection"/>
         <env name="SMS_DRIVER" value="log"/>
+        <env name="SLACK_ALERTS_ENABLED" value="false"/>
         <env name="SANCTUM_STATEFUL_DOMAINS" value="localhost"/>
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>

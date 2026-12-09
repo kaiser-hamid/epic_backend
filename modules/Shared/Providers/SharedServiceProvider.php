@@ -57,10 +57,13 @@ use Modules\Shared\Branch\Services\SessionCurrentBranch;
 use Modules\Shared\Doctor\Models\Doctor;
 use Modules\Shared\Files\Contracts\FileStore;
 use Modules\Shared\Files\Services\DiskFileStore;
+use Modules\Shared\Notification\Contracts\ErrorAlertSender;
 use Modules\Shared\Notification\Contracts\SmsOutbox;
 use Modules\Shared\Notification\Contracts\SmsSender;
+use Modules\Shared\Notification\Services\ErrorAlertHandler;
 use Modules\Shared\Notification\Services\LogSmsSender;
 use Modules\Shared\Notification\Services\QueuedSmsOutbox;
+use Modules\Shared\Notification\Services\SlackErrorAlertSender;
 use Modules\Shared\Notification\Services\SmsNetBdSmsSender;
 use Modules\Shared\Numbering\Contracts\NumberGenerator;
 use Modules\Shared\Numbering\Services\DatabaseNumberGenerator;
@@ -107,6 +110,7 @@ final class SharedServiceProvider extends ServiceProvider
         PatientDirectory::class => EloquentPatientDirectory::class,
         RecordLock::class => CacheRecordLock::class,
         SmsOutbox::class => QueuedSmsOutbox::class,
+        ErrorAlertSender::class => SlackErrorAlertSender::class,
         IdempotencyGuard::class => CacheIdempotencyGuard::class,
         FileStore::class => DiskFileStore::class,
     ];
@@ -167,6 +171,7 @@ final class SharedServiceProvider extends ServiceProvider
         $this->app->when(EprsRequestSigner::class)->needs('$secret')->giveConfig('services.eprs.shared_secret');
 
         $this->registerSmsSender();
+        $this->registerErrorAlerts();
 
         $this->app->scoped(UserPolicy::class);
 
@@ -247,6 +252,20 @@ final class SharedServiceProvider extends ServiceProvider
         $this->app->when($netBd)->needs('$apiKey')->giveConfig('services.sms.sms_net_bd.api_key');
         $this->app->when($netBd)->needs('$senderId')->giveConfig('services.sms.sms_net_bd.sender_id');
         $this->app->when($netBd)->needs('$timeout')->giveConfig('services.sms.sms_net_bd.timeout');
+    }
+
+    /**
+     * The Slack bot and channel that the `slack_alerts` log channel posts errors to (`services.slack.alerts`).
+     */
+    private function registerErrorAlerts(): void
+    {
+        $slack = SlackErrorAlertSender::class;
+        $this->app->when($slack)->needs('$token')->giveConfig('services.slack.alerts.bot_token');
+        $this->app->when($slack)->needs('$channel')->giveConfig('services.slack.alerts.channel');
+        $this->app->when($slack)->needs('$timeout')->giveConfig('services.slack.alerts.timeout');
+
+        $this->app->when(ErrorAlertHandler::class)->needs('$appName')->giveConfig('app.name');
+        $this->app->when(ErrorAlertHandler::class)->needs('$dedupeMinutes')->giveConfig('services.slack.alerts.dedupe_minutes');
     }
 
     /**

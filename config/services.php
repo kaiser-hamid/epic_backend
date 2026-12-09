@@ -59,6 +59,15 @@ return [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),
             'channel' => env('SLACK_BOT_USER_DEFAULT_CHANNEL'),
         ],
+
+        // Error alerts (the `slack_alerts` log channel): the app's bot, scope `chat:write`, invited to the channel.
+        'alerts' => [
+            'enabled' => (bool) env('SLACK_ALERTS_ENABLED', false),
+            'bot_token' => (string) env('SLACK_BOT_USER_OAUTH_TOKEN', ''),
+            'channel' => (string) env('SLACK_ALERT_CHANNEL', ''),
+            'dedupe_minutes' => (int) (env('SLACK_ALERT_DEDUPE_MINUTES') ?: 10),
+            'timeout' => (int) (env('SLACK_ALERT_TIMEOUT') ?: 5),
+        ],
     ],
 
 ];
