@@ -779,6 +779,21 @@ it('times each exam line, defaults the bill\'s delivery to the earliest and mark
         ->assertJsonPath('data.items.1.shows_delivery_time', false);
 });
 
+it('rounds a line\'s delivery time up to the next quarter hour', function (string $billedAt, string $deliveryAt) {
+    $this->travelTo(now()->setDate(2026, 12, 5)->setTimeFromTimeString($billedAt));
+
+    createInvoice($this, [
+        'patient_id' => PatientMaster::factory()->create()->id,
+        'items' => [['test_item_id' => TestItem::factory()->deliveryHours(6)->create()->id]],
+        'referral' => ['is_self_referral' => true],
+        'delivery_at' => null,
+    ])->assertCreated()->assertJsonPath('data.items.0.delivery_at', $deliveryAt);
+})->with([
+    'a few minutes past' => ['15:09:00', '2026-12-05T21:15:00+06:00'],
+    'seconds past a quarter' => ['15:15:20', '2026-12-05T21:30:00+06:00'],
+    'on a quarter hour' => ['15:45:00', '2026-12-05T21:45:00+06:00'],
+]);
+
 it('times an urgent line at the exam\'s urgent hours, which the bill\'s delivery follows', function () {
     $this->travelTo(now()->setDate(2026, 12, 5)->setTime(10, 0));
     $cbc = TestItem::factory()->deliveryHours(6)->create();
