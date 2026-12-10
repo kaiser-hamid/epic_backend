@@ -78,7 +78,7 @@ final class TestItemFactory extends Factory
     }
 
     /**
-     * An urgent delivery charge (D001…) of a Lab charge department, allowing `$minLines` to `$maxLines` urgent
+     * An urgent delivery charge (DC050…) of a Lab charge department, allowing `$minLines` to `$maxLines` urgent
      * lines (null = no upper limit), never discounted.
      */
     public function urgentDelivery(int $minLines, ?int $maxLines): self

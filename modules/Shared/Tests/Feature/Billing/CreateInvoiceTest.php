@@ -838,9 +838,9 @@ it('returns 422 URGENT_DELIVERY_MISMATCH when the urgent lines don\'t match the 
 
     expect(Billing::count())->toBe(0);
 })->with([
-    'D001 with 2 urgent lines' => [[[1, 1]], 2],
-    'D002 with 1 urgent line' => [[[2, 2]], 1],
-    'D010 with 2 urgent lines' => [[[3, null]], 2],
+    'DC050 with 2 urgent lines' => [[[1, 1]], 2],
+    'DC100 with 1 urgent line' => [[[2, 2]], 1],
+    'DC150 with 2 urgent lines' => [[[3, null]], 2],
     'an urgent line without an urgent delivery item' => [[], 1],
     'an urgent delivery item without an urgent line' => [[[1, 1]], 0],
     'two urgent delivery items' => [[[1, 1], [2, 2]], 3],
@@ -858,8 +858,8 @@ it('takes urgent lines that match the urgent delivery item', function (array $ra
         ->assertOk()
         ->assertJsonPath('data.warnings', []);
 })->with([
-    'D001 with 1' => [[1, 1], 1],
-    'D002 with 2' => [[2, 2], 2],
-    'D010 with 3' => [[3, null], 3],
-    'D010 with 4' => [[3, null], 4],
+    'DC050 with 1' => [[1, 1], 1],
+    'DC100 with 2' => [[2, 2], 2],
+    'DC150 with 3' => [[3, null], 3],
+    'DC150 with 4' => [[3, null], 4],
 ]);

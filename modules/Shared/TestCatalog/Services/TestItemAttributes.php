@@ -18,8 +18,8 @@ use Modules\Shared\TestCatalog\Models\TestItem;
  * - `code` is generated on create (`ExamCode`) unless one of the department's free reserved codes is picked; like
  *   `kind` and the department, it never changes once created.
  * - A new item's department must be active. `department_name` is copied from it.
- * - Only exams have delivery hours, a gender and collection settings; only urgent delivery items have an urgent
- *   line range (the minimum required, the maximum not below it); only consumables have a role (required).
+ * - Urgent delivery items are refused: they have their own form (`UrgentDeliveryItemAttributes`).
+ * - Only exams have delivery hours, a gender and collection settings; only consumables have a role (required).
  * - An exam's container is an active consumable with the `container` role.
  * - Discount Not Allowed and an own discount of 0 % are one setting: either saves both, so ticking it zeroes any own
  *   discount sent with it.
@@ -66,8 +66,6 @@ final class TestItemAttributes
             'normal_delivery_hours' => $data->normalDeliveryHours,
             'urgent_delivery_hours' => $data->urgentDeliveryHours,
             'gender' => $data->gender,
-            'urgent_min_lines' => $data->urgentMinLines,
-            'urgent_max_lines' => $data->urgentMaxLines,
             'container_item_id' => $data->containerItemId,
             'collect_individually' => $data->collectIndividually,
             'needle' => $data->needle,
@@ -136,17 +134,7 @@ final class TestItemAttributes
         }
 
         if ($data->kind === TestItemKind::UrgentDelivery) {
-            if ($data->urgentMinLines === null) {
-                $errors['urgent_min_lines'] = 'An urgent delivery item needs the minimum number of urgent lines it allows.';
-            } elseif ($data->urgentMaxLines !== null && $data->urgentMaxLines < $data->urgentMinLines) {
-                $errors['urgent_max_lines'] = 'The maximum cannot be less than the minimum.';
-            }
-        } else {
-            foreach (['urgent_min_lines' => $data->urgentMinLines, 'urgent_max_lines' => $data->urgentMaxLines] as $field => $value) {
-                if ($value !== null) {
-                    $errors[$field] = 'Only urgent delivery items allow urgent lines.';
-                }
-            }
+            $errors['kind'] = 'Urgent delivery items are managed under Configuration > Urgent Delivery.';
         }
 
         if ($data->kind === TestItemKind::Consumable && $data->consumableRole === null) {

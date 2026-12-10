@@ -80,18 +80,15 @@ it('adds an exam with a generated code and its collection settings under the dep
 
 it('refuses settings that do not belong to the item\'s kind', function () {
     testItemCatalog($this, 'POST', payload: examPayload($this, [
-        'kind' => 'service', 'normal_delivery_hours' => 6, 'needle' => 'shared', 'urgent_min_lines' => 1, 'consumable_role' => 'needle',
+        'kind' => 'service', 'normal_delivery_hours' => 6, 'needle' => 'shared', 'consumable_role' => 'needle',
     ]))->assertUnprocessable()->assertJson(['code' => 'VALIDATION_FAILED'])->assertJsonValidationErrors([
         'normal_delivery_hours' => 'Only exams have this setting.',
         'needle' => 'Only exams have this setting.',
-        'urgent_min_lines' => 'Only urgent delivery items allow urgent lines.',
         'consumable_role' => 'Only consumables have a role.',
     ]);
 
-    testItemCatalog($this, 'POST', payload: examPayload($this, ['kind' => 'urgent_delivery']))
-        ->assertJsonValidationErrors(['urgent_min_lines']);
-    testItemCatalog($this, 'POST', payload: examPayload($this, ['kind' => 'urgent_delivery', 'urgent_min_lines' => 3, 'urgent_max_lines' => 2]))
-        ->assertJsonValidationErrors(['urgent_max_lines' => 'The maximum cannot be less than the minimum.']);
+    testItemCatalog($this, 'POST', payload: examPayload($this, ['kind' => 'urgent_delivery', 'urgent_min_lines' => 1]))
+        ->assertJsonValidationErrors(['kind' => 'Urgent delivery items are managed under Configuration > Urgent Delivery.']);
     testItemCatalog($this, 'POST', payload: examPayload($this, ['kind' => 'consumable']))
         ->assertJsonValidationErrors(['consumable_role' => 'A consumable needs its role.']);
 

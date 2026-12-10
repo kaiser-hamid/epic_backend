@@ -30,6 +30,7 @@ use Modules\Shared\Rbac\Http\Controllers\UserBranchPermissionController;
 use Modules\Shared\TestCatalog\Http\Controllers\DepartmentController;
 use Modules\Shared\TestCatalog\Http\Controllers\TestItemCatalogController;
 use Modules\Shared\TestCatalog\Http\Controllers\TestItemController;
+use Modules\Shared\TestCatalog\Http\Controllers\UrgentDeliveryItemController;
 
 /*
 | `erp.auth` = signed in + active account + active branch session. `erp.password-changed` additionally
@@ -149,8 +150,9 @@ Route::prefix('marketing')->name('marketing.')->middleware(['erp.auth', 'erp.pas
 });
 
 /*
-| Diagnostic System > Configuration: the test catalog's test items (shown as "Exams") and departments. The form's
-| department and container options need only the test item view permission; its reserved codes, the create one.
+| Diagnostic System > Configuration: the test catalog's test items (shown as "Exams"), urgent delivery items (test
+| items too, under the test item permissions) and departments. The form's department and container options need
+| only the test item view permission; its reserved codes, the create one.
 */
 Route::prefix('catalog')->name('catalog.')->middleware(['erp.auth', 'erp.password-changed'])->group(function (): void {
     Route::get('test-items', [TestItemCatalogController::class, 'index'])->middleware('can:sh.test_item.view')->name('test-items.index');
@@ -160,6 +162,10 @@ Route::prefix('catalog')->name('catalog.')->middleware(['erp.auth', 'erp.passwor
     Route::get('test-items/reserved-code-options', [TestItemCatalogController::class, 'reservedCodeOptions'])->middleware('can:sh.test_item.create')->name('test-items.reserved-code-options');
     Route::get('test-items/{testItem}', [TestItemCatalogController::class, 'show'])->middleware('can:sh.test_item.view')->name('test-items.show');
     Route::put('test-items/{testItem}', [TestItemCatalogController::class, 'update'])->middleware(['can:sh.test_item.update', 'throttle:catalog-write'])->name('test-items.update');
+
+    Route::get('urgent-delivery-items', [UrgentDeliveryItemController::class, 'index'])->middleware('can:sh.test_item.view')->name('urgent-delivery-items.index');
+    Route::post('urgent-delivery-items', [UrgentDeliveryItemController::class, 'store'])->middleware(['can:sh.test_item.create', 'throttle:catalog-write'])->name('urgent-delivery-items.store');
+    Route::put('urgent-delivery-items/{urgentDeliveryItem}', [UrgentDeliveryItemController::class, 'update'])->middleware(['can:sh.test_item.update', 'throttle:catalog-write'])->name('urgent-delivery-items.update');
 
     Route::get('departments', [DepartmentController::class, 'index'])->middleware('can:sh.department.view')->name('departments.index');
     Route::post('departments', [DepartmentController::class, 'store'])->middleware(['can:sh.department.create', 'throttle:catalog-write'])->name('departments.store');

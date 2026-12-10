@@ -8,8 +8,8 @@ use Modules\Shared\TestCatalog\Models\TestItem;
 
 /**
  * Whether a bill's urgent exam lines match its urgent delivery item (brief §6, Q11 answered 2026-12-05): a bill
- * carries at most one, and its number of urgent lines must fall within the item's range (D001 exactly 1, D002
- * exactly 2, D010 3 or more). No urgent line without an item, and no item without an urgent line.
+ * carries at most one, and its number of urgent lines must fall within the item's range (DC050 exactly 1, DC100
+ * exactly 2, DC150 3 or more). No urgent line without an item, and no item without an urgent line.
  */
 final class UrgentDeliveryRule
 {

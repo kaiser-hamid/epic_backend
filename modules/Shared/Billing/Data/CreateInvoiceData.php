@@ -41,7 +41,7 @@ use Spatie\LaravelData\Support\Validation\ValidationContext;
  *   needs `care_type`); validated by those modules, refused when filled on a bill no module opens a record
  *   from (an empty object is ignored).
  * - `items.*.delivery_status`: `normal` (default) or `urgent`, exam lines only; urgent lines need the matching
- *   urgent delivery item (D001, D002, D010) on the bill.
+ *   urgent delivery item (DC050, DC100, DC150) on the bill.
  * - `delivery_at`: when the reports will be ready, printed on the bill; today or later. Left out, it is the
  *   earliest exam line's delivery time; required when no line has one.
  * - `paid_amount`: paisa the patient pays now, at most the payable the server computes (all of it when the patient

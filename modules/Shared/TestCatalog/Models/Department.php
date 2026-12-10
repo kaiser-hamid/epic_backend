@@ -27,6 +27,11 @@ final class Department extends Model
     use HasFactory, SoftDeletes;
 
     /**
+     * The code of the Service Charges department, which holds the urgent delivery items.
+     */
+    public const string SERVICE_CHARGES = 'SERV';
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array

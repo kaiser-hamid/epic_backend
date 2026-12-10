@@ -31,7 +31,7 @@ use Spatie\LaravelData\Mappers\SnakeCaseMapper;
  *   (Discount Not Allowed ticked, own discount 0), whatever own discount was sent with the tick.
  * - Exams only: `normal_delivery_hours`, `urgent_delivery_hours`, `gender` and the collection settings
  *   (`container_item_id`, `collect_individually`, `needle`, `collection_count`).
- * - Urgent delivery items only: `urgent_min_lines` (required) and `urgent_max_lines` (null = no upper limit).
+ * - Urgent delivery items are not added or edited here (see `UrgentDeliveryItemData`).
  * - Consumables only: `consumable_role` (required).
  */
 #[MapName(SnakeCaseMapper::class)]
@@ -63,10 +63,6 @@ final class TestItemData extends Data
         #[Between(1, 8_760)]
         public ?int $urgentDeliveryHours = null,
         public ?Gender $gender = null,
-        #[Between(1, 99)]
-        public ?int $urgentMinLines = null,
-        #[Between(1, 99)]
-        public ?int $urgentMaxLines = null,
         #[Exists('sh_test_items', 'id', withoutTrashed: true)]
         public ?int $containerItemId = null,
         public bool $collectIndividually = false,

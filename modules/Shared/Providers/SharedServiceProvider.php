@@ -92,6 +92,8 @@ use Modules\Shared\Support\Listeners\CheckInfrastructure;
 use Modules\Shared\Support\Services\CacheIdempotencyGuard;
 use Modules\Shared\Support\Services\CacheRecordLock;
 use Modules\Shared\Support\Services\SharedTransactionalData;
+use Modules\Shared\TestCatalog\Enums\TestItemKind;
+use Modules\Shared\TestCatalog\Models\TestItem;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 final class SharedServiceProvider extends ServiceProvider
@@ -227,6 +229,7 @@ final class SharedServiceProvider extends ServiceProvider
         $this->bootBillingRateLimits();
         $this->bootPagination();
         $this->bootDiscountReferenceBindings();
+        $this->bootTestCatalogBindings();
 
         if ($this->app->runningInConsole()) {
             $this->commands([SyncPermissionsCommand::class, SuperAdminCommand::class, ResetTransactionalDataCommand::class, SyncOnlinePaymentsCommand::class]);
@@ -303,6 +306,18 @@ final class SharedServiceProvider extends ServiceProvider
 
             return $list->listModelClass()::query()->withExists('discountedBills')->whereKey((int) $id)->firstOrFail();
         });
+    }
+
+    /**
+     * Diagnostic System > Configuration routes: `{urgentDeliveryItem}` is a test item of the `urgent_delivery` kind;
+     * any other item, or a deleted one, is a 404.
+     */
+    private function bootTestCatalogBindings(): void
+    {
+        Route::bind('urgentDeliveryItem', fn (string $id): TestItem => TestItem::query()
+            ->where('kind', TestItemKind::UrgentDelivery)
+            ->whereKey((int) $id)
+            ->firstOrFail());
     }
 
     /**
