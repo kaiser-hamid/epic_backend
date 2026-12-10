@@ -7,38 +7,59 @@ use Modules\Shared\TestCatalog\Enums\ConsumableRole;
 use Modules\Shared\TestCatalog\Enums\TestItemKind;
 use Modules\Shared\TestCatalog\Models\Department;
 use Modules\Shared\TestCatalog\Models\TestItem;
+use Modules\Shared\TestCatalog\Services\ExamCode;
 use RuntimeException;
 
 /**
  * The needles and containers a bill adds from its exams (`CollectionItemsResolver`), under Service Charges: the
- * normal needle, the butterfly needle for infants, and the tubes/containers exams are collected in. Never
- * discounted. Rates are demo values until the real price list is in. Needs `DepartmentSeeder`; runs before
- * `TestItemSeeder`, which points its exams at these containers. Matched on `code`, so re-running adds missing
+ * normal needle, the butterfly needle for infants, and the tubes/containers exams are collected in. Coded by
+ * `ExamCode` from their role, like the ones added on screen (`CNT011`, `NDL011`). Never discounted. Rates are demo
+ * values until the real price list is in. Needs `DepartmentSeeder` and `ReservedExamNumberSeeder`; runs before
+ * `TestItemSeeder`, which points its exams at these containers by name. Matched on name, so re-running adds missing
  * items and leaves an edited one alone.
  */
 final class CollectionItemSeeder extends Seeder
 {
+    public const string RED_TUBE = 'Clot Activator Tube (Red)';
+
+    public const string EDTA_TUBE = 'EDTA Tube (Purple)';
+
+    public const string CITRATE_TUBE = 'Sodium Citrate Tube (Blue)';
+
+    public const string HEPARIN_TUBE = 'Lithium Heparin Tube (Green)';
+
+    public const string FLUORIDE_TUBE = 'Fluoride Tube (Grey)';
+
+    public const string STERILE_CONTAINER = 'Sterile Container';
+
     /**
-     * @var array<string, array{0: string, 1: ConsumableRole, 2: int}> code => [name, role, rate in taka]
+     * @var list<array{0: string, 1: ConsumableRole, 2: int}> [name, role, rate in taka]
      */
-    public const array ITEMS = [
-        'NDL01' => ['Vacuette Needle', ConsumableRole::Needle, 20],
-        'NDL02' => ['Butterfly Needle (Child)', ConsumableRole::ChildNeedle, 50],
-        'CNT01' => ['Clot Activator Tube (Red)', ConsumableRole::Container, 30],
-        'CNT02' => ['EDTA Tube (Purple)', ConsumableRole::Container, 30],
-        'CNT03' => ['Sodium Citrate Tube (Blue)', ConsumableRole::Container, 40],
-        'CNT04' => ['Lithium Heparin Tube (Green)', ConsumableRole::Container, 40],
-        'CNT05' => ['Fluoride Tube (Grey)', ConsumableRole::Container, 30],
-        'CNT06' => ['Sterile Container', ConsumableRole::Container, 30],
+    private const array ITEMS = [
+        ['Vacuette Needle', ConsumableRole::Needle, 20],
+        ['Butterfly Needle (Child)', ConsumableRole::ChildNeedle, 50],
+        [self::RED_TUBE, ConsumableRole::Container, 30],
+        [self::EDTA_TUBE, ConsumableRole::Container, 30],
+        [self::CITRATE_TUBE, ConsumableRole::Container, 40],
+        [self::HEPARIN_TUBE, ConsumableRole::Container, 40],
+        [self::FLUORIDE_TUBE, ConsumableRole::Container, 30],
+        [self::STERILE_CONTAINER, ConsumableRole::Container, 30],
     ];
 
-    public function run(): void
+    public function run(ExamCode $examCode): void
     {
-        $department = Department::query()->where('code', 'SERV')->first()
-            ?? throw new RuntimeException('Department SERV is missing; run DepartmentSeeder first.');
+        $department = Department::query()->where('code', Department::SERVICE_CHARGES)->first()
+            ?? throw new RuntimeException('Department '.Department::SERVICE_CHARGES.' is missing; run DepartmentSeeder first.');
 
-        foreach (self::ITEMS as $code => [$name, $role, $rateInTaka]) {
-            TestItem::query()->firstOrCreate(['code' => $code], [
+        foreach (self::ITEMS as [$name, $role, $rateInTaka]) {
+            $exists = TestItem::query()->where('kind', TestItemKind::Consumable)->where('name', $name)->exists();
+
+            if ($exists) {
+                continue;
+            }
+
+            TestItem::query()->create([
+                'code' => $examCode->nextConsumable($role),
                 'department_id' => $department->id,
                 'department_name' => $department->name,
                 'name' => $name,

@@ -11,10 +11,10 @@ use Spatie\QueryBuilder\AllowedFilter;
 use Spatie\QueryBuilder\QueryBuilder;
 
 /**
- * The test catalog (Diagnostic System > Configuration > Exams), deleted items and urgent delivery items (their own
- * list, `ListUrgentDeliveryItems`) left out. Filters: `filter[search]` (code, name or short name),
- * `filter[department_id]`, `filter[test_type]` (the department's), `filter[kind]`, `filter[is_active]` (`true` /
- * `false`). Sorts: `code`, `name` (default), `rate`, `department_name`. `per_page` up to 100.
+ * The test catalog (Diagnostic System > Configuration > Exams), deleted items, urgent delivery items and consumables
+ * (their own lists, `ListUrgentDeliveryItems`, `ListConsumables`) left out. Filters: `filter[search]` (code, name or
+ * short name), `filter[department_id]`, `filter[test_type]` (the department's), `filter[kind]`, `filter[is_active]`
+ * (`true` / `false`). Sorts: `code`, `name` (default), `rate`, `department_name`. `per_page` up to 100.
  */
 final class ListTestItems
 {
@@ -23,7 +23,7 @@ final class ListTestItems
      */
     public function get(Request $request): LengthAwarePaginator
     {
-        return QueryBuilder::for(TestItem::query()->whereNot('kind', TestItemKind::UrgentDelivery)->with(['department', 'container']), $request)
+        return QueryBuilder::for(TestItem::query()->whereNotIn('kind', [TestItemKind::UrgentDelivery, TestItemKind::Consumable])->with(['department', 'container']), $request)
             ->allowedFilters(
                 AllowedFilter::callback('search', fn (Builder $query, string $search) => $query->where(fn (Builder $query) => $query
                     ->whereLike('code', "%{$search}%")

@@ -43,6 +43,8 @@ it('adds a department and audits it, refusing a code or numbering code already t
     departmentCatalog($this, 'POST', payload: [...$payload, 'code' => 'sero', 'numbering_code' => 'SR'])
         ->assertUnprocessable()
         ->assertJsonValidationErrors(['code' => 'This code is already taken.', 'numbering_code' => 'This numbering code is already taken.']);
+    departmentCatalog($this, 'POST', payload: [...$payload, 'code' => 'DCHG', 'numbering_code' => 'dc'])
+        ->assertJsonValidationErrors(['numbering_code' => 'This numbering code is kept for urgent delivery items or consumables.']);
 
     expect(AuditLog::where('action', AuditAction::DepartmentCreated)->sole()->new_values)->toMatchArray(['code' => 'HAEM', 'numbering_code' => 'HM', 'name' => 'Haematology']);
 });

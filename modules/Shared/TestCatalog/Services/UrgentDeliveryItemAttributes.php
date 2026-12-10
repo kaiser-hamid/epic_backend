@@ -72,7 +72,7 @@ final class UrgentDeliveryItemAttributes
      */
     private static function codeFor(int $ratePaisa): string
     {
-        return 'DC'.str_pad((string) intdiv($ratePaisa, 100), 3, '0', STR_PAD_LEFT);
+        return ExamCode::URGENT_DELIVERY_PREFIX.str_pad((string) intdiv($ratePaisa, 100), 3, '0', STR_PAD_LEFT);
     }
 
     private function rateError(TestItem $item, UrgentDeliveryItemData $data, string $code): ?string

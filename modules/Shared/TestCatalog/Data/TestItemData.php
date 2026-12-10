@@ -3,7 +3,6 @@
 namespace Modules\Shared\TestCatalog\Data;
 
 use Modules\Shared\Patient\Enums\Gender;
-use Modules\Shared\TestCatalog\Enums\ConsumableRole;
 use Modules\Shared\TestCatalog\Enums\DiscountGroup;
 use Modules\Shared\TestCatalog\Enums\NeedleRequirement;
 use Modules\Shared\TestCatalog\Enums\TestItemKind;
@@ -31,8 +30,8 @@ use Spatie\LaravelData\Mappers\SnakeCaseMapper;
  *   (Discount Not Allowed ticked, own discount 0), whatever own discount was sent with the tick.
  * - Exams only: `normal_delivery_hours`, `urgent_delivery_hours`, `gender` and the collection settings
  *   (`container_item_id`, `collect_individually`, `needle`, `collection_count`).
- * - Urgent delivery items are not added or edited here (see `UrgentDeliveryItemData`).
- * - Consumables only: `consumable_role` (required).
+ * - Urgent delivery items and consumables are not added or edited here (see `UrgentDeliveryItemData`,
+ *   `ConsumableData`).
  */
 #[MapName(SnakeCaseMapper::class)]
 final class TestItemData extends Data
@@ -69,6 +68,5 @@ final class TestItemData extends Data
         public NeedleRequirement $needle = NeedleRequirement::None,
         #[Between(1, 10)]
         public int $collectionCount = 1,
-        public ?ConsumableRole $consumableRole = null,
     ) {}
 }

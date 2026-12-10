@@ -4,8 +4,10 @@ namespace Modules\Shared\TestCatalog\Database\Seeders;
 
 use Illuminate\Database\Eloquent\Factories\Sequence;
 use Illuminate\Database\Seeder;
+use Modules\Shared\TestCatalog\Enums\ConsumableRole;
 use Modules\Shared\TestCatalog\Enums\DiscountGroup;
 use Modules\Shared\TestCatalog\Enums\NeedleRequirement;
+use Modules\Shared\TestCatalog\Enums\TestItemKind;
 use Modules\Shared\TestCatalog\Models\Department;
 use Modules\Shared\TestCatalog\Models\TestItem;
 use Modules\Shared\TestCatalog\Services\ExamCode;
@@ -73,41 +75,41 @@ final class TestItemSeeder extends Seeder
     ];
 
     /**
-     * Demo collection per department until the real catalog sets each exam's own: [container code, needle].
+     * Demo collection per department until the real catalog sets each exam's own: [container name, needle].
      * Departments not listed (imaging, histopathology, cytology) take no container and no needle.
      *
      * @var array<string, array{0: string, 1: NeedleRequirement}>
      */
     private const array DEPARTMENT_COLLECTION = [
-        'HAEM' => ['CNT02', NeedleRequirement::Shared],
-        'BIOC' => ['CNT01', NeedleRequirement::Shared],
-        'HORM' => ['CNT01', NeedleRequirement::Shared],
-        'IMMU' => ['CNT01', NeedleRequirement::Shared],
-        'SERO' => ['CNT01', NeedleRequirement::Shared],
-        'MOLB' => ['CNT02', NeedleRequirement::Separate],
-        'CLIN' => ['CNT06', NeedleRequirement::None],
-        'MICR' => ['CNT06', NeedleRequirement::None],
+        'HAEM' => [CollectionItemSeeder::EDTA_TUBE, NeedleRequirement::Shared],
+        'BIOC' => [CollectionItemSeeder::RED_TUBE, NeedleRequirement::Shared],
+        'HORM' => [CollectionItemSeeder::RED_TUBE, NeedleRequirement::Shared],
+        'IMMU' => [CollectionItemSeeder::RED_TUBE, NeedleRequirement::Shared],
+        'SERO' => [CollectionItemSeeder::RED_TUBE, NeedleRequirement::Shared],
+        'MOLB' => [CollectionItemSeeder::EDTA_TUBE, NeedleRequirement::Separate],
+        'CLIN' => [CollectionItemSeeder::STERILE_CONTAINER, NeedleRequirement::None],
+        'MICR' => [CollectionItemSeeder::STERILE_CONTAINER, NeedleRequirement::None],
     ];
 
     /**
-     * Demo exams collected unlike their department: [container code, needle, collected individually, collection count].
+     * Demo exams collected unlike their department: [container name, needle, collected individually, collection count].
      *
      * @var array<string, array{0: string, 1: NeedleRequirement, 2: bool, 3: int}>
      */
     private const array EXAM_COLLECTION = [
-        'Prothrombin Time (PT)' => ['CNT03', NeedleRequirement::Shared, false, 1],
-        'APTT' => ['CNT03', NeedleRequirement::Shared, false, 1],
-        'INR' => ['CNT03', NeedleRequirement::Shared, false, 1],
-        'D-Dimer' => ['CNT03', NeedleRequirement::Shared, false, 1],
-        'Fibrinogen' => ['CNT03', NeedleRequirement::Shared, false, 1],
-        'Fasting Blood Sugar' => ['CNT05', NeedleRequirement::Shared, false, 1],
-        'Random Blood Sugar' => ['CNT05', NeedleRequirement::Shared, false, 1],
-        'Blood Sugar 2 Hours ABF' => ['CNT05', NeedleRequirement::Separate, true, 1],
-        'Oral Glucose Tolerance Test (OGTT)' => ['CNT05', NeedleRequirement::Shared, true, 2],
-        'HbA1c' => ['CNT02', NeedleRequirement::Shared, false, 1],
-        'Arterial Blood Gas (ABG)' => ['CNT04', NeedleRequirement::Separate, true, 1],
-        'Blood Culture (Automated)' => ['CNT06', NeedleRequirement::Separate, true, 1],
-        'Culture & Sensitivity of Blood' => ['CNT06', NeedleRequirement::Separate, true, 1],
+        'Prothrombin Time (PT)' => [CollectionItemSeeder::CITRATE_TUBE, NeedleRequirement::Shared, false, 1],
+        'APTT' => [CollectionItemSeeder::CITRATE_TUBE, NeedleRequirement::Shared, false, 1],
+        'INR' => [CollectionItemSeeder::CITRATE_TUBE, NeedleRequirement::Shared, false, 1],
+        'D-Dimer' => [CollectionItemSeeder::CITRATE_TUBE, NeedleRequirement::Shared, false, 1],
+        'Fibrinogen' => [CollectionItemSeeder::CITRATE_TUBE, NeedleRequirement::Shared, false, 1],
+        'Fasting Blood Sugar' => [CollectionItemSeeder::FLUORIDE_TUBE, NeedleRequirement::Shared, false, 1],
+        'Random Blood Sugar' => [CollectionItemSeeder::FLUORIDE_TUBE, NeedleRequirement::Shared, false, 1],
+        'Blood Sugar 2 Hours ABF' => [CollectionItemSeeder::FLUORIDE_TUBE, NeedleRequirement::Separate, true, 1],
+        'Oral Glucose Tolerance Test (OGTT)' => [CollectionItemSeeder::FLUORIDE_TUBE, NeedleRequirement::Shared, true, 2],
+        'HbA1c' => [CollectionItemSeeder::EDTA_TUBE, NeedleRequirement::Shared, false, 1],
+        'Arterial Blood Gas (ABG)' => [CollectionItemSeeder::HEPARIN_TUBE, NeedleRequirement::Separate, true, 1],
+        'Blood Culture (Automated)' => [CollectionItemSeeder::STERILE_CONTAINER, NeedleRequirement::Separate, true, 1],
+        'Culture & Sensitivity of Blood' => [CollectionItemSeeder::STERILE_CONTAINER, NeedleRequirement::Separate, true, 1],
     ];
 
     public function run(ExamCode $examCode): void
@@ -117,7 +119,10 @@ final class TestItemSeeder extends Seeder
         }
 
         $departments = Department::query()->get()->keyBy('code');
-        $containers = TestItem::query()->whereIn('code', array_keys(CollectionItemSeeder::ITEMS))->pluck('id', 'code');
+        $containers = TestItem::query()
+            ->where('kind', TestItemKind::Consumable)
+            ->where('consumable_role', ConsumableRole::Container)
+            ->pluck('id', 'name');
         $items = [];
 
         foreach ($this->catalog() as $departmentCode => $tests) {
@@ -158,18 +163,18 @@ final class TestItemSeeder extends Seeder
     /**
      * The exam's demo collection columns.
      *
-     * @param  array<string, int>  $containers  container code => test item id
+     * @param  array<string, int>  $containers  container name => test item id
      * @return array{container_item_id: int|null, needle: NeedleRequirement, collect_individually: bool, collection_count: int}
      */
     private function collection(string $departmentCode, string $name, array $containers): array
     {
-        [$containerCode, $needle, $individually, $count] = self::EXAM_COLLECTION[$name]
+        [$containerName, $needle, $individually, $count] = self::EXAM_COLLECTION[$name]
             ?? [...(self::DEPARTMENT_COLLECTION[$departmentCode] ?? [null, NeedleRequirement::None]), false, 1];
 
         return [
-            'container_item_id' => $containerCode === null
+            'container_item_id' => $containerName === null
                 ? null
-                : ($containers[$containerCode] ?? throw new RuntimeException("Container {$containerCode} is missing; run CollectionItemSeeder first.")),
+                : ($containers[$containerName] ?? throw new RuntimeException("Container {$containerName} is missing; run CollectionItemSeeder first.")),
             'needle' => $needle,
             'collect_individually' => $individually,
             'collection_count' => $count,

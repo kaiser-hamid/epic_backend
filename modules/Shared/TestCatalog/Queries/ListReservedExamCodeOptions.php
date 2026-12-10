@@ -2,13 +2,14 @@
 
 namespace Modules\Shared\TestCatalog\Queries;
 
+use Modules\Shared\TestCatalog\Data\ConsumableReservedCodeOptionsData;
 use Modules\Shared\TestCatalog\Data\ReservedExamCodeOptionsData;
 use Modules\Shared\TestCatalog\Models\Department;
 use Modules\Shared\TestCatalog\Services\ExamCode;
 
 /**
- * The reserved codes of a department no item has taken yet (`BC100`, `BC111`…), for the Add exam form's code
- * dropdown, narrowed to those containing `search` (case ignored).
+ * The reserved codes no item has taken yet, for the code dropdown of the Add exam form (a department's, `BC100`…)
+ * and of the Add consumable form (a role's, `CNT100`…), narrowed to those containing `search` (case ignored).
  */
 final class ListReservedExamCodeOptions
 {
@@ -19,8 +20,26 @@ final class ListReservedExamCodeOptions
      */
     public function get(ReservedExamCodeOptionsData $data): array
     {
-        $codes = $this->examCode->freeReservedCodes(Department::query()->findOrFail($data->departmentId));
-        $search = mb_strtoupper(trim($data->search ?? ''));
+        $department = Department::query()->findOrFail($data->departmentId);
+
+        return $this->matching($this->examCode->freeReservedCodes($department->numbering_code), $data->search);
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function forConsumable(ConsumableReservedCodeOptionsData $data): array
+    {
+        return $this->matching($this->examCode->freeReservedCodes($data->consumableRole->codePrefix()), $data->search);
+    }
+
+    /**
+     * @param  list<string>  $codes
+     * @return list<string>
+     */
+    private function matching(array $codes, ?string $search): array
+    {
+        $search = mb_strtoupper(trim($search ?? ''));
 
         if ($search === '') {
             return $codes;

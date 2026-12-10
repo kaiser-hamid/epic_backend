@@ -80,17 +80,16 @@ it('adds an exam with a generated code and its collection settings under the dep
 
 it('refuses settings that do not belong to the item\'s kind', function () {
     testItemCatalog($this, 'POST', payload: examPayload($this, [
-        'kind' => 'service', 'normal_delivery_hours' => 6, 'needle' => 'shared', 'consumable_role' => 'needle',
+        'kind' => 'service', 'normal_delivery_hours' => 6, 'needle' => 'shared',
     ]))->assertUnprocessable()->assertJson(['code' => 'VALIDATION_FAILED'])->assertJsonValidationErrors([
         'normal_delivery_hours' => 'Only exams have this setting.',
         'needle' => 'Only exams have this setting.',
-        'consumable_role' => 'Only consumables have a role.',
     ]);
 
     testItemCatalog($this, 'POST', payload: examPayload($this, ['kind' => 'urgent_delivery', 'urgent_min_lines' => 1]))
         ->assertJsonValidationErrors(['kind' => 'Urgent delivery items are managed under Configuration > Urgent Delivery.']);
-    testItemCatalog($this, 'POST', payload: examPayload($this, ['kind' => 'consumable']))
-        ->assertJsonValidationErrors(['consumable_role' => 'A consumable needs its role.']);
+    testItemCatalog($this, 'POST', payload: examPayload($this, ['kind' => 'consumable', 'consumable_role' => 'container']))
+        ->assertJsonValidationErrors(['kind' => 'Consumables are managed under Configuration > Consumables.']);
 
     expect($this->department->testItems()->exists())->toBeFalse();
 });
@@ -103,18 +102,6 @@ it('takes only an active container as an exam\'s tube', function () {
         testItemCatalog($this, 'POST', payload: examPayload($this, ['container_item_id' => $notAContainer->id]))
             ->assertJsonValidationErrors(['container_item_id' => 'Pick an active container.']);
     }
-});
-
-it('keeps one active item per needle role', function () {
-    $needle = TestItem::factory()->consumable(ConsumableRole::Needle)->create();
-    $payload = examPayload($this, ['kind' => 'consumable', 'consumable_role' => 'needle']);
-
-    testItemCatalog($this, 'POST', payload: $payload)
-        ->assertJsonValidationErrors(['consumable_role' => 'Another active item is already the Needle. Deactivate it first.']);
-    $spare = testItemCatalog($this, 'POST', payload: [...$payload, 'idempotency_key' => (string) Str::uuid(), 'is_active' => false])->assertCreated()->json('data');
-
-    $needle->update(['is_active' => false]);
-    testItemCatalog($this, 'PUT', "/{$spare['id']}", [...$payload, 'code' => $spare['code']])->assertOk();
 });
 
 it('generates the department\'s next code, skipping reserved numbers and codes already taken', function () {
@@ -190,9 +177,9 @@ it('lists the catalog filtered by search, test type, kind and status', function 
     TestItem::factory()->consumable(ConsumableRole::Container)->create(['code' => 'CNT01', 'name' => 'Blood Tube']);
     $codes = fn (string $query) => testItemCatalog($this, 'GET', "?{$query}")->assertOk()->json('data.*.code');
 
-    expect($codes('filter[search]=blood&sort=code'))->toBe(['CNT01', 'HAEM-001', 'USG-001'])
+    expect($codes('filter[search]=blood&sort=code'))->toBe(['HAEM-001', 'USG-001'])
         ->and($codes('filter[test_type]=imaging'))->toBe(['USG-001'])
-        ->and($codes('filter[kind]=consumable'))->toBe(['CNT01'])
+        ->and($codes('filter[kind]=consumable'))->toBe([])
         ->and($codes('filter[is_active]=false'))->toBe(['HAEM-002'])
         ->and($codes("filter[department_id]={$this->department->id}&sort=-code"))->toBe(['HAEM-002', 'HAEM-001']);
 });

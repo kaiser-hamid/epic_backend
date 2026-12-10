@@ -18,13 +18,12 @@ use Modules\Shared\TestCatalog\Models\TestItem;
  * - `code` is generated on create (`ExamCode`) unless one of the department's free reserved codes is picked; like
  *   `kind` and the department, it never changes once created.
  * - A new item's department must be active. `department_name` is copied from it.
- * - Urgent delivery items are refused: they have their own form (`UrgentDeliveryItemAttributes`).
- * - Only exams have delivery hours, a gender and collection settings; only consumables have a role (required).
+ * - Urgent delivery items and consumables are refused: they have their own forms (`UrgentDeliveryItemAttributes`,
+ *   `ConsumableAttributes`).
+ * - Only exams have delivery hours, a gender and collection settings.
  * - An exam's container is an active consumable with the `container` role.
  * - Discount Not Allowed and an own discount of 0 % are one setting: either saves both, so ticking it zeroes any own
  *   discount sent with it.
- * - At most one active item holds each needle role (`needle`, `child_needle`); the database's partial unique index
- *   stays the lasting guard.
  */
 final class TestItemAttributes
 {
@@ -42,7 +41,6 @@ final class TestItemAttributes
             ...$this->identityErrors($item, $data, $department),
             ...$this->kindErrors($data),
             ...$this->containerErrors($data),
-            ...$this->needleRoleErrors($item, $data),
         ];
 
         if ($errors !== []) {
@@ -70,7 +68,6 @@ final class TestItemAttributes
             'collect_individually' => $data->collectIndividually,
             'needle' => $data->needle,
             'collection_count' => $data->collectionCount,
-            'consumable_role' => $data->consumableRole,
             'is_active' => $data->isActive,
         ]);
     }
@@ -90,7 +87,7 @@ final class TestItemAttributes
 
         return array_filter([
             'department_id' => $department->is_active ? null : 'Pick an active department.',
-            'code' => $data->code === null || $this->examCode->isFreeReservedCode($department, $data->code)
+            'code' => $data->code === null || $this->examCode->isFreeReservedCode($department->numbering_code, $data->code)
                 ? null
                 : 'Pick a free reserved code of this department.',
         ]);
@@ -133,17 +130,13 @@ final class TestItemAttributes
             }
         }
 
-        if ($data->kind === TestItemKind::UrgentDelivery) {
-            $errors['kind'] = 'Urgent delivery items are managed under Configuration > Urgent Delivery.';
-        }
+        $errors['kind'] = match ($data->kind) {
+            TestItemKind::UrgentDelivery => 'Urgent delivery items are managed under Configuration > Urgent Delivery.',
+            TestItemKind::Consumable => 'Consumables are managed under Configuration > Consumables.',
+            default => null,
+        };
 
-        if ($data->kind === TestItemKind::Consumable && $data->consumableRole === null) {
-            $errors['consumable_role'] = 'A consumable needs its role.';
-        } elseif ($data->kind !== TestItemKind::Consumable && $data->consumableRole !== null) {
-            $errors['consumable_role'] = 'Only consumables have a role.';
-        }
-
-        return $errors;
+        return array_filter($errors);
     }
 
     /**
@@ -163,26 +156,5 @@ final class TestItemAttributes
             ->exists();
 
         return $isContainer ? [] : ['container_item_id' => 'Pick an active container.'];
-    }
-
-    /**
-     * @return array<string, string>
-     */
-    private function needleRoleErrors(TestItem $item, TestItemData $data): array
-    {
-        $role = $data->consumableRole;
-
-        if ($data->kind !== TestItemKind::Consumable || ! $data->isActive
-            || ! in_array($role, [ConsumableRole::Needle, ConsumableRole::ChildNeedle], true)) {
-            return [];
-        }
-
-        $taken = TestItem::query()
-            ->where('consumable_role', $role)
-            ->where('is_active', true)
-            ->when($item->exists, fn ($query) => $query->whereKeyNot($item->id))
-            ->exists();
-
-        return $taken ? ['consumable_role' => "Another active item is already the {$role->label()}. Deactivate it first."] : [];
     }
 }

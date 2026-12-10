@@ -309,13 +309,18 @@ final class SharedServiceProvider extends ServiceProvider
     }
 
     /**
-     * Diagnostic System > Configuration routes: `{urgentDeliveryItem}` is a test item of the `urgent_delivery` kind;
-     * any other item, or a deleted one, is a 404.
+     * Diagnostic System > Configuration routes: `{urgentDeliveryItem}` is a test item of the `urgent_delivery` kind and
+     * `{consumable}` one of the `consumable` kind; any other item, or a deleted one, is a 404.
      */
     private function bootTestCatalogBindings(): void
     {
         Route::bind('urgentDeliveryItem', fn (string $id): TestItem => TestItem::query()
             ->where('kind', TestItemKind::UrgentDelivery)
+            ->whereKey((int) $id)
+            ->firstOrFail());
+
+        Route::bind('consumable', fn (string $id): TestItem => TestItem::query()
+            ->where('kind', TestItemKind::Consumable)
             ->whereKey((int) $id)
             ->firstOrFail());
     }
