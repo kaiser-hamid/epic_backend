@@ -24,7 +24,6 @@ use Modules\Shared\TestCatalog\Database\Seeders\CollectionItemSeeder;
 use Modules\Shared\TestCatalog\Database\Seeders\DepartmentSeeder;
 use Modules\Shared\TestCatalog\Database\Seeders\ReservedExamNumberSeeder;
 use Modules\Shared\TestCatalog\Database\Seeders\TestItemSeeder;
-use Modules\Shared\TestCatalog\Database\Seeders\UrgentDeliveryItemSeeder;
 
 class DatabaseSeeder extends Seeder
 {
@@ -57,7 +56,7 @@ class DatabaseSeeder extends Seeder
             }
         }
 
-        $this->call([DiscountPolicySeeder::class, DepartmentSeeder::class, DoctorDepartmentSeeder::class, CollectionItemSeeder::class, ReservedExamNumberSeeder::class, TestItemSeeder::class, BloodBankTestItemSeeder::class, UrgentDeliveryItemSeeder::class, ComponentTypeSeeder::class, BillableItemSeeder::class]);
+        $this->call([DiscountPolicySeeder::class, DepartmentSeeder::class, DoctorDepartmentSeeder::class, CollectionItemSeeder::class, ReservedExamNumberSeeder::class, TestItemSeeder::class, BloodBankTestItemSeeder::class, ComponentTypeSeeder::class, BillableItemSeeder::class]);
 
         User::factory()->superAdmin()->mustChangePassword()->create([
             'employee_id' => 'EMP-0001',

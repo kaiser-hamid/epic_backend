@@ -70,7 +70,7 @@ final class UrgentDeliveryItemAttributes
     /**
      * `DC` + the rate in whole taka, at least three digits: 5000 paisa → `DC050`.
      */
-    public static function codeFor(int $ratePaisa): string
+    private static function codeFor(int $ratePaisa): string
     {
         return 'DC'.str_pad((string) intdiv($ratePaisa, 100), 3, '0', STR_PAD_LEFT);
     }
