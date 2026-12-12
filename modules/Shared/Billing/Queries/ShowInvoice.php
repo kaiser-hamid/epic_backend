@@ -28,14 +28,16 @@ final class ShowInvoice
     }
 
     /**
-     * The bill as `get()` gives it, plus its history (the changes made after it was saved), newest first: what the
-     * post-order forms show.
+     * The bill as `get()` gives it, plus its history (the changes made after it was saved), newest first, and its
+     * payments, oldest first: what the post-order forms show.
      */
     public function withHistory(Billing $billing): Billing
     {
         return $this->get($billing)->load([
             'changes' => fn (HasMany $query) => $query->latest('id'),
             'changes.creator',
+            'payments' => fn (HasMany $query) => $query->oldest('id'),
+            'payments.receiver',
         ]);
     }
 }

@@ -13,6 +13,7 @@ use Modules\Shared\Billing\Http\Controllers\DiscountReferenceListController;
 use Modules\Shared\Billing\Http\Controllers\InvoiceCancellationController;
 use Modules\Shared\Billing\Http\Controllers\InvoiceController;
 use Modules\Shared\Billing\Http\Controllers\InvoiceDiscountController;
+use Modules\Shared\Billing\Http\Controllers\InvoiceDueController;
 use Modules\Shared\Billing\Http\Controllers\InvoicePaymentController;
 use Modules\Shared\Billing\Http\Controllers\InvoiceUpdateController;
 use Modules\Shared\Billing\Http\Controllers\PatientTypeController;
@@ -134,6 +135,8 @@ Route::prefix('billing')->name('billing.')->middleware(['erp.auth', 'erp.passwor
     Route::get('invoices/{billing}/preview/customer-copy', [InvoiceController::class, 'previewCustomerCopy'])->middleware('can:viewCustomerCopy,billing')->name('invoices.preview.customer-copy');
     Route::get('invoices/{billing}/prescription', [InvoiceController::class, 'prescription'])->middleware('can:view,billing')->name('invoices.prescription');
     Route::post('invoices/{billing}/print', [InvoiceController::class, 'print'])->middleware('can:print,billing')->name('invoices.print');
+    Route::post('invoices/{billing}/payments', [InvoiceDueController::class, 'store'])->middleware(['can:collectDue,billing', 'throttle:billing-due-collect'])->name('invoices.payments.store');
+    Route::post('invoices/{billing}/payments/{payment}/print', [InvoiceDueController::class, 'print'])->scopeBindings()->middleware('can:print,billing')->name('invoices.payments.print');
     // Each refresh asks the payment gateway live; the form's own cooldown resets on a page reload.
     Route::post('invoices/{billing}/payment/refresh', [InvoicePaymentController::class, 'refresh'])->middleware(['can:collectPayment,billing', 'throttle:billing-payment'])->name('invoices.payment.refresh');
     Route::post('invoices/{billing}/payment/link', [InvoicePaymentController::class, 'resendLink'])->middleware(['can:collectPayment,billing', 'throttle:billing-payment'])->name('invoices.payment.link');

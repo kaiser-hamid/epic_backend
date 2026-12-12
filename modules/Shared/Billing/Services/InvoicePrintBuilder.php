@@ -5,6 +5,7 @@ namespace Modules\Shared\Billing\Services;
 use Modules\Shared\Billing\Enums\DeliveryStatus;
 use Modules\Shared\Billing\Models\Billing;
 use Modules\Shared\Billing\Models\BillingItem;
+use Modules\Shared\Billing\Models\BillingPayment;
 use Modules\Shared\Billing\Queries\ShowInvoice;
 use Modules\Shared\Doctor\Models\Doctor;
 use Modules\Shared\Printing\Contracts\PdfRenderer;
@@ -52,7 +53,7 @@ final class InvoicePrintBuilder
         bool $isPreview = false,
         bool $customerCopyOnly = false,
     ): PdfDocument {
-        $billing = $this->showInvoice->get($billing)->loadMissing(['items.testItem.department']);
+        $billing = $this->showInvoice->get($billing)->loadMissing(['items.testItem.department', 'payments.receiver']);
 
         $content = $this->pdfRenderer->render('billing::invoice', [
             'header' => $this->header($billing, $isDuplicate, $isPreview),
@@ -118,10 +119,12 @@ final class InvoicePrintBuilder
             'paid' => $this->taka($billing->paid_amount),
             'due' => $this->taka($billing->dueAmount()),
             'in_words' => $this->takaInWords->format($billing->amount),
-            'initial_collection' => $billing->paid_amount === 0 ? null : [
-                'by' => mb_strtoupper((string) $billing->creator?->name),
-                'amount' => $this->taka($billing->paid_amount),
-            ],
+            'collections' => $billing->payments->sortBy('id')->map(fn (BillingPayment $payment): array => [
+                'label' => $payment->kind->label(),
+                'by' => mb_strtoupper($payment->receiver === null ? $payment->method->label() : $payment->receiver->name),
+                'at' => $payment->received_at->format(self::BILL_DATE),
+                'amount' => $this->taka($payment->amount),
+            ])->values()->all(),
         ];
     }
 

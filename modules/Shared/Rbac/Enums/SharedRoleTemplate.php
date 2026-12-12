@@ -21,8 +21,8 @@ enum SharedRoleTemplate: string implements RoleTemplateDefinition
     public function description(): string
     {
         return match ($this) {
-            self::Cashier => 'Register patients, create and print bills',
-            self::CashInCharge => 'View the branch\'s bills, approve, change or reject their discounts, and update issued bills (Order Update)',
+            self::Cashier => 'Register patients, create and print bills, collect dues',
+            self::CashInCharge => 'View the branch\'s bills, approve, change or reject their discounts, update issued bills (Order Update) and collect dues',
             self::BillingViewer => 'View the branch\'s bills',
             self::UserAdmin => 'Create and manage staff accounts',
             self::PermissionAdmin => 'Assign branch permissions and manage role templates',
@@ -37,11 +37,14 @@ enum SharedRoleTemplate: string implements RoleTemplateDefinition
     public function permissions(): array
     {
         return match ($this) {
-            self::Cashier => [SharedPermission::BillingView, SharedPermission::BillingCreate, SharedPermission::BillingPrint, SharedPermission::PatientView, SharedPermission::PatientCreate],
+            self::Cashier => [
+                SharedPermission::BillingView, SharedPermission::BillingCreate, SharedPermission::BillingPrint, SharedPermission::BillingDueCollect,
+                SharedPermission::PatientView, SharedPermission::PatientCreate,
+            ],
             self::CashInCharge => [
                 SharedPermission::BillingView, SharedPermission::BillingDiscountApproveStaff, SharedPermission::BillingDiscountApproveSisterConcern,
                 SharedPermission::BillingDiscountApproveVendor, SharedPermission::BillingDiscountApproveRequested,
-                SharedPermission::BillingUpdate,
+                SharedPermission::BillingUpdate, SharedPermission::BillingDueCollect,
             ],
             self::BillingViewer => [SharedPermission::BillingView],
             self::UserAdmin => [

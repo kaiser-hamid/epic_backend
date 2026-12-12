@@ -40,6 +40,7 @@ use Modules\Shared\Billing\Events\PaymentLinkOpened;
 use Modules\Shared\Billing\Listeners\SendPaymentLinkToPatient;
 use Modules\Shared\Billing\Listeners\TextPaymentLinkToPatient;
 use Modules\Shared\Billing\Models\Billing;
+use Modules\Shared\Billing\Models\BillingPayment;
 use Modules\Shared\Billing\Models\Corporate;
 use Modules\Shared\Billing\Models\DirectorShareholder;
 use Modules\Shared\Billing\Models\Lab;
@@ -208,6 +209,7 @@ final class SharedServiceProvider extends ServiceProvider
             'sh.role' => Role::class,
             'sh.patient' => PatientMaster::class,
             'sh.billing' => Billing::class,
+            'sh.billing_payment' => BillingPayment::class,
             'sh.doctor' => Doctor::class,
             'sh.corporate' => Corporate::class,
             'sh.lab' => Lab::class,
@@ -356,6 +358,8 @@ final class SharedServiceProvider extends ServiceProvider
         RateLimiter::for('billing-discount', fn (Request $request): Limit => Limit::perMinute(30)->by((string) $request->user()?->getAuthIdentifier()));
 
         RateLimiter::for('billing-update', fn (Request $request): Limit => Limit::perMinute(30)->by((string) $request->user()?->getAuthIdentifier()));
+
+        RateLimiter::for('billing-due-collect', fn (Request $request): Limit => Limit::perMinute(30)->by((string) $request->user()?->getAuthIdentifier()));
 
         RateLimiter::for('catalog-write', fn (Request $request): Limit => Limit::perMinute(60)->by((string) $request->user()?->getAuthIdentifier()));
 

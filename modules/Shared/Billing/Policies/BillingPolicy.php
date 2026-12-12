@@ -53,6 +53,15 @@ final class BillingPolicy
     }
 
     /**
+     * Due Collection: staff granted `sh.billing.due.collect` in the bill's branch. How much may be taken is the
+     * Action's rule.
+     */
+    public function collectDue(User $user, Billing $billing): bool
+    {
+        return $this->accessChecker->allowsOnRecord($user, SharedPermission::BillingDueCollect, $billing->branch_id);
+    }
+
+    /**
      * Approve, change or reject the bill's discount: staff granted the permission of its approval
      * (`DiscountApproval::permission()`) in the bill's branch. Whether the discount still waits is the Action's rule.
      */

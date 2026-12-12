@@ -9,12 +9,15 @@ use Modules\Shared\Billing\Contracts\PaymentGateway;
 use Modules\Shared\Billing\Data\GatewayPayment;
 use Modules\Shared\Billing\Data\OnlinePaymentRequest;
 use Modules\Shared\Billing\Data\PaymentLink;
+use Modules\Shared\Billing\Enums\BillingPaymentKind;
+use Modules\Shared\Billing\Enums\PaymentMethod;
 use Modules\Shared\Billing\Enums\PaymentStatus;
 use Modules\Shared\Billing\Events\OnlineInvoiceIssued;
 use Modules\Shared\Billing\Exceptions\PaymentGatewayRejected;
 use Modules\Shared\Billing\Exceptions\PaymentLinkNotAllowed;
 use Modules\Shared\Billing\Models\Billing;
 use Modules\Shared\Billing\Models\BillingItem;
+use Modules\Shared\Billing\Models\BillingPayment;
 use Modules\Shared\Billing\Models\BillingReferral;
 use Modules\Shared\Branch\Models\Branch;
 use Modules\Shared\Doctor\Models\Doctor;
@@ -128,7 +131,13 @@ it('records what the gateway received on refresh, printing only once fully paid'
         ->assertJsonPath('data.allowed_actions', ['print']);
     $print()->assertOk();
 
-    expect(PrintLog::count())->toBe(1);
+    expect(PrintLog::count())->toBe(1)
+        // Each amount the gateway reported is its own online payment in the ledger, summing to what is paid.
+        ->and(BillingPayment::query()->orderBy('id')->get()->map->only(['kind', 'method', 'amount', 'gateway_transaction_no'])->all())
+        ->toBe([
+            ['kind' => BillingPaymentKind::Initial, 'method' => PaymentMethod::Online, 'amount' => 20000, 'gateway_transaction_no' => 'TRX-1'],
+            ['kind' => BillingPaymentKind::Initial, 'method' => PaymentMethod::Online, 'amount' => 30000, 'gateway_transaction_no' => 'TRX-2'],
+        ]);
 });
 
 it('charges only the typed amount through the link, the rest staying due once it is paid', function () {

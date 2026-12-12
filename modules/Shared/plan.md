@@ -8,8 +8,9 @@ Source: `brief.md` (scope, 2026-12-12), the legacy screenshots in `docs/billing/
 |---|---|
 | 1. Structural analysis | **Done** (this plan) |
 | 2.0 Foundation | The part Order Update needs is built (proxy name, change log, lookup); the rest comes with its features |
-| 2.1 Order Update | **Done** 2026-12-12 (`task.md`) |
-| 2.2–2.9 Due Collection, Post Order Discount, Order Cancel, Exam Cancel, Refund Only, Exam Add, Referral Change, Patient Demography | Designed, not started |
+| 2.1 Order Update | **Done** 2026-12-12 |
+| 2.2 Due Collection (cash) | **Done** 2026-12-12 (`task.md`) |
+| 2.3–2.9 Post Order Discount, Order Cancel, Exam Cancel, Refund Only, Exam Add, Referral Change, Patient Demography | Designed, not started |
 | 3. Money Receipt via the invoice list | Designed, not started |
 | 4. Reports | Outlined; columns wait for the legacy report screenshots |
 | 5. B2B (Due Collection B2B, Corporate Due Collection, Discount Only B2B) | Deferred until discussed |
@@ -88,10 +89,12 @@ Built piece by piece with the first feature that needs it.
 ### 2.2 Due Collection (Regular) [§3.2]
 
 - `POST billing/invoices/{id}/payments` (`sh.billing.due.collect`): `amount`, `method` (cash only for now), `remarks`, `idempotency_key`. The amount is 1..due (`PAYMENT_EXCEEDS_DUE`); a cancelled or paid bill is refused.
-- An online bill still waiting for its link payment has the link closed first, under the gateway lock, as `CancelInvoice` does; a payment EPRS reports at that moment is recorded first.
-- Writes a `due_collection` payment row and updates `paid_amount` and `payment_status`; audited. Prints the Customer Copy as a `PaymentCopy` original.
+- **Decided 2026-12-12: cash only, the online link is ignored.** Due Collection never calls EPRS, also on an online bill still waiting for its link; the cash goes on the bill like any other payment, up to the whole due. **Open item:** the link stays open at EPRS, so the patient could still pay it; once the bill is paid up to its link amount `RecordGatewayPayment` stops recording (the bill no longer awaits), so such a payment would not show in LIS. To settle when online methods and link closing are discussed.
+- Writes a `due_collection` payment row and updates `paid_amount` and `payment_status`; audited (`billing.due_collected`). Given / Change are a screen calculator only.
+- Print: `POST billing/invoices/{id}/payments/{payment}/print` prints the updated **Customer Copy only** as the payment's receipt (`PaymentCopy`, logged per payment): the first print is an original, a reprint needs a reason. The Customer Copy lists every collection from the ledger.
+- Built 2026-12-12: the ledger (`sh_billing_payments`, `BillingPaymentKind` initial / due_collection; `CreateInvoice` and `RecordGatewayPayment` write their rows), `CollectInvoiceDue`, `PrintInvoicePayment`, `sh.billing.due.collect` (Cashier and Cash in-charge templates), the `/billing/due-collection` screen. The bill CHECKs (`paid_amount <= amount`) stay until a change can lower the payable.
 - The payment method stays an enum on each payment row, so online methods can be added later. **Online methods are discussed before they are built.** Patients paying a due online from home (EPRS minute sync) is planned.
-- Tests: the ledger sums to `paid_amount`; limits; closing an online link (and recording a reported payment); the print is an original.
+- Tests: the ledger sums to `paid_amount`; limits; an online bill takes cash with no gateway call; the print is an original, then a duplicate.
 
 ### 2.3 Post Order Discount [§3.3]
 

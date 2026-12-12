@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Modules\Shared\Auth\Models\User;
 use Modules\Shared\Billing\Database\Factories\BillingFactory;
+use Modules\Shared\Billing\Enums\BillingPaymentKind;
 use Modules\Shared\Billing\Enums\BillingStatus;
 use Modules\Shared\Billing\Enums\InvoiceAction;
 use Modules\Shared\Billing\Enums\PatientType;
@@ -264,6 +265,39 @@ final class Billing extends Model
     public function changes(): HasMany
     {
         return $this->hasMany(BillingChange::class, 'billing_id');
+    }
+
+    /**
+     * The payment ledger: every amount received on the bill; `paid_amount` is their sum.
+     *
+     * @return HasMany<BillingPayment, $this>
+     */
+    public function payments(): HasMany
+    {
+        return $this->hasMany(BillingPayment::class, 'billing_id');
+    }
+
+    /**
+     * Adds a row to the payment ledger. The caller raises `paid_amount` by the same amount in the same transaction.
+     *
+     * @param  array{remarks?: ?string, gateway_transaction_no?: ?string, idempotency_key?: ?string}  $details
+     */
+    public function recordPayment(
+        BillingPaymentKind $kind,
+        PaymentMethod $method,
+        int $amount,
+        ?User $receivedBy,
+        array $details = [],
+    ): BillingPayment {
+        return $this->payments()->create([
+            'branch_id' => $this->branch_id,
+            'kind' => $kind,
+            'method' => $method,
+            'amount' => $amount,
+            'received_by' => $receivedBy?->id,
+            'received_at' => now(),
+            ...$details,
+        ]);
     }
 
     /**

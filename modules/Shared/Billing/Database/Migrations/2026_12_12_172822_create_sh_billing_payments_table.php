@@ -1,0 +1,47 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    /**
+     * Every amount received on a bill, one row each (the payment ledger): the cash taken when it was saved or the
+     * online link payment reported by the gateway (`initial`), and each due collected later (`due_collection`). The
+     * bill's `paid_amount` is always the sum of its rows, kept in the same transaction. `kind` is
+     * `BillingPaymentKind`, `method` is `PaymentMethod`; amounts are integer paisa, never 0. `received_by` is null
+     * for a payment the minute sync recorded. `idempotency_key` is the form's key of a counter collection, so a
+     * resubmit never takes the money twice. Rows are never updated or deleted.
+     */
+    public function up(): void
+    {
+        Schema::create('sh_billing_payments', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('billing_id')->constrained('sh_billing');
+            $table->foreignId('branch_id')->constrained('sh_branches');
+            $table->string('kind');
+            $table->string('method');
+            $table->unsignedBigInteger('amount');
+            $table->string('gateway_transaction_no', 100)->nullable();
+            $table->string('remarks', 500)->nullable();
+            $table->foreignId('received_by')->nullable()->constrained('users');
+            $table->timestampTz('received_at');
+            $table->string('idempotency_key')->nullable()->unique();
+            $table->timestampsTz();
+
+            $table->index('billing_id');
+            $table->index(['branch_id', 'kind', 'received_at']);
+        });
+
+        if (DB::getDriverName() === 'pgsql') {
+            DB::statement('ALTER TABLE sh_billing_payments ADD CONSTRAINT sh_billing_payments_amount_check CHECK (amount > 0)');
+        }
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('sh_billing_payments');
+    }
+};

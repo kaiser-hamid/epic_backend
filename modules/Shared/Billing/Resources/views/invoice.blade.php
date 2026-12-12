@@ -56,7 +56,7 @@
 
         .words { margin-top: 1.5mm; }
 
-        .collections { margin-top: 3mm; width: 72%; }
+        .collections { margin-top: 3mm; width: 100%; }
         .collections td { border: 0.5pt solid #000; padding: 0.2mm 1mm; font-size: 7.5pt; }
 
         .prepared { margin-top: 3mm; }
@@ -181,13 +181,16 @@
         </table>
         <div class="words">In Word: {{ $customerCopy['in_words'] }}</div>
 
-        @if ($customerCopy['initial_collection'])
+        @if ($customerCopy['collections'] !== [])
             <table class="collections">
-                <tr>
-                    <td style="width: 30%;">Initial Collection</td>
-                    <td>{{ $customerCopy['initial_collection']['by'] }}</td>
-                    <td class="right" style="width: 25%;">{{ $customerCopy['initial_collection']['amount'] }}</td>
-                </tr>
+                @foreach ($customerCopy['collections'] as $collection)
+                    <tr>
+                        <td style="width: 24%;">{{ $collection['label'] }}</td>
+                        <td>{{ $collection['by'] }}</td>
+                        <td style="width: 26%;">{{ $collection['at'] }}</td>
+                        <td class="right" style="width: 18%;">{{ $collection['amount'] }}</td>
+                    </tr>
+                @endforeach
             </table>
         @endif
     @else

@@ -7,7 +7,9 @@ use Modules\Shared\Audit\Contracts\AuditLogger;
 use Modules\Shared\Audit\Enums\AuditAction;
 use Modules\Shared\Auth\Models\User;
 use Modules\Shared\Billing\Data\GatewayPayment;
+use Modules\Shared\Billing\Enums\BillingPaymentKind;
 use Modules\Shared\Billing\Enums\PaymentLinkStatus;
+use Modules\Shared\Billing\Enums\PaymentMethod;
 use Modules\Shared\Billing\Enums\PaymentStatus;
 use Modules\Shared\Billing\Models\Billing;
 
@@ -82,6 +84,7 @@ final class RecordGatewayPayment
     private function recordPaid(?User $actor, Billing $billing, int $paidAmount, ?string $transactionNo): void
     {
         $oldValues = $billing->only(self::PAYMENT_FIELDS);
+        $this->recordIncrease($actor, $billing, $paidAmount, $transactionNo);
 
         $billing->update([
             'paid_amount' => $paidAmount,
@@ -103,6 +106,7 @@ final class RecordGatewayPayment
     {
         $oldValues = $billing->only([...self::PAYMENT_FIELDS, 'online_payable_amount']);
         $paidAmount = min(max($payment->paidAmount, $billing->paid_amount), $billing->amount);
+        $this->recordIncrease($actor, $billing, $paidAmount, $payment->transactionNo);
 
         $billing->update([
             'paid_amount' => $paidAmount,
@@ -118,6 +122,22 @@ final class RecordGatewayPayment
             $billing->only([...self::PAYMENT_FIELDS, 'online_payable_amount']),
             $actor,
         );
+    }
+
+    /**
+     * Adds what arrived since the last recorded payment to the ledger, as the bill's initial (online) payment.
+     */
+    private function recordIncrease(?User $actor, Billing $billing, int $paidAmount, ?string $transactionNo): void
+    {
+        if ($paidAmount > $billing->paid_amount) {
+            $billing->recordPayment(
+                BillingPaymentKind::Initial,
+                PaymentMethod::Online,
+                $paidAmount - $billing->paid_amount,
+                $actor,
+                ['gateway_transaction_no' => $transactionNo ?? $billing->gateway_transaction_no],
+            );
+        }
     }
 
     /**

@@ -7,10 +7,13 @@ use Illuminate\Testing\TestResponse;
 use Modules\Shared\Audit\Enums\AuditAction;
 use Modules\Shared\Audit\Models\AuditLog;
 use Modules\Shared\Auth\Models\User;
+use Modules\Shared\Billing\Enums\BillingPaymentKind;
 use Modules\Shared\Billing\Enums\DiscountApproval;
 use Modules\Shared\Billing\Enums\DiscountReferenceType;
 use Modules\Shared\Billing\Enums\PatientType;
+use Modules\Shared\Billing\Enums\PaymentMethod;
 use Modules\Shared\Billing\Models\Billing;
+use Modules\Shared\Billing\Models\BillingPayment;
 use Modules\Shared\Billing\Models\Corporate;
 use Modules\Shared\Billing\Models\DirectorShareholder;
 use Modules\Shared\Billing\Models\DiscountPolicy;
@@ -457,6 +460,13 @@ it('records what was paid against the server\'s payable and when the reports wil
         ->assertJsonPath('data.paid_amount', 100000)
         ->assertJsonPath('data.due_amount', 50000)
         ->assertJsonPath('data.delivery_at', '2026-11-09T19:00:00+06:00');
+
+    // The cash taken is the bill's first payment in the ledger.
+    expect(BillingPayment::query()->sole())
+        ->kind->toBe(BillingPaymentKind::Initial)
+        ->method->toBe(PaymentMethod::Cash)
+        ->amount->toBe(100000)
+        ->received_by->toBe($this->cashier->id);
 });
 
 it('refuses test type details on a bill that opens no module record, but takes them empty', function () {

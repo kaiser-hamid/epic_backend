@@ -21,6 +21,7 @@ use Modules\Shared\Billing\Data\IssuedInvoice;
 use Modules\Shared\Billing\Data\IssuedInvoiceLine;
 use Modules\Shared\Billing\Data\PricedInvoice;
 use Modules\Shared\Billing\Data\PricedLine;
+use Modules\Shared\Billing\Enums\BillingPaymentKind;
 use Modules\Shared\Billing\Enums\BillingStatus;
 use Modules\Shared\Billing\Enums\DiscountApprovalStatus;
 use Modules\Shared\Billing\Enums\PaymentMethod;
@@ -296,6 +297,10 @@ final class CreateInvoice
             'delivery_at' => $priced->deliveryAt,
             'created_by' => $actor->id,
         ]);
+
+        if ($billing->paid_amount > 0) {
+            $billing->recordPayment(BillingPaymentKind::Initial, PaymentMethod::Cash, $billing->paid_amount, $actor);
+        }
 
         $lines = array_map(fn (PricedLine $line): array => [
             'test_item_id' => $line->testItemId,

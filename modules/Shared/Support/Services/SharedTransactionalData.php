@@ -16,6 +16,7 @@ final class SharedTransactionalData implements TransactionalData
         return [
             'sh_print_logs',
             'sh_billing_changes',
+            'sh_billing_payments',
             'sh_billing_discounts',
             'sh_billing_referrals',
             'sh_billing_items',
