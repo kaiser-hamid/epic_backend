@@ -27,6 +27,7 @@ use Modules\Shared\TestCatalog\Enums\TestType;
  * online payment arrived. `allowed_actions` (`InvoiceAction` values) are the buttons the bill form shows; approve and
  * reject the discount only to staff who may decide it.
  * `cancellation` (when, why and by whom; `cancelled_by` only on the single bill) is null unless the bill was cancelled.
+ * `changes` (post-order forms only) is the bill's history, newest first (`BillingChangeResource`).
  *
  * @mixin Billing
  */
@@ -91,6 +92,7 @@ final class InvoiceResource extends JsonResource
                 ->values()),
             'created_by' => $this->whenLoaded('creator', fn () => ['id' => $this->creator->id, 'name' => $this->creator->name]),
             'created_at' => $this->created_at?->toIso8601String(),
+            'changes' => BillingChangeResource::collection($this->whenLoaded('changes')),
         ];
     }
 

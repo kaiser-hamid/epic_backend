@@ -44,6 +44,15 @@ final class BillingPolicy
     }
 
     /**
+     * Order Update (remarks, marketing staff reference, proxy exam names): staff granted `sh.billing.update` in the
+     * bill's branch. Whether the bill may still change is the Action's rule.
+     */
+    public function update(User $user, Billing $billing): bool
+    {
+        return $this->accessChecker->allowsOnRecord($user, SharedPermission::BillingUpdate, $billing->branch_id);
+    }
+
+    /**
      * Approve, change or reject the bill's discount: staff granted the permission of its approval
      * (`DiscountApproval::permission()`) in the bill's branch. Whether the discount still waits is the Action's rule.
      */

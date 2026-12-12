@@ -26,4 +26,16 @@ final class ShowInvoice
             'documents',
         ]);
     }
+
+    /**
+     * The bill as `get()` gives it, plus its history (the changes made after it was saved), newest first: what the
+     * post-order forms show.
+     */
+    public function withHistory(Billing $billing): Billing
+    {
+        return $this->get($billing)->load([
+            'changes' => fn (HasMany $query) => $query->latest('id'),
+            'changes.creator',
+        ]);
+    }
 }

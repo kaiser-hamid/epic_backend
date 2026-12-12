@@ -21,11 +21,13 @@ use Modules\Shared\TestCatalog\Models\TestItem;
  * `discount_not_allowed` (never discounted, not even by rounding or an approval)
  * are snapshots of the catalog when billed. Exam lines have a `delivery_status` and, when the exam has delivery
  * hours, a `delivery_at`. `discount_amount` includes the line's share of the bill's rounding
- * (`rounding_discount_amount`), and `discount_rate_bp` is the effective rate.
+ * (`rounding_discount_amount`), and `discount_rate_bp` is the effective rate. `proxy_name` is the exam's name for this
+ * bill only (Order Update): screens and reports show `displayName()`, while bill copies and the payment gateway keep
+ * the catalog name.
  */
 #[Table('sh_billing_items')]
 #[Fillable([
-    'billing_id', 'test_item_id', 'test_type', 'item_kind', 'opens_record', 'discount_group', 'discount_not_allowed',
+    'billing_id', 'test_item_id', 'proxy_name', 'test_type', 'item_kind', 'opens_record', 'discount_group', 'discount_not_allowed',
     'delivery_status',
     'delivery_at', 'quantity', 'rate', 'amount', 'discount_rate_bp', 'discount_amount', 'rounding_discount_amount',
     'net_amount',
@@ -59,6 +61,15 @@ final class BillingItem extends Model
     public function deliversAfter(?CarbonInterface $billDeliveryAt): bool
     {
         return $this->delivery_at !== null && $billDeliveryAt !== null && $this->delivery_at->greaterThan($billDeliveryAt);
+    }
+
+    /**
+     * The name screens and reports show for this line: its proxy name when the bill has one, else the catalog name.
+     * Needs `testItem` loaded.
+     */
+    public function displayName(): string
+    {
+        return $this->proxy_name ?? $this->testItem->name;
     }
 
     /**

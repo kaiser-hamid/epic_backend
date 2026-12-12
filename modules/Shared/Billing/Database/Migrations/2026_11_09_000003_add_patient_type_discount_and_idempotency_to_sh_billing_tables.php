@@ -18,6 +18,8 @@ use Illuminate\Support\Facades\Schema;
  * discounted, not even by rounding or an approval), so later catalog changes never alter the bill
  * (a Blood Bank process line belongs to the bill's Blood Bank case). Exam lines carry a `delivery_status`
  * (`DeliveryStatus`) and, when the exam has delivery hours, their own `delivery_at`; other lines have neither.
+ * `proxy_name` is the exam's name for this bill only (Order Update), shown on screens and reports instead of the
+ * catalog name; the catalog item never changes, and bill copies and the payment gateway keep the catalog name.
  *
  * Money stays integer paisa: `amount` remains the payable (floored to 10 taka), so `subtotal_amount` −
  * `discount_amount` = `amount`. The cut-off from flooring is extra line discount: each line's `discount_amount`
@@ -55,6 +57,7 @@ return new class extends Migration
             $table->unsignedBigInteger('discount_amount')->default(0)->after('discount_rate_bp');
             $table->unsignedBigInteger('rounding_discount_amount')->default(0)->after('discount_amount');
             $table->unsignedBigInteger('net_amount')->default(0)->after('rounding_discount_amount');
+            $table->string('proxy_name')->nullable()->after('test_item_id');
         });
 
         Schema::create('sh_billing_discounts', function (Blueprint $table) {
@@ -87,7 +90,7 @@ return new class extends Migration
             $table->dropIndex(['test_type']);
             $table->dropColumn([
                 'test_type', 'item_kind', 'opens_record', 'discount_group', 'discount_not_allowed', 'delivery_status', 'delivery_at', 'discount_rate_bp',
-                'discount_amount', 'rounding_discount_amount', 'net_amount',
+                'discount_amount', 'rounding_discount_amount', 'net_amount', 'proxy_name',
             ]);
         });
 

@@ -8,7 +8,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
 use Modules\Shared\Billing\Models\BillingItem;
 
 /**
- * A bill line. Code, name and department come from the catalog; `test_type`, `kind`, `opens_record`,
+ * A bill line. Code, `catalog_name` and department come from the catalog; `name` is what screens show: the bill's
+ * `proxy_name` for the exam when it has one (Order Update), else the catalog name. `test_type`, `kind`, `opens_record`,
  * `discount_group`, `discount_not_allowed` (never discounted), rate, gross `amount`, the discount it got and
  * `net_amount` are the billed snapshot.
  * `discount_percent` is the effective rate, its share of the bill's rounding (`rounding_discount_amount`) included.
@@ -41,7 +42,9 @@ final class InvoiceItemResource extends JsonResource
             'discount_group' => $this->discount_group?->value,
             'discount_not_allowed' => $this->discount_not_allowed,
             'code' => $this->whenLoaded('testItem', fn () => $this->testItem->code),
-            'name' => $this->whenLoaded('testItem', fn () => $this->testItem->name),
+            'name' => $this->whenLoaded('testItem', fn (): string => $this->displayName()),
+            'catalog_name' => $this->whenLoaded('testItem', fn () => $this->testItem->name),
+            'proxy_name' => $this->proxy_name,
             'department_name' => $this->whenLoaded('testItem', fn () => $this->testItem->department_name),
             'delivery_status' => $this->delivery_status?->value,
             'delivery_at' => $this->delivery_at?->toIso8601String(),

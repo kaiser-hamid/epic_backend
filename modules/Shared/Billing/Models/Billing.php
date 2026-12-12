@@ -257,6 +257,16 @@ final class Billing extends Model
     }
 
     /**
+     * The bill's history: the changes made after it was saved.
+     *
+     * @return HasMany<BillingChange, $this>
+     */
+    public function changes(): HasMany
+    {
+        return $this->hasMany(BillingChange::class, 'billing_id');
+    }
+
+    /**
      * @return HasOne<BillingReferral, $this>
      */
     public function referral(): HasOne

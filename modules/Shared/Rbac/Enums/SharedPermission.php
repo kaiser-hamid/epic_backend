@@ -22,6 +22,7 @@ enum SharedPermission: string implements PermissionDefinition
     case BillingCreate = 'sh.billing.create';
     case BillingPrint = 'sh.billing.print';
     case BillingCancel = 'sh.billing.cancel';
+    case BillingUpdate = 'sh.billing.update';
     case BillingDiscountApproveStaff = 'sh.billing.discount.approve.staff';
     case BillingDiscountApproveSisterConcern = 'sh.billing.discount.approve.sister_concern';
     case BillingDiscountApproveVendor = 'sh.billing.discount.approve.vendor';
@@ -85,7 +86,7 @@ enum SharedPermission: string implements PermissionDefinition
     {
         return match ($this) {
             self::PatientView, self::PatientCreate, self::BillingView, self::BillingCreate, self::BillingPrint, self::BillingCancel, self::DoctorCreate,
-            self::BillingDiscountApproveStaff, self::BillingDiscountApproveSisterConcern, self::BillingDiscountApproveVendor,
+            self::BillingUpdate, self::BillingDiscountApproveStaff, self::BillingDiscountApproveSisterConcern, self::BillingDiscountApproveVendor,
             self::BillingDiscountApproveRequested => true,
             default => false,
         };
@@ -119,6 +120,7 @@ enum SharedPermission: string implements PermissionDefinition
             self::RoleView, self::RoleManage => 'Roles',
             self::PatientView, self::PatientCreate => 'Patients',
             self::BillingView, self::BillingCreate, self::BillingPrint, self::BillingCancel => 'Billing',
+            self::BillingUpdate => 'Post-order changes',
             self::BillingDiscountApproveStaff, self::BillingDiscountApproveSisterConcern, self::BillingDiscountApproveVendor,
             self::BillingDiscountApproveRequested => 'Discount approval',
             self::DoctorCreate => 'Doctors',
@@ -149,6 +151,7 @@ enum SharedPermission: string implements PermissionDefinition
             self::BillingCreate => 'Create invoices, registering a new patient on the bill if needed',
             self::BillingPrint => 'Print and reprint the branch\'s invoices (a reprint needs a reason)',
             self::BillingCancel => 'Cancel the branch\'s unpaid invoices (a reason is required)',
+            self::BillingUpdate => 'Order Update: change an invoice\'s remarks, marketing staff reference and exam display (proxy) names',
             self::DoctorCreate => 'Add referring doctors (anyone who creates bills may also add one from the bill)',
             self::SmsLogView => 'View the branch\'s SMS log (sent and failed texts)',
             self::DiscountReferenceView => 'View the marketing lists (corporates, labs, vendors, sister concerns, directors & shareholders, special doctors & wards)',

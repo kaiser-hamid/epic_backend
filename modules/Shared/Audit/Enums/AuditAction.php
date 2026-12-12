@@ -34,6 +34,8 @@ enum AuditAction: string
     case InvoiceCancelled = 'billing.invoice_cancelled';
     case InvoiceDiscountApproved = 'billing.invoice_discount_approved';
     case InvoiceDiscountRejected = 'billing.invoice_discount_rejected';
+    /** Order Update: remarks, the marketing staff reference or proxy exam names changed. */
+    case InvoiceUpdated = 'billing.invoice_updated';
     case DiscountReferenceCreated = 'discount_reference.created';
     case DiscountReferenceUpdated = 'discount_reference.updated';
     case DiscountReferenceDeleted = 'discount_reference.deleted';

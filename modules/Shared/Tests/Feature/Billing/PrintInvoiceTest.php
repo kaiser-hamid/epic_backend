@@ -126,6 +126,17 @@ it('marks urgent lines and shows the delivery time of a line ready after the bil
         ->and(array_column($renders[0]['copies'][0]['items'], 'name'))->toBe($titles);
 });
 
+it('prints the catalog name on every copy, never an exam\'s proxy name', function () {
+    $renders = captureRenders();
+    $this->billing->items()->sole()->update(['proxy_name' => 'Complete Blood Count']);
+    $catalogName = $this->billing->items()->sole()->testItem->name;
+
+    ($this->print)()->assertOk();
+
+    expect(array_column($renders[0]['customerCopy']['items'], 'name'))->toBe([$catalogName])
+        ->and(array_column($renders[0]['copies'][0]['items'], 'name'))->toBe([$catalogName]);
+});
+
 it('never labels the discount "Pending Approval" on the Customer Copy', function () {
     $renders = captureRenders();
     BillingDiscount::query()->create([
