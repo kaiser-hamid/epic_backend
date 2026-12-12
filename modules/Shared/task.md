@@ -39,7 +39,7 @@ Source: `plan.md` §2.2 and the ledger of §2.0, `brief.md` §3.2, decided 2026-
 
 - [x] 10. `InvoiceSummary` moved to `invoices/components/invoice-summary.tsx` (Order Update and Due Collection).
 - [x] 11. API layer: `collectInvoiceDue` / `useCollectInvoiceDue`, `printInvoicePayment` / `usePrintInvoicePayment`, `InvoicePayment` + `payments`, `BillingPaymentKind`, `SharedPermission.BillingDueCollect`, `PAYMENT_EXCEEDS_DUE` text.
-- [x] 12. Screen `/billing/due-collection`: scan box, summary, payment history with reprint, Payment / Given / Change / remarks, Save and Save & Print; nav entry.
+- [x] 12. Screen `/billing/due-collection`: scan box, summary, payment history, Payment / Given / Change / remarks, one Save that also prints the receipt (no reprint per payment line); the latest Customer Copy on the right 3/8; nav entry.
 
 ### E. Wrap-up
 
