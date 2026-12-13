@@ -151,7 +151,7 @@ final class InvoicePricer
      *
      * @throws ValidationException
      */
-    private function ensureBillable(int $index, InvoiceItemData $item, TestItem $testItem): void
+    public function ensureBillable(int $index, InvoiceItemData $item, TestItem $testItem): void
     {
         if ($item->deliveryStatus === DeliveryStatus::Urgent && ! $testItem->kind->isExam()) {
             throw ValidationException::withMessages([

@@ -45,6 +45,7 @@ final class ShowInvoice
         return $this->get($billing)->load([
             'changes' => fn (HasMany $query) => $query->latest('id'),
             'changes.creator',
+            'changes.decider',
             'payments' => fn (HasMany $query) => $query->oldest('id'),
             'payments.receiver',
         ]);

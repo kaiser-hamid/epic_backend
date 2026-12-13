@@ -58,6 +58,7 @@ final class InvoiceItemResource extends JsonResource
             'rounding_discount_amount' => $this->rounding_discount_amount,
             'net_amount' => $this->net_amount,
             'status' => $this->status->value,
+            'added_in_change_id' => $this->added_in_change_id,
             'cancellation' => $this->cancelled_at === null ? null : [
                 'cancelled_at' => $this->cancelled_at->toIso8601String(),
                 'reason' => $this->cancellation_reason,

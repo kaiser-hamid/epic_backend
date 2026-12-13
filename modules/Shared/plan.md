@@ -12,8 +12,9 @@ Source: `brief.md` (scope, 2026-12-12), the legacy screenshots in `docs/billing/
 | 2.2 Due Collection (cash) | **Done** 2026-12-12 |
 | 2.4 Order Cancel | **Done** 2026-12-13 |
 | 2.6 Refund Only | **Done** 2026-12-13 |
-| 2.5 Post Order Exam Cancel | **Done** 2026-12-13 (`task.md`) |
-| 2.3, 2.7–2.9 Post Order Discount, Exam Add, Referral Change, Patient Demography | Designed, not started |
+| 2.5 Post Order Exam Cancel | **Done** 2026-12-13 |
+| 2.7 Post Order Exam Add | **Done** 2026-12-13 (`task.md`) |
+| 2.3, 2.8, 2.9 Post Order Discount, Referral Change, Patient Demography | Designed, not started |
 | 3. Money Receipt via the invoice list | Designed, not started |
 | 4. Reports | Outlined; columns wait for the legacy report screenshots |
 | 5. B2B (Due Collection B2B, Corporate Due Collection, Discount Only B2B) | Deferred until discussed |
@@ -71,7 +72,7 @@ Built piece by piece with the first feature that needs it.
 | Invoice lookup | `GET billing/invoices/find?invoice_no=`: the session branch's bill, else `INVOICE_NOT_FOUND` (404). Returns the invoice resource with its `changes`; later also payments, due, refund due. | 2.1 |
 | `sh_billing_payments` | `billing_id`, `branch_id`, `kind` (`BillingPaymentKind`: `initial`, `due_collection`, `refund`), `method` (`PaymentMethod`), `amount` (> 0), `gateway_transaction_no`, `remarks`, `billing_change_id`, `received_by`, `received_at`, `idempotency_key` (unique). `sh_billing.paid_amount` = Σ payments − Σ refunds, kept in the same transaction. `CreateInvoice` writes the initial cash row; `RecordGatewayPayment` writes each online delta. | 2.2 Due Collection |
 | `sh_billing` money rules | Drop both CHECKs; add `paid_amount >= 0`. Bill totals cover active lines only. `Billing` helpers: `payableAmount()` (0 when cancelled), `dueAmount()` clamped at 0, `refundDueAmount()`, `awaitsOnlinePayment()` from the link statuses (AwaitingPayment, PartiallyPaid, LinkExpired), `isPrintable()` through it. | 2.2 / 2.4 |
-| Line status | `sh_billing_items.status` (`BillingItemStatus`: active / cancelled), `cancelled_at`, `cancelled_by`, `cancellation_reason` (built with 2.5); `added_in_change_id` comes with 2.7. The unique on (`billing_id`, `test_item_id`) still covers cancelled lines: 2.7 makes it a partial unique index for active, non-consumable lines, so a cancelled exam can be added again. | 2.5 / 2.7 |
+| Line status | `sh_billing_items.status` (`BillingItemStatus`: active / cancelled), `cancelled_at`, `cancelled_by`, `cancellation_reason` (built with 2.5); `added_in_change_id` (built with 2.7). The unique on (`billing_id`, `test_item_id`) is a partial unique index for active, non-consumable lines (2.7), so a cancelled exam can be added again. | 2.5 / 2.7 |
 | `IssuedInvoiceRepricer` | Reprices a locked bill's active lines from per-line policy shares through `InvoiceCalculator::withPolicyDiscounts()`, redoing the floor over the whole bill. `InvoiceDiscountRepricer` reuses it and shares a bill-discount decision over the **original active lines only** (`added_in_change_id` null); an exam-add decision touches only that change's lines. | 2.3 |
 | Print | `BillingPrintDocumentType` adds `PaymentCopy` (printable = the payment row) and `ChangeCopy` (printable = the change row), so each first print is an original. The builder skips cancelled lines, can limit the department copies to one change's lines, prints catalog names, and lists every payment and refund from the ledger. | 2.2 |
 | `InvoiceDirectory::lines()` | Each line's display name, catalog name, code, status, test type and delivery, for the modules that show exams (Sample Collection, Lab, Radiology, Reports). **The rule:** those modules read exam names only through it, never from `sh_test_items`. Added with its first consumer; `testItemCodes()` then skips cancelled lines. | first consumer |
@@ -138,6 +139,7 @@ Built piece by piece with the first feature that needs it.
 - Allowed whatever the bill's discount state. General policy or no discount: applied. Otherwise the new lines' discount is pending on the change row. `GET billing/item-addition-approvals`, `POST billing/invoice-changes/{id}/approve` (as is, or a changed amount or percent, at most the due) and `.../reject` (remark) reprice that change's lines only (`sh.billing.item.add.approve`). Several pending adds on one bill are decided one by one, and independently of the bill's own pending discount.
 - A typed paid amount becomes a `due_collection` payment linked to the change. Prints a `ChangeCopy` original: the Customer Copy plus the Lab / Non-Lab copies of the new lines only.
 - Tests: pricing at the bill's rates; needles and tubes for the new exams only; General → applied; other → pending, then approve / changed / reject; an add on a bill whose discount is pending leaves each decision to its own lines; paid amount; print copies.
+- Built 2026-12-13 (`task.md`). Differences from the design above: the reason is **optional**; whether the new lines' discount waits is decided by the bill's policy (pending when it needs approval, so General is applied); a custom discount typed as an amount gives the new lines the share it was of the bill's own tests; the approvals are `POST billing/invoices/{id}/changes/{change}/approve` and `/reject`; the screen is laid out like Order Update with an "Amt after discount" column and the bill's lines on the right; payment is cash only (Online shown disabled). Exam Cancel also waits for a pending add's discount. The partial unique index and `sh_billing_payments.billing_change_id` came with it.
 
 ### 2.8 Post Order Referral Change [§3.11]
 

@@ -41,6 +41,7 @@ use Modules\Shared\Billing\Events\PaymentLinkOpened;
 use Modules\Shared\Billing\Listeners\SendPaymentLinkToPatient;
 use Modules\Shared\Billing\Listeners\TextPaymentLinkToPatient;
 use Modules\Shared\Billing\Models\Billing;
+use Modules\Shared\Billing\Models\BillingChange;
 use Modules\Shared\Billing\Models\BillingPayment;
 use Modules\Shared\Billing\Models\Corporate;
 use Modules\Shared\Billing\Models\DirectorShareholder;
@@ -52,6 +53,7 @@ use Modules\Shared\Billing\Services\EloquentInvoiceDirectory;
 use Modules\Shared\Billing\Services\EprsPaymentGateway;
 use Modules\Shared\Billing\Services\EprsRequestSigner;
 use Modules\Shared\Billing\Services\InvoiceCancellationGate;
+use Modules\Shared\Billing\Services\InvoiceItemAdditionPricer;
 use Modules\Shared\Branch\Contracts\BranchModules;
 use Modules\Shared\Branch\Contracts\CurrentBranch;
 use Modules\Shared\Branch\Models\Branch;
@@ -168,7 +170,7 @@ final class SharedServiceProvider extends ServiceProvider
             }
         });
 
-        $this->app->when(CreateInvoice::class)
+        $this->app->when([CreateInvoice::class, InvoiceItemAdditionPricer::class])
             ->needs('$testTypeHandlers')
             ->giveTagged(InvoiceTestTypeHandler::TAG);
 
@@ -217,6 +219,7 @@ final class SharedServiceProvider extends ServiceProvider
             'sh.patient' => PatientMaster::class,
             'sh.billing' => Billing::class,
             'sh.billing_payment' => BillingPayment::class,
+            'sh.billing_change' => BillingChange::class,
             'sh.doctor' => Doctor::class,
             'sh.corporate' => Corporate::class,
             'sh.lab' => Lab::class,
@@ -361,6 +364,8 @@ final class SharedServiceProvider extends ServiceProvider
         RateLimiter::for('billing-quote', fn (Request $request): Limit => Limit::perMinute(120)->by((string) $request->user()?->getAuthIdentifier()));
 
         RateLimiter::for('billing-cancel', fn (Request $request): Limit => Limit::perMinute(10)->by((string) $request->user()?->getAuthIdentifier()));
+
+        RateLimiter::for('billing-item-add', fn (Request $request): Limit => Limit::perMinute(10)->by((string) $request->user()?->getAuthIdentifier()));
 
         RateLimiter::for('billing-item-cancel', fn (Request $request): Limit => Limit::perMinute(10)->by((string) $request->user()?->getAuthIdentifier()));
 

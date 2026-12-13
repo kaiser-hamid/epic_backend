@@ -1,42 +1,36 @@
-# Task: Post Order Exam Cancel
+# Task: Post Order Exam Add
 
-Source: `plan.md` §2.5, `brief.md` §3.10, built 2026-12-13. The previous task (Refund Only, done) is in git history (`git show c56d304:modules/Shared/task.md`). **All done 2026-12-13.**
+Source: `plan.md` §2.7, `brief.md` §3.6, built 2026-12-13. The previous task (Post Order Exam Cancel, done) is in git history (`git show 1a9e6f1:modules/Shared/task.md`). **All done 2026-12-13.**
 
 ## Rules
 
 | Topic | Rule |
 |---|---|
-| Form | Billing > Exam Cancel (`/billing/exam-cancel`): scan or type the invoice no and press Enter; the session branch's bill only (`INVOICE_NOT_FOUND`). Tick lines, Cancel Exams, a required reason. |
-| Which lines | Any active line: exams, services, needles, tubes, the urgent delivery item. **Decided 2026-12-13:** the Cash In-charge picks needles, tubes and the urgent item by hand; nothing is cancelled automatically (a drawn sample used them). |
-| Kept, not deleted | A cancelled line stays on the bill with `status` cancelled, `cancelled_at`, `cancelled_by`, `cancellation_reason`; screens list it struck through. Totals, prints and Blood Bank label codes cover active lines only. |
-| Repricing | Each remaining line keeps its own policy discount (`discount_amount` − rounding share); the 10-taka floor is redone over the bill (`InvoiceCalculator::withPolicyDiscounts()`). `sh_billing_discounts.amount` follows. `delivery_at` is kept. |
-| Money | The cancel lowers the due first; what was paid past the new payable is refund due (`refundDueAmount()`), paid out by Refund Only. `paid_amount` is unchanged. An online bill's `online_payable_amount` drops with the payable, so the refund never reopens its link. |
-| Refused | Cancelled bill (`INVOICE_CANCELLED`); pending discount (`APPROVAL_PENDING`); online bill waiting for its link payment (`ONLINE_PAYMENT_PENDING`); a line of a test type with a test taken (`INVOICE_TEST_TAKEN`, e.g. Blood Bank once its case is open; Pathology/Imaging always allow through the placeholder); only needles, tubes or the urgent item left (`USE_ORDER_CANCEL`); urgent lines not matching the urgent item (`URGENT_DELIVERY_MISMATCH`). A line not on the bill or already cancelled: validation error. |
-| Print | None on save (decided 2026-12-13); the updated Customer Copy shows beside the form. |
-| History | One `items_cancelled` change row (amounts before/after, the cancelled lines) and one audit entry (`billing.items_cancelled`). |
-| Access | `sh.billing.item.cancel` in the bill's branch (Cash in-charge template). |
+| Form | Billing > Exam Add (`/billing/exam-add`), laid out like Order Update: scan or type the invoice no and press Enter (session branch only, `INVOICE_NOT_FOUND`); the invoice summary on top; the test lines as on the bill form, with an "Amt after discount" column and Add Vacuette; the bill's lines on the right, refreshed after each add; then payment, an optional reason and Save. |
+| Pricing | New lines at today's catalog rate, timed from now. They take the bill's discount: a group-rate policy's snapshotted rates (or the item's own rate); a custom discount's typed %, else the share the typed amount was of the bill's own tests and services. No discount on the bill: full price. Needles, tubes and the urgent item are never discounted. Existing lines keep their policy discount; the 10-taka floor is redone over the whole bill. |
+| Vacuette | Add Vacuette gives the needles and tubes of the **new exams only** (the needle by the bill's patient's age); saving checks them (`COLLECTION_ITEMS_MISMATCH`). |
+| Approval | **Decided 2026-12-13:** the bill's policy decides. A policy that needs no approval (General): the cashier's add is final. A policy that needs approval: the new lines' discount is pending on the change row (`approval_status`, `requested_discount_amount`); the totals already include it. The cash in-charge decides it on Exam Add approvals (`/billing/exam-add-approvals`): as requested, another amount or %, or reject (remark). Only that add's lines are repriced; several adds and the bill's own pending discount are decided independently. |
+| Payment | Cash only (Online shown, disabled). Paid follows the new due; at most the due (`PAYMENT_EXCEEDS_DUE`); what isn't paid stays due unless the patient type allows none (`DUE_NOT_ALLOWED`). The cash is a `due_collection` payment with `billing_change_id`. |
+| Refused | Cancelled bill (`INVOICE_CANCELLED`); online bill waiting for its link payment (`ONLINE_PAYMENT_PENDING`); urgent lines not matching the urgent item, over the whole bill (`URGENT_DELIVERY_MISMATCH`). Validation: a test or service already active on the bill, listed twice, or a record-opening item (Blood Bank). A cancelled exam can be added again. |
+| Exam Cancel | Now also waits while an add's discount is pending (`APPROVAL_PENDING`). |
+| Print | Save prints the updated Customer Copy plus the Lab / Non-Lab Copies of the new lines only (`ChangeCopy`, logged per change; a reprint needs a reason). Whoever may add exams may print it. |
+| History | One `items_added` change row (amounts before/after, the added lines, the cash taken, the approval) and audit entries (`billing.items_added`, `billing.item_addition_approved` / `_rejected`). Resubmitting the idempotency key adds nothing. |
+| Access | `sh.billing.item.add` (Cashier and Cash in-charge templates); `sh.billing.item.add.approve` (Cash in-charge). |
 
 ## Tasks
 
 ### A. API
 
-- [x] 1. Migration: line status columns; `paid_amount <= amount` CHECK → `paid_amount >= 0`. `BillingItemStatus`; `BillingItem::isActive()`; `Billing::activeItems()` (totals, test types, discount limits, prints).
-- [x] 2. `InvoiceCancellationGate::takenTestTypes()`; `ShowInvoice` marks them; `taken_test_types` on the invoice; line `status` and `cancellation`.
-- [x] 3. `CancelInvoiceItemsData`, exceptions `InvoiceDiscountPending`, `OnlinePaymentPending`, `UseOrderCancel`; Action `CancelInvoiceItems`; `InvoiceChangeKind::ItemsCancelled`; `AuditAction::InvoiceItemsCancelled`.
-- [x] 4. `SharedPermission::BillingItemCancel`, Cash in-charge template, `BillingPolicy::cancelItems()`, limiter `billing-item-cancel`, route `POST billing/invoices/{billing}/items/cancel`.
-- [x] 5. Readers skip cancelled lines: print builder, `InvoiceDirectory::testItemCodes()`, `InvoiceDiscountRepricer`.
+- [x] 1. Migration: `sh_billing_items.added_in_change_id`; the unique (`billing_id`, `test_item_id`) becomes a partial index over active non-consumable lines; approval columns on `sh_billing_changes`; `sh_billing_payments.billing_change_id`.
+- [x] 2. `InvoiceItemAdditionPricer` (+ `PricedItemAddition`), `QuoteInvoiceItemAddition`, `ResolveAddedCollectionItems`, `AddInvoiceItems`; `InvoiceChangeKind::ItemsAdded`.
+- [x] 3. `ItemAdditionDiscountDecider`, `ApproveItemAddition`, `RejectItemAddition`, `ListItemAdditionApprovals`; `Billing::additionDiscountLimits()`; the bill's own discount decision (`InvoiceDiscountRepricer`) leaves added lines alone.
+- [x] 4. `PrintInvoiceChange` (`BillingPrintDocumentType::ChangeCopy`, morph `sh.billing_change`); the print builder's copies can be limited to one add's lines.
+- [x] 5. Permissions, templates, `BillingPolicy::addItems()` / `printChange()` / `decideItemAddition()`, limiter `billing-item-add`, routes.
 
 ### B. Tests
 
-- [x] 6. `CancelInvoiceItemsTest`: paid bill repriced at the lines' own discounts, refund due, history and audit, then Refund Only leaves it paid and the Customer Copy skips the line; a due bill owes nothing back; the guards; urgent item; foreign / cancelled line; permission. Blood Bank: its lines stay once the case is open, other exams go.
+- [x] 6. `AddInvoiceItemsTest`: add with vacuette at the bill's rates, part paid, idempotent, prints new lines only; pending adds approved (changed amount) and rejected independently, Exam Cancel waits; the bill's own decision keeps an add's discount; re-add a cancelled exam, refusals (already on the bill, Blood Bank item, vacuette); paid past the due, no due allowed, cancelled bill; permissions.
 
-### C. Frontend
+### C. Screens
 
-- [x] 7. `BillingItemStatus`, `InvoiceChangeKind.ItemsCancelled`, `SharedPermission.BillingItemCancel`, line `status` / `cancellation`, `taken_test_types`, error texts; `cancelInvoiceItems` / `useCancelInvoiceItems`; history lines for `items_cancelled`.
-- [x] 8. Screen `/billing/exam-cancel`: scan box, summary, blocked state, line list with checkboxes (taken test types locked), Cancel Exams with a reason, change history, Customer Copy on the right 3/8; nav entry.
-- [x] 9. Cancelled lines struck through with a badge on the bill page and Order Cancel; Order Update skips them.
-
-### D. Wrap-up
-
-- [x] 10. Migration run, `permissions:sync`; backend tests, PHPStan (changed code clean), Pint; frontend typecheck, lint, tests, build.
-- [x] 11. `plan.md` §2.5 and status, Blood Bank `workflow.md`.
+- [x] 7. `/billing/exam-add`, `/billing/exam-add-approvals`; the bill form's lines table and payment fields reused (`TestLinesFields`, `PaymentFields`); the approve dialog shared (`DiscountApproveDialog`); history shows Exams added.

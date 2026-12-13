@@ -48,19 +48,21 @@ final class InvoicePrintBuilder
      * @param  bool  $isDuplicate  printed before; the header says "Duplicate Copy" instead of "Original Copy"
      * @param  bool  $isPreview  not a print: the header says "Preview" and nothing is logged
      * @param  bool  $customerCopyOnly  only the Customer Copy, without the Lab and Non-Lab Copies
+     * @param  int|null  $addedInChangeId  the Lab and Non-Lab Copies list only the lines this Exam Add put on the bill
      */
     public function build(
         Billing $billing,
         bool $isDuplicate = false,
         bool $isPreview = false,
         bool $customerCopyOnly = false,
+        ?int $addedInChangeId = null,
     ): PdfDocument {
         $billing = $this->showInvoice->get($billing)->loadMissing(['items.testItem.department', 'payments.receiver']);
 
         $content = $this->pdfRenderer->render('billing::invoice', [
             'header' => $this->header($billing, $isDuplicate, $isPreview),
             'customerCopy' => $this->customerCopy($billing),
-            'copies' => $customerCopyOnly ? [] : $this->copies($billing),
+            'copies' => $customerCopyOnly ? [] : $this->copies($billing, $addedInChangeId),
         ], new PdfPageSetup(
             width: 148,
             height: 210,
@@ -145,9 +147,10 @@ final class InvoicePrintBuilder
      *
      * @return list<array{title: string, department: string, items: list<array<string, ?string>>}>
      */
-    private function copies(Billing $billing): array
+    private function copies(Billing $billing, ?int $addedInChangeId): array
     {
         [$nonLabItems, $labItems] = $billing->activeItems()
+            ->filter(fn (BillingItem $item): bool => $addedInChangeId === null || $item->added_in_change_id === $addedInChangeId)
             ->reject(fn (BillingItem $item): bool => $item->item_kind->printsOnCustomerCopyOnly())
             ->partition(fn (BillingItem $item): bool => ! $item->test_type->printsOnLabCopy());
 

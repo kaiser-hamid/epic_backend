@@ -52,6 +52,7 @@ final class InvoiceResource extends JsonResource
                 $this->testTypes(),
             )),
             'status' => $this->status->value,
+            'added_change_id' => $this->when($this->addedChangeId() !== null, fn (): ?int => $this->addedChangeId()),
             'taken_test_types' => $this->takenTestTypes() === null ? null : array_map(
                 fn (TestType $testType): string => $testType->value,
                 $this->takenTestTypes(),

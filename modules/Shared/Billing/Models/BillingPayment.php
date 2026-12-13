@@ -17,7 +17,7 @@ use Modules\Shared\Billing\Enums\PaymentMethod;
 #[Table('sh_billing_payments')]
 #[Fillable([
     'billing_id', 'branch_id', 'kind', 'method', 'amount', 'gateway_transaction_no', 'remarks', 'received_by', 'received_at',
-    'idempotency_key',
+    'idempotency_key', 'billing_change_id',
 ])]
 final class BillingPayment extends Model
 {

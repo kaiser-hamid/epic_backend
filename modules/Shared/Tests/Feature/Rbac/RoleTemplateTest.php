@@ -30,7 +30,7 @@ it('creates missing default templates once, keeping admin edits and not restorin
     expect($created)->toContain('Cashier', 'Sample collection')
         ->and(Role::where('name', 'Sample collection')->value('module'))->toBe('blood-bank')
         ->and(Role::where('name', 'Cashier')->sole()->permissions()->pluck('name')->sort()->values()->all())
-        ->toBe(['sh.billing.create', 'sh.billing.due.collect', 'sh.billing.print', 'sh.billing.refund', 'sh.billing.refund.done.view', 'sh.billing.refund.due.view', 'sh.billing.view', 'sh.patient.create', 'sh.patient.view']);
+        ->toBe(['sh.billing.create', 'sh.billing.due.collect', 'sh.billing.item.add', 'sh.billing.print', 'sh.billing.refund', 'sh.billing.refund.done.view', 'sh.billing.refund.due.view', 'sh.billing.view', 'sh.patient.create', 'sh.patient.view']);
 
     Role::where('name', 'Cashier')->sole()->permissions()->detach();
     Role::where('name', 'Physician')->sole()->delete();

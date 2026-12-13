@@ -13,6 +13,7 @@ use Modules\Shared\Billing\Data\CancelInvoiceItemsData;
 use Modules\Shared\Billing\Data\InvoiceTotals;
 use Modules\Shared\Billing\Enums\BillingItemStatus;
 use Modules\Shared\Billing\Enums\BillingStatus;
+use Modules\Shared\Billing\Enums\DiscountApprovalStatus;
 use Modules\Shared\Billing\Enums\InvoiceChangeKind;
 use Modules\Shared\Billing\Exceptions\InvoiceDiscountPending;
 use Modules\Shared\Billing\Exceptions\InvoiceIsCancelled;
@@ -21,6 +22,7 @@ use Modules\Shared\Billing\Exceptions\OnlinePaymentPending;
 use Modules\Shared\Billing\Exceptions\UrgentDeliveryMismatch;
 use Modules\Shared\Billing\Exceptions\UseOrderCancel;
 use Modules\Shared\Billing\Models\Billing;
+use Modules\Shared\Billing\Models\BillingChange;
 use Modules\Shared\Billing\Models\BillingDiscount;
 use Modules\Shared\Billing\Models\BillingItem;
 use Modules\Shared\Billing\Queries\ShowInvoice;
@@ -40,7 +42,8 @@ use Modules\Shared\TestCatalog\Enums\TestType;
  *   floored to 10 taka again (`InvoiceCalculator::withPolicyDiscounts()`); the bill's policy amount follows.
  * - The cancel lowers the due first; what was paid past the new payable is refund due (`Billing::refundDueAmount()`),
  *   paid out by Refund Only. An online bill's link amount drops with the payable, so the refund never reopens it.
- * - Refused: a cancelled bill (`INVOICE_CANCELLED`), a pending discount (`APPROVAL_PENDING`), an online bill still
+ * - Refused: a cancelled bill (`INVOICE_CANCELLED`), a pending discount, the bill's own or an Exam Add's
+ *   (`APPROVAL_PENDING`), an online bill still
  *   waiting for its link payment (`ONLINE_PAYMENT_PENDING`), a line of a test type with a test taken
  *   (`INVOICE_TEST_TAKEN`, asked through `InvoiceCancellationGate`), leaving no test or service, only needles, tubes or
  *   the urgent delivery item (`USE_ORDER_CANCEL`), and urgent
@@ -101,7 +104,7 @@ final class CancelInvoiceItems
             throw new InvoiceIsCancelled;
         }
 
-        if ($discount?->isPending() ?? false) {
+        if (($discount?->isPending() ?? false) || $this->hasPendingAddition($billingId)) {
             throw new InvoiceDiscountPending;
         }
 
@@ -178,6 +181,17 @@ final class CancelInvoiceItems
             [...$newValues, 'cancelled_item_ids' => array_column($cancelledLines, 'id')],
             $actor,
         );
+    }
+
+    /**
+     * Whether an Exam Add's discount on this bill still waits for the cash in-charge.
+     */
+    private function hasPendingAddition(int $billingId): bool
+    {
+        return BillingChange::query()
+            ->where('billing_id', $billingId)
+            ->where('approval_status', DiscountApprovalStatus::Pending)
+            ->exists();
     }
 
     /**

@@ -54,8 +54,13 @@ final class InvoiceDiscountRepricer
 
             /** @var list<BillingItem> $items */
             $items = $billing->items()->where('status', BillingItemStatus::Active)->orderBy('id')->lockForUpdate()->get()->all();
-            $requested = array_map(fn (BillingItem $item): int => $item->discount_amount - $item->rounding_discount_amount, $items);
+            $shares = array_map(fn (BillingItem $item): int => $item->discount_amount - $item->rounding_discount_amount, $items);
+            // Lines an Exam Add put on the bill keep their share: their discount is decided on that change.
+            $isOwn = array_map(fn (BillingItem $item): bool => $item->added_in_change_id === null, $items);
+            $requested = array_map(fn (int $share, bool $own): int => $own ? $share : 0, $shares, $isOwn);
             $caps = array_map(fn (BillingItem $item, int $share): int => $share > 0 ? $item->amount : 0, $items, $requested);
+            $allocated = $this->allocator->allocate($approvedAmount, $requested, $caps);
+            $policyDiscounts = array_map(fn (int $share, bool $own, int $allocation): int => $own ? $allocation : $share, $shares, $isOwn, $allocated);
 
             $lines = array_map(fn (BillingItem $item): BillLineInput => new BillLineInput(
                 testItemId: $item->test_item_id,
@@ -65,9 +70,9 @@ final class InvoiceDiscountRepricer
                 discountGroup: $item->discount_group,
                 discountNotAllowed: $item->discount_not_allowed,
             ), $items);
-            $totals = $this->calculator->withPolicyDiscounts($lines, $this->allocator->allocate($approvedAmount, $requested, $caps));
+            $totals = $this->calculator->withPolicyDiscounts($lines, $policyDiscounts);
 
-            if ($totals->policyDiscountAmount < $approvedAmount || $totals->amount < $billing->committedAmount()) {
+            if (array_sum($allocated) < $approvedAmount || $totals->amount < $billing->committedAmount()) {
                 throw new DiscountExceedsDue($billing->setRelation('items', collect($items))->discountLimits()['max_amount']);
             }
 

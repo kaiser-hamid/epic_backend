@@ -54,6 +54,8 @@ final class Billing extends Model
      */
     private ?array $takenTestTypes = null;
 
+    private ?int $addedChangeId = null;
+
     /**
      * @return array<string, string>
      */
@@ -136,12 +138,32 @@ final class Billing extends Model
      */
     public function discountLimits(): array
     {
+        // Lines an Exam Add put on the bill take their own decision on the change.
         $base = $this->activeItems()->sum(
-            fn (BillingItem $item): int => $item->discount_amount - $item->rounding_discount_amount > 0 ? $item->amount : 0,
+            fn (BillingItem $item): int => $item->added_in_change_id === null && $item->discount_amount - $item->rounding_discount_amount > 0 ? $item->amount : 0,
         );
         $committed = intdiv($this->committedAmount() + self::PAYABLE_STEP - 1, self::PAYABLE_STEP) * self::PAYABLE_STEP;
 
         return ['base_amount' => $base, 'max_amount' => max(0, min($base, $this->subtotal_amount - $committed))];
+    }
+
+    /**
+     * `discountLimits()` for the lines one Exam Add put on the bill: `base_amount`, the amount of its lines that asked
+     * for a discount (a typed % is a share of it), and `max_amount`, the largest discount allowed on them while every
+     * other line keeps its own. Needs `items` loaded.
+     *
+     * @return array{base_amount: int, max_amount: int}
+     */
+    public function additionDiscountLimits(int $changeId): array
+    {
+        $share = fn (BillingItem $item): int => $item->discount_amount - $item->rounding_discount_amount;
+        $lines = $this->activeItems();
+        $own = $lines->filter(fn (BillingItem $item): bool => $item->added_in_change_id === $changeId);
+        $base = $own->sum(fn (BillingItem $item): int => $share($item) > 0 ? $item->amount : 0);
+        $others = $lines->reject(fn (BillingItem $item): bool => $item->added_in_change_id === $changeId)->sum($share);
+        $committed = intdiv($this->committedAmount() + self::PAYABLE_STEP - 1, self::PAYABLE_STEP) * self::PAYABLE_STEP;
+
+        return ['base_amount' => $base, 'max_amount' => max(0, min($base, $this->subtotal_amount - $others - $committed))];
     }
 
     /**
@@ -181,6 +203,21 @@ final class Billing extends Model
     public function hasPendingDiscount(): bool
     {
         return $this->discount?->isPending() ?? false;
+    }
+
+    /**
+     * Records the Exam Add change just saved, so its response says which change to print. Not stored.
+     */
+    public function markAddedChange(int $changeId): static
+    {
+        $this->addedChangeId = $changeId;
+
+        return $this;
+    }
+
+    public function addedChangeId(): ?int
+    {
+        return $this->addedChangeId;
     }
 
     /**

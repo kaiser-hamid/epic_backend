@@ -5,7 +5,9 @@ namespace Modules\Shared\Billing\Policies;
 use Modules\Shared\Auth\Models\User;
 use Modules\Shared\Billing\Enums\BillingPaymentKind;
 use Modules\Shared\Billing\Enums\DiscountApproval;
+use Modules\Shared\Billing\Enums\InvoiceChangeKind;
 use Modules\Shared\Billing\Models\Billing;
+use Modules\Shared\Billing\Models\BillingChange;
 use Modules\Shared\Billing\Models\BillingPayment;
 use Modules\Shared\Rbac\Contracts\AccessChecker;
 use Modules\Shared\Rbac\Enums\SharedPermission;
@@ -59,6 +61,32 @@ final class BillingPolicy
     public function cancel(User $user, Billing $billing): bool
     {
         return $this->accessChecker->allowsOnRecord($user, SharedPermission::BillingCancel, $billing->branch_id);
+    }
+
+    /**
+     * Post Order Exam Add (its quote and Add Vacuette too): staff granted `sh.billing.item.add` in the bill's branch.
+     */
+    public function addItems(User $user, Billing $billing): bool
+    {
+        return $this->accessChecker->allowsOnRecord($user, SharedPermission::BillingItemAdd, $billing->branch_id);
+    }
+
+    /**
+     * Print what an Exam Add hands over: whoever may print the bill, and whoever may add exams, so the counter can
+     * always print the copies of the add it just saved.
+     */
+    public function printChange(User $user, Billing $billing, BillingChange $change): bool
+    {
+        return $change->kind === InvoiceChangeKind::ItemsAdded
+            && ($this->print($user, $billing) || $this->addItems($user, $billing));
+    }
+
+    /**
+     * Decide the discount on an Exam Add's new lines: staff granted `sh.billing.item.add.approve` in the bill's branch.
+     */
+    public function decideItemAddition(User $user, Billing $billing): bool
+    {
+        return $this->accessChecker->allowsOnRecord($user, SharedPermission::BillingItemAddApprove, $billing->branch_id);
     }
 
     /**

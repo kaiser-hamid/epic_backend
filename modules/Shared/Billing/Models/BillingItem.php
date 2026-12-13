@@ -33,6 +33,7 @@ use Modules\Shared\TestCatalog\Models\TestItem;
     'delivery_status',
     'delivery_at', 'quantity', 'rate', 'amount', 'discount_rate_bp', 'discount_amount', 'rounding_discount_amount',
     'net_amount', 'status', 'cancelled_at', 'cancelled_by', 'cancellation_reason',
+    'added_in_change_id',
 ])]
 #[UseFactory(BillingItemFactory::class)]
 final class BillingItem extends Model
