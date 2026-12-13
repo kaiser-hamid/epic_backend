@@ -3,8 +3,10 @@
 namespace Modules\Shared\Billing\Policies;
 
 use Modules\Shared\Auth\Models\User;
+use Modules\Shared\Billing\Enums\BillingPaymentKind;
 use Modules\Shared\Billing\Enums\DiscountApproval;
 use Modules\Shared\Billing\Models\Billing;
+use Modules\Shared\Billing\Models\BillingPayment;
 use Modules\Shared\Rbac\Contracts\AccessChecker;
 use Modules\Shared\Rbac\Enums\SharedPermission;
 
@@ -32,6 +34,22 @@ final class BillingPolicy
     public function print(User $user, Billing $billing): bool
     {
         return $this->accessChecker->allowsOnRecord($user, SharedPermission::BillingPrint, $billing->branch_id);
+    }
+
+    /**
+     * Print a payment's receipt (the updated Customer Copy): whoever may print the bill, and whoever may take that kind
+     * of payment (Due Collection, Refund Only), so the counter can always hand over the receipt of what it just did.
+     */
+    public function printPayment(User $user, Billing $billing, BillingPayment $payment): bool
+    {
+        $permission = match ($payment->kind) {
+            BillingPaymentKind::DueCollection => SharedPermission::BillingDueCollect,
+            BillingPaymentKind::Refund => SharedPermission::BillingRefund,
+            BillingPaymentKind::Initial => null,
+        };
+
+        return $this->print($user, $billing)
+            || ($permission !== null && $this->accessChecker->allowsOnRecord($user, $permission, $billing->branch_id));
     }
 
     /**

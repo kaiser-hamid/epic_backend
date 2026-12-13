@@ -12,7 +12,7 @@ use Modules\Shared\Billing\Enums\BillingStatus;
 use Modules\Shared\Billing\Enums\PaymentMethod;
 use Modules\Shared\Billing\Exceptions\IdempotencyKeyReused;
 use Modules\Shared\Billing\Exceptions\NothingToRefund;
-use Modules\Shared\Billing\Exceptions\RefundExceedsDue;
+use Modules\Shared\Billing\Exceptions\RefundAmountMismatch;
 use Modules\Shared\Billing\Models\Billing;
 use Modules\Shared\Billing\Models\BillingPayment;
 use Modules\Shared\Billing\Queries\ShowInvoice;
@@ -21,9 +21,9 @@ use Modules\Shared\Support\Exceptions\IdempotencyKeyMismatch;
 use Modules\Shared\Support\Exceptions\RequestInProgress;
 
 /**
- * Refund Only: pays back all or part of a bill's refund due (`Billing::refundDueAmount()`: everything paid on a
- * cancelled bill) in cash at the counter, with a reason. At least 1 paisa and at most the refund due, so a bill is
- * never refunded twice; a bill owing nothing back is refused. The refund is a `refund` row of the payment ledger
+ * Refund Only: pays back a bill's whole refund due (`Billing::refundDueAmount()`: everything paid on a cancelled bill)
+ * in cash at the counter, with an optional reason. The amount sent is what the screen showed and must be exactly the
+ * refund due (it changed meanwhile otherwise), so a bill is never refunded twice; a bill owing nothing back is refused. The refund is a `refund` row of the payment ledger
  * (the reason is its remarks) and the bill's paid amount drops by it; audited. It never cancels anything itself,
  * and the payment gateway is never asked, also for money paid online (cash at the counter, decided in `plan.md`).
  *
@@ -41,7 +41,7 @@ final class RefundInvoice
 
     /**
      * @throws NothingToRefund
-     * @throws RefundExceedsDue
+     * @throws RefundAmountMismatch
      * @throws IdempotencyKeyReused
      * @throws IdempotencyKeyMismatch
      * @throws RequestInProgress
@@ -61,7 +61,7 @@ final class RefundInvoice
 
     /**
      * @throws NothingToRefund
-     * @throws RefundExceedsDue
+     * @throws RefundAmountMismatch
      * @throws IdempotencyKeyReused
      */
     private function refund(User $actor, int $billingId, RefundInvoiceData $data): void
@@ -77,14 +77,14 @@ final class RefundInvoice
             throw new NothingToRefund;
         }
 
-        if ($data->amount > $refundDue) {
-            throw new RefundExceedsDue($refundDue);
+        if ($data->amount !== $refundDue) {
+            throw new RefundAmountMismatch($refundDue);
         }
 
         $oldValues = $billing->only(self::PAYMENT_FIELDS);
 
         $payment = $billing->recordPayment(BillingPaymentKind::Refund, PaymentMethod::Cash, $data->amount, $actor, [
-            'remarks' => trim($data->reason),
+            'remarks' => $this->cleanReason($data->reason),
             'idempotency_key' => $data->idempotencyKey,
         ]);
 
@@ -109,6 +109,13 @@ final class RefundInvoice
             ],
             $actor,
         );
+    }
+
+    private function cleanReason(?string $reason): ?string
+    {
+        $reason = trim((string) $reason);
+
+        return $reason === '' ? null : $reason;
     }
 
     /**

@@ -10,7 +10,8 @@ use Spatie\LaravelData\Data;
 use Spatie\LaravelData\Mappers\SnakeCaseMapper;
 
 /**
- * Refund Only: the cash paid back at the counter (`amount`, paisa) and the required reason. `idempotency_key` is one
+ * Refund Only: the cash paid back at the counter (`amount`, paisa: the whole refund due the screen showed) and an
+ * optional reason. `idempotency_key` is one
  * UUID per refund on the form; resubmitting it returns the bill without paying the money back again.
  */
 #[MapName(SnakeCaseMapper::class)]
@@ -21,7 +22,7 @@ final class RefundInvoiceData extends Data
         public string $idempotencyKey,
         #[Min(1)]
         public int $amount,
-        #[Min(3), Max(500)]
-        public string $reason,
+        #[Max(500)]
+        public ?string $reason = null,
     ) {}
 }

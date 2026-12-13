@@ -56,7 +56,7 @@ function refundBill(TestCase $test, Billing $billing, int $amount, array $payloa
     ]);
 }
 
-it('pays back what an order cancel made refund due, in parts, never more than once', function () {
+it('pays back the whole refund due an order cancel made, with or without a reason, only once', function () {
     $billing = paidBill($this);
     $inCharge = User::factory()->create();
     grantInBranch($inCharge, $this->branch, SharedPermission::BillingView, SharedPermission::BillingCancel);
@@ -65,42 +65,39 @@ it('pays back what an order cancel made refund due, in parts, never more than on
         ->assertOk()
         ->assertJsonPath('data.refund_due_amount', 50000);
 
-    refundBill($this, $billing, 20000, ['reason' => '  Wrong patient billed  '])->assertOk()
-        ->assertJsonPath('data.paid_amount', 30000)
-        ->assertJsonPath('data.refund_due_amount', 30000)
-        ->assertJsonPath('data.refunded_amount', 20000)
+    refundBill($this, $billing, 50000, ['reason' => '  Wrong patient billed  '])->assertOk()
+        ->assertJsonPath('data.paid_amount', 0)
+        ->assertJsonPath('data.refund_due_amount', 0)
+        ->assertJsonPath('data.refunded_amount', 50000)
+        ->assertJsonPath('data.status', 'cancelled')
         ->assertJsonPath('data.payments.1.kind', 'refund')
         ->assertJsonPath('data.payments.1.remarks', 'Wrong patient billed')
         ->assertJsonPath('data.payments.1.received_by.name', 'Karim Mia');
 
-    refundBill($this, $billing, 30000)->assertOk()
-        ->assertJsonPath('data.paid_amount', 0)
-        ->assertJsonPath('data.refund_due_amount', 0)
-        ->assertJsonPath('data.status', 'cancelled');
-
-    refundBill($this, $billing, 1)->assertConflict()->assertJsonPath('code', 'NOTHING_TO_REFUND');
+    refundBill($this, $billing, 50000)->assertConflict()->assertJsonPath('code', 'NOTHING_TO_REFUND');
+    refundBill($this, $this->billing, 50000, ['reason' => null])->assertOk()->assertJsonPath('data.payments.1.remarks', null);
 
     expect(BillingPayment::query()->where('billing_id', $billing->id)->where('kind', BillingPaymentKind::Refund)->pluck('amount')->all())
-        ->toBe([20000, 30000])
-        ->and(AuditLog::query()->where('action', 'billing.refunded')->latest('id')->first())
-        ->old_values->toBe(['paid_amount' => 30000, 'payment_status' => 'paid'])
-        ->new_values->toMatchArray(['paid_amount' => 0, 'amount' => 30000, 'refund_due_amount' => 0]);
+        ->toBe([50000])
+        ->and(AuditLog::query()->where('action', 'billing.refunded')->oldest('id')->first())
+        ->old_values->toBe(['paid_amount' => 50000, 'payment_status' => 'paid'])
+        ->new_values->toMatchArray(['paid_amount' => 0, 'amount' => 50000, 'refund_due_amount' => 0]);
 });
 
-it('refuses more than the refund due, and a bill that owes nothing back', function () {
-    refundBill($this, $this->billing, 50001)->assertUnprocessable()
-        ->assertJson(['code' => 'REFUND_EXCEEDS_DUE', 'refund_due_amount' => 50000]);
+it('refuses any amount but the whole refund due, and a bill that owes nothing back', function (int $amount) {
+    refundBill($this, $this->billing, $amount)->assertConflict()
+        ->assertJson(['code' => 'REFUND_AMOUNT_MISMATCH', 'refund_due_amount' => 50000]);
 
     refundBill($this, paidBill($this), 1000)->assertConflict()->assertJsonPath('code', 'NOTHING_TO_REFUND');
 
     expect(BillingPayment::query()->where('kind', BillingPaymentKind::Refund)->count())->toBe(0);
-});
+})->with(['less' => 20000, 'more' => 50001]);
 
 it('pays back once when the same refund is submitted again', function () {
     $key = (string) Str::uuid();
 
-    refundBill($this, $this->billing, 10000, ['idempotency_key' => $key])->assertOk();
-    refundBill($this, $this->billing, 10000, ['idempotency_key' => $key])->assertOk()->assertJsonPath('data.paid_amount', 40000);
+    refundBill($this, $this->billing, 50000, ['idempotency_key' => $key])->assertOk();
+    refundBill($this, $this->billing, 50000, ['idempotency_key' => $key])->assertOk()->assertJsonPath('data.paid_amount', 0);
 
     expect(BillingPayment::query()->where('kind', BillingPaymentKind::Refund)->count())->toBe(1);
 });
@@ -109,7 +106,7 @@ it('pays refunds only with sh.billing.refund', function () {
     $viewer = User::factory()->create();
     grantInBranch($viewer, $this->branch, SharedPermission::BillingView, SharedPermission::BillingRefundDueView);
 
-    refundBill($this, $this->billing, 10000, user: $viewer)->assertForbidden();
+    refundBill($this, $this->billing, 50000, user: $viewer)->assertForbidden();
 
     expect($this->billing->refresh()->paid_amount)->toBe(50000);
 });
@@ -158,13 +155,26 @@ it('prints the refund\'s receipt as the cancelled bill\'s Customer Copy, listing
         return '%PDF-1.4';
     });
     app()->instance(PdfRenderer::class, $renderer);
-    $paymentId = refundBill($this, $this->billing, 20000)->assertOk()->json('data.payments.1.id');
+    $paymentId = refundBill($this, $this->billing, 50000)->assertOk()->json('data.payments.1.id');
 
     signInToBranch($this, $this->cashier, $this->branch)
         ->postJson("/api/billing/invoices/{$this->billing->id}/payments/{$paymentId}/print")
         ->assertOk();
 
     expect($renders[0]['header'])->toMatchArray(['copy_status' => 'Original Copy', 'stamp' => 'CANCELLED'])
-        ->and($renders[0]['customerCopy'])->toMatchArray(['paid' => '500.00', 'refunded' => '200.00', 'refund_due' => '300.00'])
-        ->and(array_column($renders[0]['customerCopy']['collections'], 'amount'))->toBe(['500.00', '-200.00']);
+        ->and($renders[0]['customerCopy'])->toMatchArray(['paid' => '500.00', 'refunded' => '500.00', 'due' => '0.00', 'refund_due' => null])
+        ->and(array_column($renders[0]['customerCopy']['collections'], 'amount'))->toBe(['500.00', '-500.00']);
+});
+
+it('lets the staff who paid a refund print its receipt without the print permission', function () {
+    app()->instance(PdfRenderer::class, Mockery::mock(PdfRenderer::class, ['render' => '%PDF-1.4']));
+    $refunder = User::factory()->create();
+    grantInBranch($refunder, $this->branch, SharedPermission::BillingRefund);
+    $paymentId = refundBill($this, $this->billing, 50000, user: $refunder)->assertOk()->json('data.payments.1.id');
+    $initialId = $this->billing->payments()->where('kind', BillingPaymentKind::Initial)->value('id');
+    $print = fn (int $id) => signInToBranch($this, $refunder, $this->branch)
+        ->postJson("/api/billing/invoices/{$this->billing->id}/payments/{$id}/print");
+
+    $print($paymentId)->assertOk()->assertHeader('Content-Type', 'application/pdf');
+    $print($initialId)->assertForbidden();
 });

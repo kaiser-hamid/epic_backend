@@ -139,7 +139,7 @@ Route::prefix('billing')->name('billing.')->middleware(['erp.auth', 'erp.passwor
     Route::post('invoices/{billing}/print', [InvoiceController::class, 'print'])->middleware('can:print,billing')->name('invoices.print');
     Route::post('invoices/{billing}/payments', [InvoiceDueController::class, 'store'])->middleware(['can:collectDue,billing', 'throttle:billing-due-collect'])->name('invoices.payments.store');
     Route::post('invoices/{billing}/refunds', [InvoiceRefundController::class, 'store'])->middleware(['can:refund,billing', 'throttle:billing-refund'])->name('invoices.refunds.store');
-    Route::post('invoices/{billing}/payments/{payment}/print', [InvoiceDueController::class, 'print'])->scopeBindings()->middleware('can:print,billing')->name('invoices.payments.print');
+    Route::post('invoices/{billing}/payments/{payment}/print', [InvoiceDueController::class, 'print'])->scopeBindings()->middleware('can:printPayment,billing,payment')->name('invoices.payments.print');
     // Each refresh asks the payment gateway live; the form's own cooldown resets on a page reload.
     Route::post('invoices/{billing}/payment/refresh', [InvoicePaymentController::class, 'refresh'])->middleware(['can:collectPayment,billing', 'throttle:billing-payment'])->name('invoices.payment.refresh');
     Route::post('invoices/{billing}/payment/link', [InvoicePaymentController::class, 'resendLink'])->middleware(['can:collectPayment,billing', 'throttle:billing-payment'])->name('invoices.payment.link');
