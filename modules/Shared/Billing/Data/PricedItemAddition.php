@@ -8,8 +8,9 @@ use Modules\Shared\Billing\Models\BillingItem;
 use Modules\Shared\TestCatalog\Models\TestItem;
 
 /**
- * Exams to add to an issued bill, priced at the bill's discount (`InvoiceItemAdditionPricer`). `totals` covers the
- * whole bill after the add: the active lines first, in bill order, then the new lines.
+ * Exams to add to an issued bill, priced at the bill's discount (`InvoiceItemAdditionPricer`). `addedTotals` covers
+ * the new lines only; the bill's active lines are kept as they are, so the bill after the add is their sums plus
+ * `addedTotals`.
  */
 final readonly class PricedItemAddition
 {
@@ -25,7 +26,7 @@ final readonly class PricedItemAddition
         public array $newLines,
         public array $testItems,
         public array $deliveries,
-        public InvoiceTotals $totals,
+        public InvoiceTotals $addedTotals,
         public int $requestedDiscountAmount,
         public bool $requiresApproval,
         public ?string $urgentDeliveryMismatch,
@@ -39,17 +40,7 @@ final readonly class PricedItemAddition
      */
     public function addedLines(): array
     {
-        return array_slice($this->totals->lines, count($this->existing));
-    }
-
-    /**
-     * The existing lines repriced (their rounding share may move).
-     *
-     * @return list<PricedLine>
-     */
-    public function existingLines(): array
-    {
-        return array_slice($this->totals->lines, 0, count($this->existing));
+        return $this->addedTotals->lines;
     }
 
     /**
@@ -57,12 +48,18 @@ final readonly class PricedItemAddition
      */
     public function addedAmounts(): array
     {
-        $lines = $this->addedLines();
-
         return [
-            'subtotal_amount' => array_sum(array_map(fn (PricedLine $line): int => $line->amount, $lines)),
-            'discount_amount' => array_sum(array_map(fn (PricedLine $line): int => $line->discountAmount, $lines)),
-            'amount' => array_sum(array_map(fn (PricedLine $line): int => $line->netAmount, $lines)),
+            'subtotal_amount' => $this->addedTotals->subtotalAmount,
+            'discount_amount' => $this->addedTotals->discountAmount,
+            'amount' => $this->addedTotals->amount,
         ];
+    }
+
+    /**
+     * The whole bill after the add.
+     */
+    public function billAmounts(): BillAmounts
+    {
+        return BillAmounts::of($this->existing)->plus($this->addedTotals);
     }
 }

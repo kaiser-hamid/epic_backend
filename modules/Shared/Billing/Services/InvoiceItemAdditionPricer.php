@@ -23,7 +23,9 @@ use Modules\Shared\TestCatalog\Models\TestItem;
  * - They take the bill's discount: a group-rate policy's rates as snapshotted on the bill (or the item's own rate), a
  *   custom discount's percent (the typed %, else the share the typed amount was of the tests it reached). A bill
  *   without a discount adds them at full price. Needles, tubes and the urgent delivery item are never discounted.
- * - The existing active lines keep their own policy discount; the 10-taka floor is redone over the whole bill.
+ * - The bill's active lines are kept exactly as they are; the new lines take the cut that floors the whole bill to
+ *   10 taka, so nothing the bill already gave is taken back (a bill billed at 570 tk for 575, plus a 125 tk exam, is
+ *   690 tk, not 700).
  * - The new lines' discount needs approval when the bill's policy does (`requiresApproval`); the totals already
  *   include it, as a new bill's pending discount does.
  * - The urgent rule is checked over the whole bill.
@@ -88,15 +90,7 @@ final class InvoiceItemAdditionPricer
             $shares[] = $this->share($discount, $line, $billing);
         }
 
-        $existingLines = array_map(fn (BillingItem $item): BillLineInput => new BillLineInput(
-            testItemId: $item->test_item_id,
-            quantity: $item->quantity,
-            rate: $item->rate,
-            kind: $item->item_kind,
-            discountGroup: $item->discount_group,
-            discountNotAllowed: $item->discount_not_allowed,
-        ), $existing);
-        $existingShares = array_map(fn (BillingItem $item): int => $item->discount_amount - $item->rounding_discount_amount, $existing);
+        $existingNet = array_sum(array_map(fn (BillingItem $item): int => $item->net_amount, $existing));
         $requested = array_sum($shares);
 
         return new PricedItemAddition(
@@ -105,7 +99,7 @@ final class InvoiceItemAdditionPricer
             newLines: $newLines,
             testItems: $testItems,
             deliveries: $deliveries,
-            totals: $this->calculator->withPolicyDiscounts([...$existingLines, ...$newLines], [...$existingShares, ...$shares]),
+            addedTotals: $this->calculator->withPolicyDiscounts($newLines, $shares, $existingNet),
             requestedDiscountAmount: $requested,
             requiresApproval: $discount?->approval !== null && $requested > 0,
             urgentDeliveryMismatch: $this->urgentDeliveryRule->mismatch($urgentLines),

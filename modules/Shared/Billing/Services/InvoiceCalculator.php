@@ -62,12 +62,16 @@ final class InvoiceCalculator
     /**
      * The totals of lines whose policy discounts are already known (one per line, in paisa).
      *
+     * `$fixedNet` is the payable of the bill's other lines, which are not repriced (an Exam Add, a discount decided
+     * on some lines only): the floor to 10 taka then covers the whole bill, but only these lines take the cut-off, so
+     * nothing the bill already gave is taken back.
+     *
      * @param  list<BillLineInput>  $lines
      * @param  list<int>  $policyDiscounts
      */
-    public function withPolicyDiscounts(array $lines, array $policyDiscounts): InvoiceTotals
+    public function withPolicyDiscounts(array $lines, array $policyDiscounts, int $fixedNet = 0): InvoiceTotals
     {
-        return $this->totals($lines, array_fill(0, count($lines), null), $policyDiscounts);
+        return $this->totals($lines, array_fill(0, count($lines), null), $policyDiscounts, $fixedNet);
     }
 
     /**
@@ -91,7 +95,7 @@ final class InvoiceCalculator
      * @param  list<int|null>  $policyRates
      * @param  list<int>  $policyDiscounts
      */
-    private function totals(array $lines, array $policyRates, array $policyDiscounts): InvoiceTotals
+    private function totals(array $lines, array $policyRates, array $policyDiscounts, int $fixedNet = 0): InvoiceTotals
     {
         $nets = [];
 
@@ -104,8 +108,8 @@ final class InvoiceCalculator
         }
 
         $net = array_sum(array_column($nets, 'net'));
-        $flooredPayable = intdiv($net, self::ROUND_TO_PAISA) * self::ROUND_TO_PAISA;
-        $roundingShares = $this->roundingAllocator->allocate($nets, $net - $flooredPayable);
+        $cutOff = min(($fixedNet + $net) % self::ROUND_TO_PAISA, $net);
+        $roundingShares = $this->roundingAllocator->allocate($nets, $cutOff);
         $roundingDiscount = array_sum($roundingShares);
         $payable = $net - $roundingDiscount;
 

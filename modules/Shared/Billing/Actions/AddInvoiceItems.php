@@ -41,8 +41,8 @@ use Modules\Shared\Support\Exceptions\RequestInProgress;
  * Post Order Exam Add: puts exams on an issued bill at the bill's discount (`InvoiceItemAdditionPricer`) and takes the
  * cash paid for them.
  *
- * - The new lines are marked with the change that added them (`added_in_change_id`); the existing lines keep their
- *   policy discount and the 10-taka floor is redone over the whole bill.
+ * - The new lines are marked with the change that added them (`added_in_change_id`); the existing lines are kept
+ *   as they are, and the new lines take the cut that floors the bill to 10 taka.
  * - Needles and tubes come from Add Vacuette for the new exams only (`COLLECTION_ITEMS_MISMATCH` otherwise).
  * - On a bill whose discount policy needs approval, the new lines' discount is pending on the change
  *   (`approval_status`, `requested_discount_amount`) for the cash in-charge (Exam Add approvals); the totals already
@@ -137,7 +137,8 @@ final class AddInvoiceItems
         $priced = $this->pricer->price($billing, $data->items);
         $this->ensureBillable($billing, $priced);
 
-        $newAmount = $priced->totals->amount;
+        $bill = $priced->billAmounts();
+        $newAmount = $bill->amount;
         $newDue = $newAmount - $billing->paid_amount;
 
         if ($data->paidAmount > max(0, $newDue)) {
@@ -162,8 +163,8 @@ final class AddInvoiceItems
         $added = $this->saveLines($billing, $change, $priced);
 
         $billing->fill([
-            'subtotal_amount' => $priced->totals->subtotalAmount,
-            'discount_amount' => $priced->totals->discountAmount,
+            'subtotal_amount' => $bill->subtotalAmount,
+            'discount_amount' => $bill->discountAmount,
             'amount' => $newAmount,
             'paid_amount' => $billing->paid_amount + $data->paidAmount,
         ]);
@@ -178,7 +179,7 @@ final class AddInvoiceItems
 
         $billing->payment_status = $billing->settledPaymentStatus();
         $billing->save();
-        $discount?->update(['amount' => $priced->totals->policyDiscountAmount]);
+        $discount?->update(['amount' => $bill->policyDiscountAmount]);
 
         $newValues = [...$this->amounts($billing), 'paid_now' => $data->paidAmount, 'added_items' => $added];
         $change->update(['details' => ['idempotency_key' => $data->idempotencyKey, 'old' => $oldValues, 'new' => $newValues]]);
@@ -227,22 +228,12 @@ final class AddInvoiceItems
     }
 
     /**
-     * Reprices the existing lines and saves the new ones.
+     * Saves the new lines; the existing ones are kept as they are.
      *
      * @return list<array{id: int, code: string, name: string, net_amount: int}>
      */
     private function saveLines(Billing $billing, BillingChange $change, PricedItemAddition $priced): array
     {
-        foreach ($priced->existing as $index => $item) {
-            $line = $priced->existingLines()[$index];
-            $item->update([
-                'discount_rate_bp' => $line->discountRateBp,
-                'discount_amount' => $line->discountAmount,
-                'rounding_discount_amount' => $line->roundingDiscountAmount,
-                'net_amount' => $line->netAmount,
-            ]);
-        }
-
         return array_map(function (PricedLine $line) use ($billing, $change, $priced): array {
             $testItem = $priced->testItems[$line->testItemId];
             $delivery = $priced->deliveries[$line->testItemId];

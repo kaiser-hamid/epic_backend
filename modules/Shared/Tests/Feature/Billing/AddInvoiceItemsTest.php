@@ -135,6 +135,22 @@ it('adds an exam with its vacuette at the bill\'s discount, takes part of it in 
         ->and(array_column(array_merge(...array_column($renders[0]['copies'], 'items')), 'code'))->toBe([$cbc->code]);
 });
 
+it('floors the bill to 10 taka down with the new lines, never taking back what the bill already gave', function () {
+    // 640 tk at 10% is 576 tk, billed at 570 tk: the bill already gave 6 tk.
+    [$billing, $oldExam] = billOfOneExam($this, 0);
+    $oldExam->update(['rate' => 64000, 'amount' => 64000, 'discount_amount' => 7000, 'rounding_discount_amount' => 600, 'net_amount' => 57000]);
+    $billing->update(['subtotal_amount' => 64000, 'discount_amount' => 7000, 'amount' => 57000, 'paid_amount' => 57000, 'payment_status' => PaymentStatus::Paid]);
+    // 139 tk at 10% is 125.10 tk: the bill comes to 690 tk (the exam 120 tk), not 700 tk.
+    $exam = TestItem::factory()->create(['rate' => 13900]);
+
+    addItems($this, $billing, [['test_item_id' => $exam->id]], paid: 12000)
+        ->assertOk()->assertJsonPath('data.amount', 69000)->assertJsonPath('data.due_amount', 0);
+
+    expect($oldExam->refresh()->only(['discount_amount', 'rounding_discount_amount', 'net_amount']))
+        ->toBe(['discount_amount' => 7000, 'rounding_discount_amount' => 600, 'net_amount' => 57000])
+        ->and(BillingItem::query()->where('test_item_id', $exam->id)->value('net_amount'))->toBe(12000);
+});
+
 it('leaves the new lines\' discount to the cash in-charge when the bill\'s policy needs approval, each add decided on its own', function () {
     [$billing, $oldExam] = billOfOneExam($this, 45000, [
         'approval' => DiscountApproval::Staff, 'approval_status' => DiscountApprovalStatus::Approved, 'requested_amount' => 5000,

@@ -24,7 +24,7 @@ final class InvoiceItemAdditionQuoteResource extends JsonResource
     {
         $priced = $this->resource;
         $billing = $priced->billing;
-        $totals = $priced->totals;
+        $bill = $priced->billAmounts();
 
         return [
             'discount_name' => $billing->discount?->name,
@@ -32,11 +32,11 @@ final class InvoiceItemAdditionQuoteResource extends JsonResource
             'allows_due' => $billing->patient_type->allowsDue(),
             'added' => $priced->addedAmounts(),
             'bill' => [
-                'subtotal_amount' => $totals->subtotalAmount,
-                'discount_amount' => $totals->discountAmount,
-                'amount' => $totals->amount,
+                'subtotal_amount' => $bill->subtotalAmount,
+                'discount_amount' => $bill->discountAmount,
+                'amount' => $bill->amount,
                 'paid_amount' => $billing->paid_amount,
-                'due_amount' => max(0, $totals->amount - $billing->paid_amount),
+                'due_amount' => max(0, $bill->amount - $billing->paid_amount),
             ],
             'warnings' => $priced->urgentDeliveryMismatch === null ? [] : [[
                 'code' => UrgentDeliveryMismatch::CODE,

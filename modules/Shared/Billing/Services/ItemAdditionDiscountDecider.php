@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\DB;
 use Modules\Shared\Audit\Contracts\AuditLogger;
 use Modules\Shared\Audit\Enums\AuditAction;
 use Modules\Shared\Auth\Models\User;
-use Modules\Shared\Billing\Data\BillLineInput;
+use Modules\Shared\Billing\Data\BillAmounts;
 use Modules\Shared\Billing\Enums\BillingItemStatus;
 use Modules\Shared\Billing\Enums\BillingStatus;
 use Modules\Shared\Billing\Enums\DiscountApprovalStatus;
@@ -20,8 +20,8 @@ use Modules\Shared\Billing\Models\BillingItem;
 /**
  * Decides the pending discount on the lines one Exam Add put on a bill: the cash in-charge keeps the requested amount,
  * approves another one (spread over those lines in proportion to what each asked) or rejects it (0). Only that
- * change's lines are repriced; every other line keeps its policy discount, and the 10-taka floor is redone over the
- * whole bill. The discount can never push the payable below what was already paid or charged
+ * change's lines are repriced; every other line is kept exactly as it is, and those lines take the cut that floors
+ * the whole bill to 10 taka, so nothing the bill already gave is taken back. The discount can never push the payable below what was already paid or charged
  * (`DISCOUNT_EXCEEDS_DUE`). Records the decision on the change, plus one audit entry.
  */
 final class ItemAdditionDiscountDecider
@@ -50,24 +50,15 @@ final class ItemAdditionDiscountDecider
             $items = $billing->items()->where('status', BillingItemStatus::Active)->orderBy('id')->lockForUpdate()->get()->all();
             $billing->setRelation('items', collect($items));
 
-            $shares = array_map(fn (BillingItem $item): int => $this->share($item), $items);
-            $isOwn = array_map(fn (BillingItem $item): bool => $item->added_in_change_id === $change->id, $items);
-            $requested = array_map(fn (int $share, bool $own): int => $own ? $share : 0, $shares, $isOwn);
-            $caps = array_map(fn (BillingItem $item, int $share): int => $share > 0 ? $item->amount : 0, $items, $requested);
+            $own = array_values(array_filter($items, fn (BillingItem $item): bool => $item->added_in_change_id === $change->id));
+            $others = BillAmounts::of(array_values(array_filter($items, fn (BillingItem $item): bool => $item->added_in_change_id !== $change->id)));
+            $requested = array_map(fn (BillingItem $item): int => $item->discount_amount - $item->rounding_discount_amount, $own);
+            $caps = array_map(fn (BillingItem $item, int $share): int => $share > 0 ? $item->amount : 0, $own, $requested);
             $allocated = $this->allocator->allocate($approvedAmount, $requested, $caps);
-            $policyDiscounts = array_map(fn (int $share, bool $own, int $allocation): int => $own ? $allocation : $share, $shares, $isOwn, $allocated);
+            $totals = $this->calculator->withPolicyDiscounts(BillAmounts::lineInputs($own), $allocated, $others->amount);
+            $bill = $others->plus($totals);
 
-            $lines = array_map(fn (BillingItem $item): BillLineInput => new BillLineInput(
-                testItemId: $item->test_item_id,
-                quantity: $item->quantity,
-                rate: $item->rate,
-                kind: $item->item_kind,
-                discountGroup: $item->discount_group,
-                discountNotAllowed: $item->discount_not_allowed,
-            ), $items);
-            $totals = $this->calculator->withPolicyDiscounts($lines, $policyDiscounts);
-
-            if (array_sum($allocated) < $approvedAmount || $totals->amount < $billing->committedAmount()) {
+            if (array_sum($allocated) < $approvedAmount || $bill->amount < $billing->committedAmount()) {
                 throw new DiscountExceedsDue($billing->additionDiscountLimits($change->id)['max_amount']);
             }
 
@@ -76,7 +67,7 @@ final class ItemAdditionDiscountDecider
                 'change' => ['id' => $change->id, 'approval_status' => $change->approval_status?->value],
             ];
 
-            foreach ($items as $index => $item) {
+            foreach ($own as $index => $item) {
                 $line = $totals->lines[$index];
                 $item->update([
                     'discount_rate_bp' => $line->discountRateBp,
@@ -86,10 +77,10 @@ final class ItemAdditionDiscountDecider
                 ]);
             }
 
-            $billing->fill(['discount_amount' => $totals->discountAmount, 'amount' => $totals->amount]);
+            $billing->fill(['discount_amount' => $bill->discountAmount, 'amount' => $bill->amount]);
             $billing->payment_status = $billing->settledPaymentStatus();
             $billing->save();
-            BillingDiscount::query()->where('billing_id', $billing->id)->update(['amount' => $totals->policyDiscountAmount]);
+            BillingDiscount::query()->where('billing_id', $billing->id)->update(['amount' => $bill->policyDiscountAmount]);
 
             $change->update([
                 'approval_status' => $decision,
@@ -115,10 +106,5 @@ final class ItemAdditionDiscountDecider
                 $actor,
             );
         });
-    }
-
-    private function share(BillingItem $item): int
-    {
-        return $item->discount_amount - $item->rounding_discount_amount;
     }
 }
