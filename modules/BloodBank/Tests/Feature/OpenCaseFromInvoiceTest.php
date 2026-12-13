@@ -133,6 +133,23 @@ it('refuses to cancel a bill once its Blood Bank case is open, offering no Cance
     expect(Billing::findOrFail($billingId)->status)->toBe(BillingStatus::Active);
 });
 
+it('keeps a bill\'s Blood Bank lines once its case is open, while its other exams may still be cancelled', function () {
+    grantInBranch($this->cashier, $this->branch, SharedPermission::BillingView, SharedPermission::BillingItemCancel);
+    $billing = Billing::findOrFail(($this->bill)([
+        'items' => [
+            ['test_item_id' => TestItem::factory()->create()->id],
+            ['test_item_id' => $this->pcvItem->test_item_id],
+        ],
+        'test_type_details' => ['care_type' => 'out'],
+    ])->assertCreated()->json('data.id'));
+    [$generalLineId, $bloodBankLineId] = $billing->items()->orderBy('id')->pluck('id')->all();
+    $cancel = fn (int $lineId): TestResponse => signInToBranch($this, $this->cashier, $this->branch)
+        ->postJson("/api/billing/invoices/{$billing->id}/items/cancel", ['item_ids' => [$lineId], 'reason' => 'Doctor dropped it']);
+
+    $cancel($bloodBankLineId)->assertConflict()->assertJsonPath('code', 'INVOICE_TEST_TAKEN');
+    $cancel($generalLineId)->assertOk()->assertJsonPath('data.items.0.status', 'cancelled')->assertJsonPath('data.taken_test_types', ['blood_bank']);
+});
+
 it('refuses a Blood Bank bill in a branch without a blood bank and saves nothing', function () {
     $branch = Branch::factory()->create();
     grantInBranch($this->cashier, $branch, SharedPermission::BillingCreate);

@@ -362,6 +362,8 @@ final class SharedServiceProvider extends ServiceProvider
 
         RateLimiter::for('billing-cancel', fn (Request $request): Limit => Limit::perMinute(10)->by((string) $request->user()?->getAuthIdentifier()));
 
+        RateLimiter::for('billing-item-cancel', fn (Request $request): Limit => Limit::perMinute(10)->by((string) $request->user()?->getAuthIdentifier()));
+
         RateLimiter::for('billing-discount', fn (Request $request): Limit => Limit::perMinute(30)->by((string) $request->user()?->getAuthIdentifier()));
 
         RateLimiter::for('billing-update', fn (Request $request): Limit => Limit::perMinute(30)->by((string) $request->user()?->getAuthIdentifier()));

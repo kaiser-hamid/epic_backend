@@ -32,6 +32,7 @@ enum AuditAction: string
     case PaymentLinkSent = 'billing.payment_link_sent';
     case PaymentLinkExpired = 'billing.payment_link_expired';
     case InvoiceCancelled = 'billing.invoice_cancelled';
+    case InvoiceItemsCancelled = 'billing.items_cancelled';
     case InvoiceDiscountApproved = 'billing.invoice_discount_approved';
     case InvoiceDiscountRejected = 'billing.invoice_discount_rejected';
     /** Order Update: remarks, the marketing staff reference or proxy exam names changed. */

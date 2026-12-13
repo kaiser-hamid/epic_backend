@@ -14,6 +14,7 @@ use Modules\Shared\Billing\Http\Controllers\InvoiceCancellationController;
 use Modules\Shared\Billing\Http\Controllers\InvoiceController;
 use Modules\Shared\Billing\Http\Controllers\InvoiceDiscountController;
 use Modules\Shared\Billing\Http\Controllers\InvoiceDueController;
+use Modules\Shared\Billing\Http\Controllers\InvoiceItemCancellationController;
 use Modules\Shared\Billing\Http\Controllers\InvoicePaymentController;
 use Modules\Shared\Billing\Http\Controllers\InvoiceRefundController;
 use Modules\Shared\Billing\Http\Controllers\InvoiceUpdateController;
@@ -144,6 +145,7 @@ Route::prefix('billing')->name('billing.')->middleware(['erp.auth', 'erp.passwor
     Route::post('invoices/{billing}/payment/refresh', [InvoicePaymentController::class, 'refresh'])->middleware(['can:collectPayment,billing', 'throttle:billing-payment'])->name('invoices.payment.refresh');
     Route::post('invoices/{billing}/payment/link', [InvoicePaymentController::class, 'resendLink'])->middleware(['can:collectPayment,billing', 'throttle:billing-payment'])->name('invoices.payment.link');
     Route::post('invoices/{billing}/cancel', [InvoiceCancellationController::class, 'store'])->middleware(['can:cancel,billing', 'throttle:billing-cancel'])->name('invoices.cancel');
+    Route::post('invoices/{billing}/items/cancel', [InvoiceItemCancellationController::class, 'store'])->middleware(['can:cancelItems,billing', 'throttle:billing-item-cancel'])->name('invoices.items.cancel');
     Route::post('invoices/{billing}/discount/approve', [InvoiceDiscountController::class, 'approve'])->middleware(['can:decideDiscount,billing', 'throttle:billing-discount'])->name('invoices.discount.approve');
     Route::post('invoices/{billing}/discount/reject', [InvoiceDiscountController::class, 'reject'])->middleware(['can:decideDiscount,billing', 'throttle:billing-discount'])->name('invoices.discount.reject');
 });

@@ -11,8 +11,9 @@ Source: `brief.md` (scope, 2026-12-12), the legacy screenshots in `docs/billing/
 | 2.1 Order Update | **Done** 2026-12-12 |
 | 2.2 Due Collection (cash) | **Done** 2026-12-12 |
 | 2.4 Order Cancel | **Done** 2026-12-13 |
-| 2.6 Refund Only | **Done** 2026-12-13 (`task.md`) |
-| 2.3, 2.5, 2.7–2.9 Post Order Discount, Exam Cancel, Exam Add, Referral Change, Patient Demography | Designed, not started |
+| 2.6 Refund Only | **Done** 2026-12-13 |
+| 2.5 Post Order Exam Cancel | **Done** 2026-12-13 (`task.md`) |
+| 2.3, 2.7–2.9 Post Order Discount, Exam Add, Referral Change, Patient Demography | Designed, not started |
 | 3. Money Receipt via the invoice list | Designed, not started |
 | 4. Reports | Outlined; columns wait for the legacy report screenshots |
 | 5. B2B (Due Collection B2B, Corporate Due Collection, Discount Only B2B) | Deferred until discussed |
@@ -70,7 +71,7 @@ Built piece by piece with the first feature that needs it.
 | Invoice lookup | `GET billing/invoices/find?invoice_no=`: the session branch's bill, else `INVOICE_NOT_FOUND` (404). Returns the invoice resource with its `changes`; later also payments, due, refund due. | 2.1 |
 | `sh_billing_payments` | `billing_id`, `branch_id`, `kind` (`BillingPaymentKind`: `initial`, `due_collection`, `refund`), `method` (`PaymentMethod`), `amount` (> 0), `gateway_transaction_no`, `remarks`, `billing_change_id`, `received_by`, `received_at`, `idempotency_key` (unique). `sh_billing.paid_amount` = Σ payments − Σ refunds, kept in the same transaction. `CreateInvoice` writes the initial cash row; `RecordGatewayPayment` writes each online delta. | 2.2 Due Collection |
 | `sh_billing` money rules | Drop both CHECKs; add `paid_amount >= 0`. Bill totals cover active lines only. `Billing` helpers: `payableAmount()` (0 when cancelled), `dueAmount()` clamped at 0, `refundDueAmount()`, `awaitsOnlinePayment()` from the link statuses (AwaitingPayment, PartiallyPaid, LinkExpired), `isPrintable()` through it. | 2.2 / 2.4 |
-| Line status | `sh_billing_items.status` (`BillingItemStatus`: active / cancelled), `cancelled_at`, `cancelled_by`, `cancellation_reason`, `added_in_change_id`. The unique becomes a partial unique index on (`billing_id`, `test_item_id`) for active, non-consumable lines. | 2.5 / 2.7 |
+| Line status | `sh_billing_items.status` (`BillingItemStatus`: active / cancelled), `cancelled_at`, `cancelled_by`, `cancellation_reason` (built with 2.5); `added_in_change_id` comes with 2.7. The unique on (`billing_id`, `test_item_id`) still covers cancelled lines: 2.7 makes it a partial unique index for active, non-consumable lines, so a cancelled exam can be added again. | 2.5 / 2.7 |
 | `IssuedInvoiceRepricer` | Reprices a locked bill's active lines from per-line policy shares through `InvoiceCalculator::withPolicyDiscounts()`, redoing the floor over the whole bill. `InvoiceDiscountRepricer` reuses it and shares a bill-discount decision over the **original active lines only** (`added_in_change_id` null); an exam-add decision touches only that change's lines. | 2.3 |
 | Print | `BillingPrintDocumentType` adds `PaymentCopy` (printable = the payment row) and `ChangeCopy` (printable = the change row), so each first print is an original. The builder skips cancelled lines, can limit the department copies to one change's lines, prints catalog names, and lists every payment and refund from the ledger. | 2.2 |
 | `InvoiceDirectory::lines()` | Each line's display name, catalog name, code, status, test type and delivery, for the modules that show exams (Sample Collection, Lab, Radiology, Reports). **The rule:** those modules read exam names only through it, never from `sh_test_items`. Added with its first consumer; `testItemCodes()` then skips cancelled lines. | first consumer |
@@ -114,13 +115,14 @@ Built piece by piece with the first feature that needs it.
 - Tests: a paid bill cancels with refund due = paid; a record-opening bill is refused.
 - Built 2026-12-13: `Billing::refundDueAmount()` (all that was paid on a cancelled bill, else the overpayment) and `refund_due_amount` on the invoice; `dueAmount()` clamped at 0 and 0 once cancelled. The cancel answers with the bill's history and payments. `InvoiceHasPayment` is removed. The `/billing/order-cancel` screen (scan box, summary with the refund due, exams, cancel with reason, history); the change history moved to `invoices/components/invoice-change-history.tsx`. The ledger is left as it is: Refund Only (2.6) writes the refund rows.
 
-### 2.5 Post Order Exam Cancel [§3.10]
+### 2.5 Post Order Exam Cancel [§3.10] (done 2026-12-13, `task.md`)
 
 - `POST billing/invoices/{id}/items/cancel` (`sh.billing.item.cancel`) with `item_ids` and a required `reason`. Lines are marked cancelled (who, when, why), never deleted.
 - Refused: a line that opened a record; cancelling every exam (`USE_ORDER_CANCEL`); an urgent-delivery mismatch in what remains (cancel the urgent delivery item too); a pending discount (`APPROVAL_PENDING`); an online bill waiting for its link payment.
 - The remaining lines keep their policy shares and are repriced. Any overpayment becomes refund due.
 - Change row `items_cancelled` with the lines and amounts.
 - Tests: the guards; repricing; refund due.
+- Built 2026-12-13: line status on `sh_billing_items`; `sh_billing` CHECK `paid_amount <= amount` became `paid_amount >= 0` (`online_payable_amount` drops with the payable instead). `CancelInvoiceItems` (gateway lock, row locks; each remaining line keeps its policy discount, the 10-taka floor redone; `sh_billing_discounts.amount` follows), `sh.billing.item.cancel` (Cash in-charge template), `taken_test_types` on the single bill (`InvoiceCancellationGate::takenTestTypes()`, asked per test type of the chosen lines), cancelled lines skipped by the prints, the Blood Bank label codes and discount decisions. **Decided:** the Cash In-charge picks needles, tubes and the urgent delivery item by hand (nothing is cancelled automatically); no print on save. `USE_ORDER_CANCEL` once only needles, tubes or the urgent item would be left. The bill's `delivery_at` is kept. Screen `/billing/exam-cancel`; cancelled lines show struck through on the bill page and Order Cancel.
 
 ### 2.6 Refund Only [§3.4] (done 2026-12-13, `task.md`)
 

@@ -7,8 +7,8 @@ use Modules\Shared\Billing\Models\Billing;
 use Modules\Shared\TestCatalog\Enums\TestType;
 
 /**
- * Whether any test on a bill has been taken, so it may no longer be cancelled (Order Cancel). Each test type on the
- * bill is asked through its module's `InvoiceCancellationCheck`; a test type without one through
+ * Whether any test on a bill has been taken, so it may no longer be cancelled (Order Cancel), or its lines of that
+ * test type may not (Exam Cancel). Each test type on the bill is asked through its module's `InvoiceCancellationCheck`; a test type without one through
  * `NoTestTakenPlaceholder`.
  */
 final class InvoiceCancellationGate
@@ -26,13 +26,22 @@ final class InvoiceCancellationGate
      */
     public function takenTestType(Billing $billing): ?TestType
     {
-        foreach ($billing->testTypes() as $testType) {
-            if (! $this->allows($billing->id, $testType)) {
-                return $testType;
-            }
-        }
+        return $this->takenTestTypes($billing)[0] ?? null;
+    }
 
-        return null;
+    /**
+     * The test types with a test already taken: among `$testTypes` when given, else among the bill's active lines
+     * (`items` loaded).
+     *
+     * @param  list<TestType>|null  $testTypes
+     * @return list<TestType>
+     */
+    public function takenTestTypes(Billing $billing, ?array $testTypes = null): array
+    {
+        return array_values(array_filter(
+            $testTypes ?? $billing->testTypes(),
+            fn (TestType $testType): bool => ! $this->allows($billing->id, $testType),
+        ));
     }
 
     private function allows(int $billingId, TestType $testType): bool

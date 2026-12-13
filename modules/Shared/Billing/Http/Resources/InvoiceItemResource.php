@@ -14,7 +14,8 @@ use Modules\Shared\Billing\Models\BillingItem;
  * `net_amount` are the billed snapshot.
  * `discount_percent` is the effective rate, its share of the bill's rounding (`rounding_discount_amount`) included.
  * Exam lines have a `delivery_status` and, when the exam has delivery hours, a `delivery_at`;
- * `shows_delivery_time` is true when the line is ready after the bill's delivery time.
+ * `shows_delivery_time` is true when the line is ready after the bill's delivery time. `status` is `active` or
+ * `cancelled` (Exam Cancel), with `cancellation` (when, why) on a cancelled line.
  *
  * @mixin BillingItem
  */
@@ -56,6 +57,11 @@ final class InvoiceItemResource extends JsonResource
             'discount_amount' => $this->discount_amount,
             'rounding_discount_amount' => $this->rounding_discount_amount,
             'net_amount' => $this->net_amount,
+            'status' => $this->status->value,
+            'cancellation' => $this->cancelled_at === null ? null : [
+                'cancelled_at' => $this->cancelled_at->toIso8601String(),
+                'reason' => $this->cancellation_reason,
+            ],
         ];
     }
 }

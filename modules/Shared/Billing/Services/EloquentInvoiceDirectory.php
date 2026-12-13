@@ -5,6 +5,7 @@ namespace Modules\Shared\Billing\Services;
 use Illuminate\Support\Collection;
 use Modules\Shared\Billing\Contracts\InvoiceDirectory;
 use Modules\Shared\Billing\Data\InvoiceSummary;
+use Modules\Shared\Billing\Enums\BillingItemStatus;
 use Modules\Shared\Billing\Models\Billing;
 use Modules\Shared\Billing\Models\BillingItem;
 
@@ -33,6 +34,7 @@ final class EloquentInvoiceDirectory implements InvoiceDirectory
         return BillingItem::query()
             ->join('sh_test_items', 'sh_test_items.id', '=', 'sh_billing_items.test_item_id')
             ->whereIn('sh_billing_items.billing_id', $ids)
+            ->where('sh_billing_items.status', BillingItemStatus::Active)
             ->orderBy('sh_billing_items.id')
             ->get(['sh_billing_items.billing_id', 'sh_test_items.code'])
             ->groupBy('billing_id')

@@ -22,7 +22,7 @@ enum SharedRoleTemplate: string implements RoleTemplateDefinition
     {
         return match ($this) {
             self::Cashier => 'Register patients, create and print bills, collect dues, pay refunds and see the refunded list',
-            self::CashInCharge => 'View the branch\'s bills, approve, change or reject their discounts, update issued bills (Order Update), cancel them (Order Cancel), collect dues, pay refunds and see the refunded list',
+            self::CashInCharge => 'View the branch\'s bills, approve, change or reject their discounts, update issued bills (Order Update), cancel them (Order Cancel) or some of their exams (Exam Cancel), collect dues, pay refunds and see the refunded list',
             self::BillingViewer => 'View the branch\'s bills',
             self::UserAdmin => 'Create and manage staff accounts',
             self::PermissionAdmin => 'Assign branch permissions and manage role templates',
@@ -46,7 +46,7 @@ enum SharedRoleTemplate: string implements RoleTemplateDefinition
                 SharedPermission::BillingView, SharedPermission::BillingDiscountApproveStaff, SharedPermission::BillingDiscountApproveSisterConcern,
                 SharedPermission::BillingDiscountApproveVendor, SharedPermission::BillingDiscountApproveRequested,
                 SharedPermission::BillingUpdate, SharedPermission::BillingDueCollect, SharedPermission::BillingRefund, SharedPermission::BillingRefundDueView,
-                SharedPermission::BillingRefundDoneView, SharedPermission::BillingCancel,
+                SharedPermission::BillingRefundDoneView, SharedPermission::BillingCancel, SharedPermission::BillingItemCancel,
             ],
             self::BillingViewer => [SharedPermission::BillingView],
             self::UserAdmin => [

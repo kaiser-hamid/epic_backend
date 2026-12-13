@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Modules\Shared\Billing\Database\Factories\BillingItemFactory;
+use Modules\Shared\Billing\Enums\BillingItemStatus;
 use Modules\Shared\Billing\Enums\DeliveryStatus;
 use Modules\Shared\TestCatalog\Enums\DiscountGroup;
 use Modules\Shared\TestCatalog\Enums\TestItemKind;
@@ -23,14 +24,15 @@ use Modules\Shared\TestCatalog\Models\TestItem;
  * hours, a `delivery_at`. `discount_amount` includes the line's share of the bill's rounding
  * (`rounding_discount_amount`), and `discount_rate_bp` is the effective rate. `proxy_name` is the exam's name for this
  * bill only (Order Update): screens and reports show `displayName()`, while bill copies and the payment gateway keep
- * the catalog name.
+ * the catalog name. A line Post Order Exam Cancel took off the bill is `cancelled` (with when, by whom and why) and
+ * stays on it; the bill's totals and copies cover its active lines only.
  */
 #[Table('sh_billing_items')]
 #[Fillable([
     'billing_id', 'test_item_id', 'proxy_name', 'test_type', 'item_kind', 'opens_record', 'discount_group', 'discount_not_allowed',
     'delivery_status',
     'delivery_at', 'quantity', 'rate', 'amount', 'discount_rate_bp', 'discount_amount', 'rounding_discount_amount',
-    'net_amount',
+    'net_amount', 'status', 'cancelled_at', 'cancelled_by', 'cancellation_reason',
 ])]
 #[UseFactory(BillingItemFactory::class)]
 final class BillingItem extends Model
@@ -51,7 +53,14 @@ final class BillingItem extends Model
             'discount_not_allowed' => 'boolean',
             'delivery_status' => DeliveryStatus::class,
             'delivery_at' => 'datetime',
+            'status' => BillingItemStatus::class,
+            'cancelled_at' => 'datetime',
         ];
+    }
+
+    public function isActive(): bool
+    {
+        return $this->status !== BillingItemStatus::Cancelled;
     }
 
     /**

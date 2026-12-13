@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Collection;
 use Modules\Shared\Auth\Models\User;
 use Modules\Shared\Billing\Database\Factories\BillingFactory;
 use Modules\Shared\Billing\Enums\BillingPaymentKind;
@@ -46,8 +47,12 @@ final class Billing extends Model
     /** The payable is floored to 10 taka (paisa). */
     private const int PAYABLE_STEP = 1_000;
 
-    /** Whether no test on the bill has been taken yet; null until `ShowInvoice` asked (see `isCancellable()`). */
-    private ?bool $testsUntaken = null;
+    /**
+     * The test types of the bill with a test already taken; null until `ShowInvoice` asked (see `isCancellable()`).
+     *
+     * @var list<TestType>|null
+     */
+    private ?array $takenTestTypes = null;
 
     /**
      * @return array<string, string>
@@ -131,7 +136,7 @@ final class Billing extends Model
      */
     public function discountLimits(): array
     {
-        $base = $this->items->sum(
+        $base = $this->activeItems()->sum(
             fn (BillingItem $item): int => $item->discount_amount - $item->rounding_discount_amount > 0 ? $item->amount : 0,
         );
         $committed = intdiv($this->committedAmount() + self::PAYABLE_STEP - 1, self::PAYABLE_STEP) * self::PAYABLE_STEP;
@@ -179,14 +184,27 @@ final class Billing extends Model
     }
 
     /**
-     * Records whether no test on the bill has been taken yet (`InvoiceCancellationGate`), so `allowedActions()`
-     * offers Cancel. Set by `ShowInvoice`; not stored.
+     * Records the test types of the bill with a test already taken (`InvoiceCancellationGate`), so `allowedActions()`
+     * offers Cancel only while there is none and Exam Cancel knows which lines may go. Set by `ShowInvoice` on an
+     * active bill; not stored.
+     *
+     * @param  list<TestType>  $testTypes
      */
-    public function markTestsUntaken(bool $untaken): static
+    public function markTakenTestTypes(array $testTypes): static
     {
-        $this->testsUntaken = $untaken;
+        $this->takenTestTypes = $testTypes;
 
         return $this;
+    }
+
+    /**
+     * The test types with a test already taken, as `ShowInvoice` found them; null when not asked.
+     *
+     * @return list<TestType>|null
+     */
+    public function takenTestTypes(): ?array
+    {
+        return $this->takenTestTypes;
     }
 
     /**
@@ -196,7 +214,7 @@ final class Billing extends Model
      */
     public function isCancellable(): bool
     {
-        return $this->status === BillingStatus::Active && $this->testsUntaken === true;
+        return $this->status === BillingStatus::Active && $this->takenTestTypes === [];
     }
 
     /**
@@ -223,13 +241,23 @@ final class Billing extends Model
     }
 
     /**
-     * The distinct test types of the bill's lines, in the order they first appear. Needs `items` loaded.
+     * The lines still on the bill (not cancelled by Exam Cancel), in the order loaded. Needs `items` loaded.
+     *
+     * @return Collection<int, BillingItem>
+     */
+    public function activeItems(): Collection
+    {
+        return $this->items->filter(fn (BillingItem $item): bool => $item->isActive())->values();
+    }
+
+    /**
+     * The distinct test types of the bill's active lines, in the order they first appear. Needs `items` loaded.
      *
      * @return list<TestType>
      */
     public function testTypes(): array
     {
-        return $this->items
+        return $this->activeItems()
             ->map(fn (BillingItem $item): TestType => $item->test_type)
             ->unique(fn (TestType $testType): string => $testType->value)
             ->values()

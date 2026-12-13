@@ -8,6 +8,7 @@ use Modules\Shared\Audit\Enums\AuditAction;
 use Modules\Shared\Auth\Models\User;
 use Modules\Shared\Billing\Data\BillLineInput;
 use Modules\Shared\Billing\Data\PricedLine;
+use Modules\Shared\Billing\Enums\BillingItemStatus;
 use Modules\Shared\Billing\Enums\BillingStatus;
 use Modules\Shared\Billing\Enums\DiscountApprovalStatus;
 use Modules\Shared\Billing\Exceptions\DiscountAlreadyDecided;
@@ -52,7 +53,7 @@ final class InvoiceDiscountRepricer
             }
 
             /** @var list<BillingItem> $items */
-            $items = $billing->items()->orderBy('id')->lockForUpdate()->get()->all();
+            $items = $billing->items()->where('status', BillingItemStatus::Active)->orderBy('id')->lockForUpdate()->get()->all();
             $requested = array_map(fn (BillingItem $item): int => $item->discount_amount - $item->rounding_discount_amount, $items);
             $caps = array_map(fn (BillingItem $item, int $share): int => $share > 0 ? $item->amount : 0, $items, $requested);
 

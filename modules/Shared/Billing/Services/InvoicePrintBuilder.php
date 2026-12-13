@@ -117,7 +117,7 @@ final class InvoicePrintBuilder
     private function customerCopy(Billing $billing): array
     {
         return [
-            'items' => $this->lines($billing, $billing->items->sortBy(
+            'items' => $this->lines($billing, $billing->activeItems()->sortBy(
                 fn (BillingItem $item): int => $item->item_kind === TestItemKind::Consumable ? 1 : 0,
             ), withPrice: true),
             'item_total' => $this->taka($billing->subtotal_amount),
@@ -147,7 +147,7 @@ final class InvoicePrintBuilder
      */
     private function copies(Billing $billing): array
     {
-        [$nonLabItems, $labItems] = $billing->items
+        [$nonLabItems, $labItems] = $billing->activeItems()
             ->reject(fn (BillingItem $item): bool => $item->item_kind->printsOnCustomerCopyOnly())
             ->partition(fn (BillingItem $item): bool => ! $item->test_type->printsOnLabCopy());
 

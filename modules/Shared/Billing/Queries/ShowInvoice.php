@@ -9,8 +9,8 @@ use Modules\Shared\Billing\Services\InvoiceCancellationGate;
 
 /**
  * A bill with what its screens and prints show. Lines come in bill order (the needles and containers the server
- * added last). An active bill also learns whether any test on it was taken (`InvoiceCancellationGate`), so it
- * offers Cancel only while none was.
+ * added last). An active bill also learns which test types have a test taken (`InvoiceCancellationGate`), so it
+ * offers Cancel only while none has and Exam Cancel keeps those lines.
  */
 final class ShowInvoice
 {
@@ -31,9 +31,9 @@ final class ShowInvoice
             'documents',
         ]);
 
-        return $billing->markTestsUntaken(
-            $billing->status === BillingStatus::Active && $this->cancellationGate->takenTestType($billing) === null,
-        );
+        return $billing->status === BillingStatus::Active
+            ? $billing->markTakenTestTypes($this->cancellationGate->takenTestTypes($billing))
+            : $billing;
     }
 
     /**

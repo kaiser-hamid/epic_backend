@@ -62,6 +62,14 @@ final class BillingPolicy
     }
 
     /**
+     * Post Order Exam Cancel: staff granted `sh.billing.item.cancel` in the bill's branch.
+     */
+    public function cancelItems(User $user, Billing $billing): bool
+    {
+        return $this->accessChecker->allowsOnRecord($user, SharedPermission::BillingItemCancel, $billing->branch_id);
+    }
+
+    /**
      * Order Update (remarks, marketing staff reference, proxy exam names): staff granted `sh.billing.update` in the
      * bill's branch. Whether the bill may still change is the Action's rule.
      */
