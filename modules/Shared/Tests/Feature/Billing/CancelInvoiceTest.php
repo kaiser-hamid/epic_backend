@@ -11,6 +11,7 @@ use Modules\Shared\Billing\Models\Billing;
 use Modules\Shared\Billing\Models\BillingItem;
 use Modules\Shared\Branch\Models\Branch;
 use Modules\Shared\Rbac\Enums\SharedPermission;
+use Modules\Shared\TestCatalog\Enums\TestType;
 use Tests\TestCase;
 
 beforeEach(function () {
@@ -64,27 +65,26 @@ it('cancels an unpaid online bill with its reason, closing the payment link at E
         ->new_values->toMatchArray(['status' => 'cancelled', 'cancellation_reason' => 'Patient left without paying']);
 });
 
-it('refuses to cancel a bill with money paid on it, or one that opened a Blood Bank case', function (Closure $makeBill, string $code) {
-    $billing = $makeBill($this);
+it('cancels a paid Pathology bill, no test being taken yet, making everything paid refund due', function () {
+    $billing = Billing::factory()->create(['branch_id' => $this->branch->id, 'amount' => 50000, 'paid_amount' => 30000]);
+    // A Pathology exam will open a case once that module exists; until then no test counts as taken.
+    BillingItem::factory()->create(['billing_id' => $billing->id, 'test_type' => TestType::Lab, 'opens_record' => true]);
     Http::fake();
 
-    cancelInvoice($this, $billing)->assertConflict()->assertJsonPath('code', $code);
+    cancelInvoice($this, $billing)
+        ->assertOk()
+        ->assertJsonPath('data.status', 'cancelled')
+        ->assertJsonPath('data.paid_amount', 30000)
+        ->assertJsonPath('data.due_amount', 0)
+        ->assertJsonPath('data.refund_due_amount', 30000)
+        ->assertJsonPath('data.changes.0.kind', 'order_cancelled')
+        ->assertJsonPath('data.changes.0.reason', 'Patient left without paying')
+        ->assertJsonPath('data.changes.0.details.new', ['status' => 'cancelled', 'refund_due_amount' => 30000]);
 
     Http::assertNothingSent();
-    expect($billing->refresh()->status)->toBe(BillingStatus::Active);
-})->with([
-    'paid at the counter' => [fn (TestCase $test): Billing => Billing::factory()->create([
-        'branch_id' => $test->branch->id, 'amount' => 50000, 'paid_amount' => 50000,
-    ]), 'INVOICE_HAS_PAYMENT'],
-    'opened a Blood Bank case' => [function (TestCase $test): Billing {
-        $billing = unpaidOnlineBill($test);
-        BillingItem::factory()->create(['billing_id' => $billing->id, 'opens_record' => true]);
+});
 
-        return $billing;
-    }, 'INVOICE_OPENED_RECORD'],
-]);
-
-it('records the online payment EPRS already received instead of cancelling', function () {
+it('records the online payment EPRS already received and cancels with it as refund due', function () {
     $billing = unpaidOnlineBill($this);
     Http::fake([
         "eprs.test/api/v1/invoices/{$billing->invoice_no}/disable-link" => Http::response(['message' => 'Paid.', 'code' => 'INVOICE_ALREADY_PAID'], 409),
@@ -94,10 +94,12 @@ it('records the online payment EPRS already received instead of cancelling', fun
         ]]),
     ]);
 
-    cancelInvoice($this, $billing)->assertConflict()->assertJsonPath('code', 'INVOICE_HAS_PAYMENT');
+    cancelInvoice($this, $billing)
+        ->assertOk()
+        ->assertJsonPath('data.status', 'cancelled')
+        ->assertJsonPath('data.refund_due_amount', 50000);
 
     expect($billing->refresh())
-        ->status->toBe(BillingStatus::Active)
         ->payment_status->toBe(PaymentStatus::Paid)
         ->gateway_transaction_no->toBe('FAKETRX1');
 });

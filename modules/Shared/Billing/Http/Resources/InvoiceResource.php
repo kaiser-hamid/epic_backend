@@ -19,7 +19,8 @@ use Modules\Shared\TestCatalog\Enums\TestType;
  * bill applied (`BillingDiscountResource`: rates, member, approval), or null; while it waits for approval (sent with
  * `items`), `discount_limits` gives `base_amount` (a % is a share of it) and `max_amount` (the largest discount
  * allowed) for the approve dialog. `paid_amount` was paid (at the counter
- * or online) and `due_amount` = `amount` − `paid_amount`; `online_payable_amount` is what an online bill's payment
+ * or online) and `due_amount` = `amount` − `paid_amount` (never below 0; 0 on a cancelled bill); `refund_due_amount` is
+ * what the patient is owed back (all that was paid on a cancelled bill); `online_payable_amount` is what an online bill's payment
  * link charges (null on cash bills). `remarks` is the cashier's note. `delivery_at` is null only on bills saved
  * before it existed. `document_urls` (single bill only) are the public URLs of the prescription photos in the order
  * they were taken, built from the `files` disk's config; empty on bills saved before Capture Prescription.
@@ -77,6 +78,7 @@ final class InvoiceResource extends JsonResource
             'paid_amount' => $this->paid_amount,
             'online_payable_amount' => $this->online_payable_amount,
             'due_amount' => $this->dueAmount(),
+            'refund_due_amount' => $this->refundDueAmount(),
             'payment_method' => $this->payment_method->value,
             'payment_status' => $this->payment_status->value,
             'gateway_transaction_no' => $this->gateway_transaction_no,

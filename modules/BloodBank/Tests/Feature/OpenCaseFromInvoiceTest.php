@@ -9,6 +9,7 @@ use Modules\BloodBank\Models\ComponentType;
 use Modules\BloodBank\Models\PatientCase;
 use Modules\Shared\Audit\Models\AuditLog;
 use Modules\Shared\Auth\Models\User;
+use Modules\Shared\Billing\Enums\BillingStatus;
 use Modules\Shared\Billing\Models\Billing;
 use Modules\Shared\Branch\Models\Branch;
 use Modules\Shared\Patient\Models\PatientMaster;
@@ -115,6 +116,21 @@ it('opens the case of a bill mixing Blood Bank and general items from the Blood 
 
     expect(PatientCase::with('components')->sole()->components->map->only(['component_type_id', 'quantity'])->all())
         ->toBe([['component_type_id' => $this->pcv->id, 'quantity' => 1]]);
+});
+
+it('refuses to cancel a bill once its Blood Bank case is open, offering no Cancel', function () {
+    grantInBranch($this->cashier, $this->branch, SharedPermission::BillingView, SharedPermission::BillingCancel);
+    $billingId = ($this->bill)([
+        'items' => [['test_item_id' => $this->pcvItem->test_item_id]],
+        'test_type_details' => ['care_type' => 'out'],
+    ])->assertCreated()->assertJsonMissingPath('data.allowed_actions.1')->json('data.id');
+
+    signInToBranch($this, $this->cashier, $this->branch)
+        ->postJson("/api/billing/invoices/{$billingId}/cancel", ['reason' => 'Patient went elsewhere'])
+        ->assertConflict()
+        ->assertJsonPath('code', 'INVOICE_TEST_TAKEN');
+
+    expect(Billing::findOrFail($billingId)->status)->toBe(BillingStatus::Active);
 });
 
 it('refuses a Blood Bank bill in a branch without a blood bank and saves nothing', function () {

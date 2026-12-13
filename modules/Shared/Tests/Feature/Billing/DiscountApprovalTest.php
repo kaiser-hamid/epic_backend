@@ -48,7 +48,7 @@ function billWithRequestedDiscount(TestCase $test): Billing
     ])->assertCreated()
         ->assertJsonPath('data.amount', 80000)
         ->assertJsonPath('data.discount.approval_status', 'pending')
-        ->assertJsonPath('data.allowed_actions', ['print'])
+        ->assertJsonPath('data.allowed_actions', ['print', 'cancel'])
         ->json('data.id');
 
     return Billing::findOrFail($id);

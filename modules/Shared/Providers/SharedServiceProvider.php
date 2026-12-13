@@ -31,6 +31,7 @@ use Modules\Shared\Auth\Policies\UserPolicy;
 use Modules\Shared\Auth\Services\BranchAwareDatabaseSessionHandler;
 use Modules\Shared\Billing\Actions\CreateInvoice;
 use Modules\Shared\Billing\Console\SyncOnlinePaymentsCommand;
+use Modules\Shared\Billing\Contracts\InvoiceCancellationCheck;
 use Modules\Shared\Billing\Contracts\InvoiceDirectory;
 use Modules\Shared\Billing\Contracts\InvoiceTestTypeHandler;
 use Modules\Shared\Billing\Contracts\PaymentGateway;
@@ -50,6 +51,7 @@ use Modules\Shared\Billing\Models\Vendor;
 use Modules\Shared\Billing\Services\EloquentInvoiceDirectory;
 use Modules\Shared\Billing\Services\EprsPaymentGateway;
 use Modules\Shared\Billing\Services\EprsRequestSigner;
+use Modules\Shared\Billing\Services\InvoiceCancellationGate;
 use Modules\Shared\Branch\Contracts\BranchModules;
 use Modules\Shared\Branch\Contracts\CurrentBranch;
 use Modules\Shared\Branch\Models\Branch;
@@ -149,7 +151,8 @@ final class SharedServiceProvider extends ServiceProvider
     ];
 
     /**
-     * Modules that open their own record from a bill of their test type tag an `InvoiceTestTypeHandler`.
+     * Modules that open their own record from a bill of their test type tag an `InvoiceTestTypeHandler`, and an
+     * `InvoiceCancellationCheck` that says whether the bill may still be cancelled.
      */
     public function register(): void
     {
@@ -168,6 +171,10 @@ final class SharedServiceProvider extends ServiceProvider
         $this->app->when(CreateInvoice::class)
             ->needs('$testTypeHandlers')
             ->giveTagged(InvoiceTestTypeHandler::TAG);
+
+        $this->app->when(InvoiceCancellationGate::class)
+            ->needs('$checks')
+            ->giveTagged(InvoiceCancellationCheck::TAG);
 
         $this->app->when(EprsPaymentGateway::class)->needs('$baseUrl')->giveConfig('services.eprs.base_url');
         $this->app->when(EprsPaymentGateway::class)->needs('$timeout')->giveConfig('services.eprs.timeout');

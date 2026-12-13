@@ -2,15 +2,16 @@
 
 Source: `brief.md` (scope, 2026-12-12), the legacy screenshots in `docs/billing/`, and `CLAUDE.md` / `README.md` (conventions). This plan replaces the Registration & Billing plan, which is built; it is in git history (`git show b60ec07:modules/Shared/plan.md`). **[§n]** points to a section of `brief.md`.
 
-## Status (2026-12-12)
+## Status (2026-12-13)
 
 | Phase | Status |
 |---|---|
 | 1. Structural analysis | **Done** (this plan) |
 | 2.0 Foundation | The part Order Update needs is built (proxy name, change log, lookup); the rest comes with its features |
 | 2.1 Order Update | **Done** 2026-12-12 |
-| 2.2 Due Collection (cash) | **Done** 2026-12-12 (`task.md`) |
-| 2.3–2.9 Post Order Discount, Order Cancel, Exam Cancel, Refund Only, Exam Add, Referral Change, Patient Demography | Designed, not started |
+| 2.2 Due Collection (cash) | **Done** 2026-12-12 |
+| 2.4 Order Cancel | **Done** 2026-12-13 (`task.md`) |
+| 2.3, 2.5–2.9 Post Order Discount, Exam Cancel, Refund Only, Exam Add, Referral Change, Patient Demography | Designed, not started |
 | 3. Money Receipt via the invoice list | Designed, not started |
 | 4. Reports | Outlined; columns wait for the legacy report screenshots |
 | 5. B2B (Due Collection B2B, Corporate Due Collection, Discount Only B2B) | Deferred until discussed |
@@ -104,12 +105,13 @@ Built piece by piece with the first feature that needs it.
 - Change row `discount_changed` with the amounts before and after. Save & Print prints a `ChangeCopy` original.
 - Tests: amount and percent; limits; pending refused; history amounts.
 
-### 2.4 Order Cancel [§3.5]
+### 2.4 Order Cancel [§3.5] (done 2026-12-13, `task.md`)
 
 - `CancelInvoice` is extended to paid bills: the cancel is recorded and everything paid becomes refund due. `InvoiceHasPayment` goes; a payment EPRS reports while the link is being closed is recorded, and the cancel goes on.
-- Still refused when a line opened a module record (a Blood Bank case: `INVOICE_OPENED_RECORD`). `sh.billing.cancel` joins the Cash in-charge template.
+- Refused once a test on the bill was taken (`INVOICE_TEST_TAKEN`), asked per test type through `InvoiceCancellationCheck`: Blood Bank once a case was opened; Pathology and Imaging through `NoTestTakenPlaceholder` (always allows) until their case opening is built. `sh.billing.cancel` joins the Cash in-charge template.
 - Change row `order_cancelled`. The Order Cancel page is a scan box plus the existing cancel dialog.
 - Tests: a paid bill cancels with refund due = paid; a record-opening bill is refused.
+- Built 2026-12-13: `Billing::refundDueAmount()` (all that was paid on a cancelled bill, else the overpayment) and `refund_due_amount` on the invoice; `dueAmount()` clamped at 0 and 0 once cancelled. The cancel answers with the bill's history and payments. `InvoiceHasPayment` is removed. The `/billing/order-cancel` screen (scan box, summary with the refund due, exams, cancel with reason, history); the change history moved to `invoices/components/invoice-change-history.tsx`. The ledger is left as it is: Refund Only (2.6) writes the refund rows.
 
 ### 2.5 Post Order Exam Cancel [§3.10]
 

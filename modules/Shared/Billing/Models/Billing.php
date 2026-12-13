@@ -46,6 +46,9 @@ final class Billing extends Model
     /** The payable is floored to 10 taka (paisa). */
     private const int PAYABLE_STEP = 1_000;
 
+    /** Whether no test on the bill has been taken yet; null until `ShowInvoice` asked (see `isCancellable()`). */
+    private ?bool $testsUntaken = null;
+
     /**
      * @return array<string, string>
      */
@@ -63,11 +66,28 @@ final class Billing extends Model
     }
 
     /**
-     * What is still owed on the bill, in paisa.
+     * What is still owed on the bill, in paisa: never below 0, and 0 once the bill is cancelled.
      */
     public function dueAmount(): int
     {
-        return $this->amount - $this->paid_amount;
+        if ($this->status === BillingStatus::Cancelled) {
+            return 0;
+        }
+
+        return max(0, $this->amount - $this->paid_amount);
+    }
+
+    /**
+     * What the patient is owed back, in paisa: everything paid on a cancelled bill (Order Cancel), else what was paid
+     * past the payable. Refund Only pays it out.
+     */
+    public function refundDueAmount(): int
+    {
+        if ($this->status === BillingStatus::Cancelled) {
+            return $this->paid_amount;
+        }
+
+        return max(0, $this->paid_amount - $this->amount);
     }
 
     /**
@@ -149,26 +169,29 @@ final class Billing extends Model
     }
 
     /**
-     * Whether any line opened its test type module's record (a Blood Bank process line opens a Blood Bank case).
-     * Needs `items` loaded.
+     * Records whether no test on the bill has been taken yet (`InvoiceCancellationGate`), so `allowedActions()`
+     * offers Cancel. Set by `ShowInvoice`; not stored.
      */
-    public function opensRecord(): bool
+    public function markTestsUntaken(bool $untaken): static
     {
-        return $this->items->contains(fn (BillingItem $item): bool => $item->opens_record);
+        $this->testsUntaken = $untaken;
+
+        return $this;
     }
 
     /**
-     * Whether the bill may be cancelled: still active, nothing paid on it (refunds are not supported yet), and no
-     * line opened a module's record. Needs `items` loaded.
+     * Whether the bill may be cancelled (Order Cancel): still active, and no test on it taken yet (as `ShowInvoice`
+     * found through `InvoiceCancellationGate`; unknown counts as taken). Money paid on it doesn't stop it: it becomes
+     * refund due.
      */
     public function isCancellable(): bool
     {
-        return $this->status === BillingStatus::Active && $this->paid_amount === 0 && ! $this->opensRecord();
+        return $this->status === BillingStatus::Active && $this->testsUntaken === true;
     }
 
     /**
      * The buttons the bill form shows for this bill, decided here so the form never re-implements the rules
-     * (who may press them is the Policy's). A cancelled bill has none. Needs `items` loaded.
+     * (who may press them is the Policy's). A cancelled bill has none; Cancel only on a bill `ShowInvoice` loaded.
      *
      * @return list<InvoiceAction>
      */

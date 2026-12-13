@@ -3,17 +3,22 @@
 namespace Modules\Shared\Billing\Queries;
 
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Modules\Shared\Billing\Enums\BillingStatus;
 use Modules\Shared\Billing\Models\Billing;
+use Modules\Shared\Billing\Services\InvoiceCancellationGate;
 
 /**
  * A bill with what its screens and prints show. Lines come in bill order (the needles and containers the server
- * added last).
+ * added last). An active bill also learns whether any test on it was taken (`InvoiceCancellationGate`), so it
+ * offers Cancel only while none was.
  */
 final class ShowInvoice
 {
+    public function __construct(private readonly InvoiceCancellationGate $cancellationGate) {}
+
     public function get(Billing $billing): Billing
     {
-        return $billing->load([
+        $billing->load([
             'patient',
             'discount.decider',
             'items' => fn (HasMany $query) => $query->orderBy('id'),
@@ -25,6 +30,10 @@ final class ShowInvoice
             'canceller',
             'documents',
         ]);
+
+        return $billing->markTestsUntaken(
+            $billing->status === BillingStatus::Active && $this->cancellationGate->takenTestType($billing) === null,
+        );
     }
 
     /**

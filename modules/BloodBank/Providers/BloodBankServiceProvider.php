@@ -15,8 +15,10 @@ use Modules\BloodBank\Models\PatientCase;
 use Modules\BloodBank\Models\Phlebotomy;
 use Modules\BloodBank\Models\Sample;
 use Modules\BloodBank\Models\Unit;
+use Modules\BloodBank\Services\BloodBankCancellationCheck;
 use Modules\BloodBank\Services\BloodBankInvoiceHandler;
 use Modules\BloodBank\Services\BloodBankTransactionalData;
+use Modules\Shared\Billing\Contracts\InvoiceCancellationCheck;
 use Modules\Shared\Billing\Contracts\InvoiceTestTypeHandler;
 use Modules\Shared\Rbac\Services\PermissionRegistry;
 use Modules\Shared\Support\Contracts\TransactionalData;
@@ -24,11 +26,13 @@ use Modules\Shared\Support\Contracts\TransactionalData;
 final class BloodBankServiceProvider extends ServiceProvider
 {
     /**
-     * A Blood Bank bill opens its case through Shared billing's test type handler.
+     * A Blood Bank bill opens its case through Shared billing's test type handler; Order Cancel asks whether a case was
+     * opened from the bill.
      */
     public function register(): void
     {
         $this->app->tag([BloodBankInvoiceHandler::class], InvoiceTestTypeHandler::TAG);
+        $this->app->tag([BloodBankCancellationCheck::class], InvoiceCancellationCheck::TAG);
         $this->app->tag([BloodBankTransactionalData::class], TransactionalData::TAG);
     }
 

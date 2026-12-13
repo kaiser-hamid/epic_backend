@@ -31,7 +31,7 @@ The main path works end to end: **bill → case → samples → donor exam → d
 | Test Results menu (patient ABO/Rh review and amend), Settings → Test Definitions | Next |
 | Stock blood for a patient: the stock bag stands in for a donor (bag sample holds it, serology, patient label, Blood Issue) | Done (2026-11-21) |
 | Returns, reservation release, quarantine decision / discard, hourly expiry job, Inventory, Expiry Dashboard | Later |
-| Cancel a bill / case / bag, edit a bill | Later (no endpoint) |
+| Cancel a case / bag, edit a bill | Later (no endpoint). A bill is cancelled in Billing (Order Cancel), which `BloodBankCancellationCheck` refuses once a case was opened from it (`INVOICE_TEST_TAKEN`). |
 | Consumables, bag stock issue | Later (tables exist, nothing writes them) |
 
 ## The big picture

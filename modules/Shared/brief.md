@@ -10,7 +10,7 @@ Items marked **[confirm]** are listed in [section 7](#7-open-questions) and need
 
 ---
 
-## 1. Starting point (as built, 2026-12-12)
+## 1. Starting point (as built, 2026-12-13)
 
 These facts limit how the features can be built. Phase 1 confirms them in detail.
 
@@ -22,7 +22,7 @@ These facts limit how the features can be built. Phase 1 confirms them in detail
 | Discount | `sh_billing_discounts` (one per bill): the policy snapshot, reference code and name, `approval_status`, requested and approved amounts, who decided and when. The cash in-charge approves pending discounts (`GET billing/discount-approvals`); `InvoiceDiscountRepricer` reprices the lines. |
 | Pricing | `InvoicePricer` → `InvoiceCalculator`: policy discount per line, payable floored to 10 taka, the cut-off shared over the exam lines. Save also checks the urgent delivery item and the vacuettes (needles and tubes) the exams need. |
 | Payments | Since Due Collection (2026-12-12) every amount received is a row of the payment ledger `sh_billing_payments` (initial cash or online link payment, due collections); `paid_amount` is their sum. Cash is taken at save time and later through Due Collection. Online bills are paid through EPRS: `RecordGatewayPayment` records the payment, Refresh Invoice asks EPRS, and `billing:sync-online-payments` runs every minute. |
-| Cancel | `POST billing/invoices/{billing}/cancel` with a reason, only for a bill with nothing paid (`InvoiceHasPayment`) that opened no module record (`InvoiceOpenedRecord`). There are no refunds. |
+| Cancel | `POST billing/invoices/{billing}/cancel` with a reason, for any active bill with no test taken yet (`InvoiceTestTaken`; Blood Bank: no case opened; Pathology and Imaging: a placeholder that always allows). Since Order Cancel (2026-12-13) a paid bill may be cancelled: everything paid becomes refund due (`refund_due_amount`); Refund Only, which pays it out, isn't built yet. |
 | Invoice list | `GET billing/invoices`, the bill page, preview, Customer Copy preview, prescription, and `POST …/print`. Prints and reprints go through `PrintLogger`, and a reprint needs a reason. |
 | Change log | `sh_billing_changes` (since Order Update, 2026-12-12): one row per post-order change of a bill (kind, reason, old/new values, who, when), shown as the bill's history. Audit entries are still written. |
 | Invoice lookup by number | `GET billing/invoices/find?invoice_no=` (Order Update), `InvoiceDirectory::idForInvoiceNo()` / `findByInvoiceNo()`. Blood Bank opens a case from a scanned or typed invoice no (`OpenCaseForInvoice`): this is the "invoice-search workflow" the forms below follow. |

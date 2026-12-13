@@ -86,7 +86,7 @@ it('saves an online bill waiting for payment and texts one payment link, even wh
         ->assertJsonPath('data.payment_status', 'awaiting_payment')
         ->assertJsonPath('data.paid_amount', 0)
         ->assertJsonPath('data.online_payable_amount', 50000)
-        ->assertJsonPath('data.allowed_actions', ['refresh', 'resend_link']);
+        ->assertJsonPath('data.allowed_actions', ['refresh', 'resend_link', 'cancel']);
     createOnlineInvoice($this, $form)->assertOk();
 
     expect(Billing::sole()->gateway_reference)->toBe('LINK-1');
@@ -128,7 +128,7 @@ it('records what the gateway received on refresh, printing only once fully paid'
     $refresh()->assertOk()
         ->assertJsonPath('data.payment_status', 'paid')
         ->assertJsonPath('data.gateway_transaction_no', 'TRX-2')
-        ->assertJsonPath('data.allowed_actions', ['print']);
+        ->assertJsonPath('data.allowed_actions', ['print', 'cancel']);
     $print()->assertOk();
 
     expect(PrintLog::count())->toBe(1)
@@ -165,7 +165,7 @@ it('settles the bill with what the gateway confirmed as paid, the rest due as at
         ->assertJsonPath('data.online_payable_amount', 30000)
         ->assertJsonPath('data.due_amount', 20000)
         ->assertJsonPath('data.gateway_transaction_no', 'TRX-1')
-        ->assertJsonPath('data.allowed_actions', ['print']);
+        ->assertJsonPath('data.allowed_actions', ['print', 'cancel']);
     signInToBranch($this, $this->cashier, $this->branch)->postJson("/api/billing/invoices/{$billing->id}/print")->assertOk();
 });
 
