@@ -163,7 +163,7 @@
                     <table style="margin-top: 2.5mm;">
                         <tr>
                             <td style="width: 22%;"></td>
-                            <td style="width: 40%;" class="stamp">{{ $header['is_paid'] ? 'PAID' : 'DUE' }}</td>
+                            <td style="width: 40%;" class="stamp">{{ $header['stamp'] }}</td>
                             <td></td>
                         </tr>
                     </table>
@@ -174,7 +174,13 @@
                         <tr class="line"><td>(-)Discount Tk.</td><td class="amount">{{ $customerCopy['discount'] }}</td></tr>
                         <tr><td>Net Payable Tk.</td><td class="amount">{{ $customerCopy['payable'] }}</td></tr>
                         <tr class="line"><td>Total Payment Tk.</td><td class="amount">{{ $customerCopy['paid'] }}</td></tr>
+                        @if ($customerCopy['refunded'] !== null)
+                            <tr><td>(-)Refund Tk.</td><td class="amount">{{ $customerCopy['refunded'] }}</td></tr>
+                        @endif
                         <tr class="due"><td>Due Tk.</td><td class="amount">{{ $customerCopy['due'] }}</td></tr>
+                        @if ($customerCopy['refund_due'] !== null)
+                            <tr class="due"><td>Refund Due Tk.</td><td class="amount">{{ $customerCopy['refund_due'] }}</td></tr>
+                        @endif
                     </table>
                 </td>
             </tr>
@@ -207,7 +213,7 @@
         <table style="margin-top: 2.5mm;">
             <tr>
                 <td style="width: 35%;"></td>
-                <td style="width: 22%;" class="stamp">{{ $header['is_paid'] ? 'PAID' : 'DUE' }}</td>
+                <td style="width: 22%;" class="stamp">{{ $header['stamp'] }}</td>
                 <td></td>
             </tr>
         </table>

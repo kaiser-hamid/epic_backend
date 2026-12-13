@@ -37,6 +37,8 @@ enum AuditAction: string
     /** Order Update: remarks, the marketing staff reference or proxy exam names changed. */
     case InvoiceUpdated = 'billing.invoice_updated';
     case InvoiceDueCollected = 'billing.due_collected';
+    /** Refund Only: money paid back on a bill. */
+    case InvoiceRefunded = 'billing.refunded';
     case DiscountReferenceCreated = 'discount_reference.created';
     case DiscountReferenceUpdated = 'discount_reference.updated';
     case DiscountReferenceDeleted = 'discount_reference.deleted';

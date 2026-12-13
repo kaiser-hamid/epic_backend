@@ -1,40 +1,43 @@
-# Task: Order Cancel
+# Task: Refund Only
 
-Source: `plan.md` §2.4, `brief.md` §3.5, built 2026-12-13. The previous task (Due Collection, done) is in git history (`git show 097b022:modules/Shared/task.md`). **All done 2026-12-13.**
+Source: `plan.md` §2.6, `brief.md` §3.4, built 2026-12-13. The previous task (Order Cancel, done) is in git history (`git show ac23674:modules/Shared/task.md`). **All done 2026-12-13.**
 
 ## Rules
 
 | Topic | Rule |
 |---|---|
-| Form | Scan or type the invoice no and press Enter (focused on load); the session branch's bill only (`INVOICE_NOT_FOUND`). The same lookup as Order Update and Due Collection. |
-| What may be cancelled | Any active bill, paid or not, as long as no test on it has been taken (`INVOICE_TEST_TAKEN`). Each test type's module answers through `InvoiceCancellationCheck`: Blood Bank refuses once a case was opened from the bill. Pathology, Imaging and the other test types have no module yet and go through `NoTestTakenPlaceholder`, which always allows; each module replaces it with its own check when its case opening is built. A cancelled bill is returned unchanged. |
-| Money | Everything paid becomes refund due (`refund_due_amount` = `paid_amount`); the due becomes 0. The ledger is untouched; Refund Only (§2.6) pays the refund out. |
-| Online bill | The payment link is closed at EPRS first. A payment EPRS reports meanwhile is recorded, and the cancel goes on (it is refunded with the rest). |
-| Reason | Required (3–500 characters), kept on the bill, in the history and in the audit log. |
-| History | One `order_cancelled` change row (status and refund due, before and after) and one audit entry (`billing.invoice_cancelled`). |
-| Access | `sh.billing.cancel` in the bill's branch (now in the Cash in-charge template). |
+| Form | Billing > Refund Only (`/billing/refund-only`): scan or type the invoice no and press Enter (focused on load), or come from the Refunded list (`?invoice_no=`); the session branch's bill only (`INVOICE_NOT_FOUND`). |
+| What is refundable | `Billing::refundDueAmount()`: everything paid on a cancelled bill (Order Cancel), less what was refunded; on an active bill, what was paid past the payable (an exam cancel, not built yet). Refund Only never cancels anything itself. |
+| Amount | Cash only, whole taka on screen, paisa in the API: at least 1 paisa, at most the refund due (`REFUND_EXCEEDS_DUE` with `refund_due_amount`); nothing owed back is refused (`NOTHING_TO_REFUND`). Several partial refunds are allowed; together never more than was paid. |
+| Online-paid money | Refunded in cash at the counter; EPRS is never asked. Open item in `plan.md` §2.6. |
+| Reason | Required (3–500 characters), saved as the refund row's remarks and in the audit log. |
+| Ledger | Each refund is a `refund` row of `sh_billing_payments` (positive amount); `paid_amount` drops by it in the same transaction. A cancelled bill keeps its payment status. |
+| List | Billing > Refunded list (`/billing/refunds`), its own menu: `GET billing/refunds`, `filter[status]=due` (default, bills owing money back) or `refunded` (bills with a refund), latest cancel first. Each tab has its own permission; without a filter the first allowed tab opens, a tab not allowed is 403. A row still owing money offers Refund (opens it in Refund Only) to staff who may refund. |
+| Print | The updated Customer Copy as the refund's receipt (`PaymentCopy`): original first, a reprint needs a reason. Stamped CANCELLED on a cancelled bill; Total Payment is what was received, then (-)Refund, Due and Refund Due; refund rows show negative in the ledger list. |
+| Repeat | Same `idempotency_key` → paid back once. |
+| Access | Refund Only: `sh.billing.refund` in the bill's branch. Refunded list: `sh.billing.refund.due.view` (Refund due tab) and `sh.billing.refund.done.view` (Refunded tab); the menu shows with either. Both in the Cashier and Cash in-charge templates; printing needs `sh.billing.print`. |
 
 ## Tasks
 
 ### A. API
 
-- [x] 1. `InvoiceChangeKind::OrderCancelled`; `Billing::refundDueAmount()`; `dueAmount()` clamped at 0, 0 once cancelled; `isCancellable()` no longer looks at payments.
-- [x] 2. `CancelInvoice`: paid bills cancel; a payment found while closing the link is recorded and the cancel goes on; change row; returns the bill with its history. `InvoiceHasPayment` removed.
-- [x] 3. `refund_due_amount` on `InvoiceResource`; `sh.billing.cancel` description and group (Post-order changes); Cash in-charge template.
-
-- [x] 3a. The cancel rule no longer reads `opens_record` (every Lab and Imaging exam is a `process` line, so it refused them as "opened a Blood Bank case"). `InvoiceCancellationGate` asks each test type's `InvoiceCancellationCheck` (`BloodBankCancellationCheck`: no case opened from the bill), else `NoTestTakenPlaceholder` (always allows). `ShowInvoice` marks the bill (`markTestsUntaken()`), so `allowed_actions` offers Cancel only on bills it loaded. `InvoiceOpenedRecord` → `InvoiceTestTaken` (`INVOICE_TEST_TAKEN`).
+- [x] 1. `BillingPaymentKind::Refund`; `Billing::refundedAmount()`; ledger docs (`paid_amount` = received − refunded).
+- [x] 2. `RefundInvoiceData`, exceptions `RefundExceedsDue` and `NothingToRefund`, Action `RefundInvoice` (idempotency, row lock, audit `billing.refunded`).
+- [x] 3. `SharedPermission::BillingRefund`, `BillingRefundDueView` and `BillingRefundDoneView` (the list's tabs), role templates, `BillingPolicy::refund()` and `viewRefunds()`, limiter `billing-refund`.
+- [x] 4. `ListRefunds`, `InvoiceRefundController`, routes `GET billing/refunds` and `POST billing/invoices/{billing}/refunds`; `refunded_amount` on the invoice.
+- [x] 5. Print: `stamp` (CANCELLED / PAID / DUE), `refunded`, `refund_due`, Total Payment = received, refund rows negative.
 
 ### B. Tests
 
-- [x] 4. `CancelInvoiceTest`: a paid Pathology bill cancels (placeholder) with refund due = paid and its history row; `OpenCaseFromInvoiceTest`: a bill whose Blood Bank case is open offers no Cancel and is refused; an online payment found while closing the link is recorded and the bill cancels with it as refund due; permission.
+- [x] 6. `RefundInvoiceTest`: Order Cancel then two partial refunds until nothing is owed (ledger, audit), then `NOTHING_TO_REFUND`; over the refund due and an active bill; repeat key; permissions (refund apart; each tab with its own, the first allowed by default); the list's two tabs, this branch only; the receipt (CANCELLED, totals, negative refund row). `RoleTemplateTest` (Cashier template).
 
 ### C. Frontend
 
-- [x] 5. `InvoiceChangeKind.OrderCancelled`, `refund_due_amount`, the change values; `INVOICE_HAS_PAYMENT` text removed.
-- [x] 6. `InvoiceChangeHistory` moved to `invoices/components/invoice-change-history.tsx` (Order Update and Order Cancel); `InvoiceSummary` shows the refund due; `InvoiceCancelButton` says what becomes refund due and takes `onCancelled`.
-- [x] 7. Screen `/billing/order-cancel`: scan box, summary, cancel (or why it can't be), exams, history; nav entry.
+- [x] 7. `BillingPaymentKind.Refund`, `SharedPermission.BillingRefund`, `refunded_amount`, `REFUND_EXCEEDS_DUE` / `NOTHING_TO_REFUND` text; `refundInvoice` / `useRefundInvoice`, `listRefunds` / `useRefunds`.
+- [x] 8. Payment history and the receipt print hook moved to `invoices/components/` (`invoice-payment-history.tsx`, `use-payment-receipt.ts`) for Due Collection and Refund Only; refunds show negative, with Refunded and Refund due totals.
+- [x] 9. Screen `/billing/refund-only`: scan box (or `?invoice_no=`), summary, payment history, Refund / Reason, one Save that also prints the receipt, the latest Customer Copy on the right 3/8. Screen `/billing/refunds` (Refunded list): the Refund due / Refunded tabs the user may see, invoice no links to the bill, Refund opens Refund Only. Two nav entries.
 
 ### D. Wrap-up
 
-- [x] 8. `permissions:sync`; backend tests, PHPStan (no new errors), Pint; frontend typecheck, lint, tests; the build compiles, then stops on Next.js's own security-version check (the installed Next.js is flagged; not this change).
-- [x] 9. `plan.md` §2.4 and status, `brief.md` §1.
+- [x] 10. `permissions:sync`; backend tests, PHPStan (changed code clean), Pint; frontend typecheck, lint, tests, build.
+- [x] 11. `plan.md` §2.6 and status, `brief.md` §1.

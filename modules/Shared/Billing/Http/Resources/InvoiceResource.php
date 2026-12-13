@@ -20,7 +20,8 @@ use Modules\Shared\TestCatalog\Enums\TestType;
  * `items`), `discount_limits` gives `base_amount` (a % is a share of it) and `max_amount` (the largest discount
  * allowed) for the approve dialog. `paid_amount` was paid (at the counter
  * or online) and `due_amount` = `amount` − `paid_amount` (never below 0; 0 on a cancelled bill); `refund_due_amount` is
- * what the patient is owed back (all that was paid on a cancelled bill); `online_payable_amount` is what an online bill's payment
+ * what the patient is owed back (all that was paid on a cancelled bill, less what was refunded); `refunded_amount` (with
+ * `payments`) is what Refund Only paid back; `online_payable_amount` is what an online bill's payment
  * link charges (null on cash bills). `remarks` is the cashier's note. `delivery_at` is null only on bills saved
  * before it existed. `document_urls` (single bill only) are the public URLs of the prescription photos in the order
  * they were taken, built from the `files` disk's config; empty on bills saved before Capture Prescription.
@@ -29,7 +30,7 @@ use Modules\Shared\TestCatalog\Enums\TestType;
  * reject the discount only to staff who may decide it.
  * `cancellation` (when, why and by whom; `cancelled_by` only on the single bill) is null unless the bill was cancelled.
  * `changes` (post-order forms only) is the bill's history, newest first (`BillingChangeResource`).
- * `payments` (post-order forms only) is the payment ledger, oldest first (`BillingPaymentResource`).
+ * `payments` (post-order forms and the refund list) is the payment ledger, oldest first (`BillingPaymentResource`).
  *
  * @mixin Billing
  */
@@ -79,6 +80,7 @@ final class InvoiceResource extends JsonResource
             'online_payable_amount' => $this->online_payable_amount,
             'due_amount' => $this->dueAmount(),
             'refund_due_amount' => $this->refundDueAmount(),
+            'refunded_amount' => $this->whenLoaded('payments', fn (): int => $this->refundedAmount()),
             'payment_method' => $this->payment_method->value,
             'payment_status' => $this->payment_status->value,
             'gateway_transaction_no' => $this->gateway_transaction_no,

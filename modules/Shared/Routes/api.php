@@ -15,6 +15,7 @@ use Modules\Shared\Billing\Http\Controllers\InvoiceController;
 use Modules\Shared\Billing\Http\Controllers\InvoiceDiscountController;
 use Modules\Shared\Billing\Http\Controllers\InvoiceDueController;
 use Modules\Shared\Billing\Http\Controllers\InvoicePaymentController;
+use Modules\Shared\Billing\Http\Controllers\InvoiceRefundController;
 use Modules\Shared\Billing\Http\Controllers\InvoiceUpdateController;
 use Modules\Shared\Billing\Http\Controllers\PatientTypeController;
 use Modules\Shared\Billing\Models\Billing;
@@ -127,6 +128,7 @@ Route::prefix('billing')->name('billing.')->middleware(['erp.auth', 'erp.passwor
     Route::get('patient-types', [PatientTypeController::class, 'index'])->middleware('can:sh.billing.create')->name('patient-types.index');
     Route::get('discount-references/lookup', [DiscountReferenceController::class, 'lookup'])->middleware('can:sh.billing.create')->name('discount-references.lookup');
     Route::get('discount-approvals', [InvoiceDiscountController::class, 'index'])->can('viewDiscountApprovals', Billing::class)->name('discount-approvals.index');
+    Route::get('refunds', [InvoiceRefundController::class, 'index'])->can('viewRefunds', Billing::class)->name('refunds.index');
     // The post-order forms scan or type an invoice no (the session branch's bills only).
     Route::get('invoices/find', [InvoiceController::class, 'find'])->middleware('can:sh.billing.view')->name('invoices.find');
     Route::get('invoices/{billing}', [InvoiceController::class, 'show'])->middleware('can:view,billing')->name('invoices.show');
@@ -136,6 +138,7 @@ Route::prefix('billing')->name('billing.')->middleware(['erp.auth', 'erp.passwor
     Route::get('invoices/{billing}/prescription', [InvoiceController::class, 'prescription'])->middleware('can:view,billing')->name('invoices.prescription');
     Route::post('invoices/{billing}/print', [InvoiceController::class, 'print'])->middleware('can:print,billing')->name('invoices.print');
     Route::post('invoices/{billing}/payments', [InvoiceDueController::class, 'store'])->middleware(['can:collectDue,billing', 'throttle:billing-due-collect'])->name('invoices.payments.store');
+    Route::post('invoices/{billing}/refunds', [InvoiceRefundController::class, 'store'])->middleware(['can:refund,billing', 'throttle:billing-refund'])->name('invoices.refunds.store');
     Route::post('invoices/{billing}/payments/{payment}/print', [InvoiceDueController::class, 'print'])->scopeBindings()->middleware('can:print,billing')->name('invoices.payments.print');
     // Each refresh asks the payment gateway live; the form's own cooldown resets on a page reload.
     Route::post('invoices/{billing}/payment/refresh', [InvoicePaymentController::class, 'refresh'])->middleware(['can:collectPayment,billing', 'throttle:billing-payment'])->name('invoices.payment.refresh');

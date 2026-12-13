@@ -10,8 +10,9 @@ Source: `brief.md` (scope, 2026-12-12), the legacy screenshots in `docs/billing/
 | 2.0 Foundation | The part Order Update needs is built (proxy name, change log, lookup); the rest comes with its features |
 | 2.1 Order Update | **Done** 2026-12-12 |
 | 2.2 Due Collection (cash) | **Done** 2026-12-12 |
-| 2.4 Order Cancel | **Done** 2026-12-13 (`task.md`) |
-| 2.3, 2.5–2.9 Post Order Discount, Exam Cancel, Refund Only, Exam Add, Referral Change, Patient Demography | Designed, not started |
+| 2.4 Order Cancel | **Done** 2026-12-13 |
+| 2.6 Refund Only | **Done** 2026-12-13 (`task.md`) |
+| 2.3, 2.5, 2.7–2.9 Post Order Discount, Exam Cancel, Exam Add, Referral Change, Patient Demography | Designed, not started |
 | 3. Money Receipt via the invoice list | Designed, not started |
 | 4. Reports | Outlined; columns wait for the legacy report screenshots |
 | 5. B2B (Due Collection B2B, Corporate Due Collection, Discount Only B2B) | Deferred until discussed |
@@ -105,7 +106,7 @@ Built piece by piece with the first feature that needs it.
 - Change row `discount_changed` with the amounts before and after. Save & Print prints a `ChangeCopy` original.
 - Tests: amount and percent; limits; pending refused; history amounts.
 
-### 2.4 Order Cancel [§3.5] (done 2026-12-13, `task.md`)
+### 2.4 Order Cancel [§3.5] (done 2026-12-13)
 
 - `CancelInvoice` is extended to paid bills: the cancel is recorded and everything paid becomes refund due. `InvoiceHasPayment` goes; a payment EPRS reports while the link is being closed is recorded, and the cancel goes on.
 - Refused once a test on the bill was taken (`INVOICE_TEST_TAKEN`), asked per test type through `InvoiceCancellationCheck`: Blood Bank once a case was opened; Pathology and Imaging through `NoTestTakenPlaceholder` (always allows) until their case opening is built. `sh.billing.cancel` joins the Cash in-charge template.
@@ -121,11 +122,12 @@ Built piece by piece with the first feature that needs it.
 - Change row `items_cancelled` with the lines and amounts.
 - Tests: the guards; repricing; refund due.
 
-### 2.6 Refund Only [§3.4]
+### 2.6 Refund Only [§3.4] (done 2026-12-13, `task.md`)
 
 - `GET billing/refunds` (refund-due bills in the branch, with a Refunded tab). `POST billing/invoices/{id}/refunds` (`sh.billing.refund`): `amount` 1..refund due (`REFUND_EXCEEDS_DUE`, `NOTHING_TO_REFUND`), a reason, `idempotency_key`; cash at the counter.
 - Writes a `refund` payment row and lowers `paid_amount`. Prints a `PaymentCopy` original. It never cancels anything itself.
 - Tests: limits; refund due after an order cancel and after an exam cancel; a second refund up to what's left.
+- Built 2026-12-13: `BillingPaymentKind::Refund`, `RefundInvoice` (idempotency, row lock, audit `billing.refunded`; the reason is the refund row's remarks), `ListRefunds` (`filter[status]` `due` / `refunded`), `sh.billing.refund`, `sh.billing.refund.due.view` and `sh.billing.refund.done.view` (the Refunded list's two tabs, its own menu; both in the Cashier and Cash in-charge templates), `refunded_amount` on the invoice. The receipt is the Customer Copy through the existing `PaymentCopy` print, stamped CANCELLED on a cancelled bill, with the refunded and refund due totals and the refund rows negative in the ledger list. The screens `/billing/refund-only` (the refund form) and `/billing/refunds` (Refunded list). The exam-cancel test waits for 2.5 (no active bill can be overpaid yet). **Open item:** online-paid money is refunded in cash at the counter too; refunding back through EPRS is not discussed.
 
 ### 2.7 Post Order Exam Add [§3.6]
 

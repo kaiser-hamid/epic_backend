@@ -91,6 +91,16 @@ final class Billing extends Model
     }
 
     /**
+     * What was paid back on the bill so far (Refund Only), in paisa. Needs `payments` loaded.
+     */
+    public function refundedAmount(): int
+    {
+        return $this->payments
+            ->filter(fn (BillingPayment $payment): bool => $payment->kind === BillingPaymentKind::Refund)
+            ->sum('amount');
+    }
+
+    /**
      * What the online bill's payment link charges: the paid amount the cashier typed (the rest is due or a pending
      * discount). 0 on a cash bill.
      */
@@ -291,7 +301,8 @@ final class Billing extends Model
     }
 
     /**
-     * The payment ledger: every amount received on the bill; `paid_amount` is their sum.
+     * The payment ledger: every amount received on the bill or paid back; `paid_amount` is what was received minus
+     * what was refunded.
      *
      * @return HasMany<BillingPayment, $this>
      */
@@ -301,7 +312,8 @@ final class Billing extends Model
     }
 
     /**
-     * Adds a row to the payment ledger. The caller raises `paid_amount` by the same amount in the same transaction.
+     * Adds a row to the payment ledger. The caller raises `paid_amount` by the same amount (lowers it for a refund) in
+     * the same transaction.
      *
      * @param  array{remarks?: ?string, gateway_transaction_no?: ?string, idempotency_key?: ?string}  $details
      */

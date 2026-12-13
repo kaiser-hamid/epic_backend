@@ -62,6 +62,25 @@ final class BillingPolicy
     }
 
     /**
+     * Refund Only: staff granted `sh.billing.refund` in the bill's branch. How much may be paid back is the Action's
+     * rule.
+     */
+    public function refund(User $user, Billing $billing): bool
+    {
+        return $this->accessChecker->allowsOnRecord($user, SharedPermission::BillingRefund, $billing->branch_id);
+    }
+
+    /**
+     * Open the Refunded list: staff who may see either of its tabs in the session's branch. Which tab is the query's
+     * rule (`ListRefunds`).
+     */
+    public function viewRefunds(User $user): bool
+    {
+        return $this->accessChecker->allows($user, SharedPermission::BillingRefundDueView)
+            || $this->accessChecker->allows($user, SharedPermission::BillingRefundDoneView);
+    }
+
+    /**
      * Approve, change or reject the bill's discount: staff granted the permission of its approval
      * (`DiscountApproval::permission()`) in the bill's branch. Whether the discount still waits is the Action's rule.
      */

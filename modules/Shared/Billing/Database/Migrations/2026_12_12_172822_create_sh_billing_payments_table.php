@@ -8,9 +8,10 @@ use Illuminate\Support\Facades\Schema;
 return new class extends Migration
 {
     /**
-     * Every amount received on a bill, one row each (the payment ledger): the cash taken when it was saved or the
-     * online link payment reported by the gateway (`initial`), and each due collected later (`due_collection`). The
-     * bill's `paid_amount` is always the sum of its rows, kept in the same transaction. `kind` is
+     * Every amount received on a bill or paid back, one row each (the payment ledger): the cash taken when it was
+     * saved or the online link payment reported by the gateway (`initial`), each due collected later
+     * (`due_collection`), and each refund paid at the counter (`refund`). The bill's `paid_amount` is always what was
+     * received minus what was refunded, kept in the same transaction. `kind` is
      * `BillingPaymentKind`, `method` is `PaymentMethod`; amounts are integer paisa, never 0. `received_by` is null
      * for a payment the minute sync recorded. `idempotency_key` is the form's key of a counter collection, so a
      * resubmit never takes the money twice. Rows are never updated or deleted.

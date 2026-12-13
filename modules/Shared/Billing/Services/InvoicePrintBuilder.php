@@ -2,6 +2,8 @@
 
 namespace Modules\Shared\Billing\Services;
 
+use Modules\Shared\Billing\Enums\BillingPaymentKind;
+use Modules\Shared\Billing\Enums\BillingStatus;
 use Modules\Shared\Billing\Enums\DeliveryStatus;
 use Modules\Shared\Billing\Models\Billing;
 use Modules\Shared\Billing\Models\BillingItem;
@@ -100,6 +102,11 @@ final class InvoicePrintBuilder
             'remarks' => $referral?->remark,
             'delivery_at' => $billing->delivery_at?->format(self::DELIVERY_DATE),
             'is_paid' => $billing->dueAmount() === 0,
+            'stamp' => match (true) {
+                $billing->status === BillingStatus::Cancelled => 'CANCELLED',
+                $billing->dueAmount() === 0 => 'PAID',
+                default => 'DUE',
+            },
             'prepared_by' => $billing->creator?->name,
         ];
     }
@@ -116,14 +123,16 @@ final class InvoicePrintBuilder
             'item_total' => $this->taka($billing->subtotal_amount),
             'discount' => $this->taka($billing->discount_amount),
             'payable' => $this->taka($billing->amount),
-            'paid' => $this->taka($billing->paid_amount),
+            'paid' => $this->taka($billing->paid_amount + $billing->refundedAmount()),
+            'refunded' => $billing->refundedAmount() > 0 ? $this->taka($billing->refundedAmount()) : null,
             'due' => $this->taka($billing->dueAmount()),
+            'refund_due' => $billing->refundDueAmount() > 0 ? $this->taka($billing->refundDueAmount()) : null,
             'in_words' => $this->takaInWords->format($billing->amount),
             'collections' => $billing->payments->sortBy('id')->map(fn (BillingPayment $payment): array => [
                 'label' => $payment->kind->label(),
                 'by' => mb_strtoupper($payment->receiver === null ? $payment->method->label() : $payment->receiver->name),
                 'at' => $payment->received_at->format(self::BILL_DATE),
-                'amount' => $this->taka($payment->amount),
+                'amount' => ($payment->kind === BillingPaymentKind::Refund ? '-' : '').$this->taka($payment->amount),
             ])->values()->all(),
         ];
     }
