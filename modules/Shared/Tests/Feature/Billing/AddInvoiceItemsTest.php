@@ -173,11 +173,11 @@ it('discounts exams added to a bill whose policy needs approval at General Patie
         ->assertJsonPath('data.amount', 90000);
     [$secondAdd, $firstAdd] = [$response->json('data.changes.0.id'), $response->json('data.changes.1.id')];
 
-    signInToBranch($this, $this->inCharge, $this->branch)->getJson('/api/billing/discount-approvals')
+    signInToBranch($this, $this->inCharge, $this->branch)->getJson('/api/billing/item-addition-approvals')
         ->assertOk()
-        ->assertJsonPath('data.*.type', ['exam_add', 'exam_add'])
-        ->assertJsonPath('data.1.exam_add.invoice.discount_name', 'General Patient')
-        ->assertJsonPath('data.1.exam_add.limits.base_amount', 40000);
+        ->assertJsonCount(2, 'data')
+        ->assertJsonPath('data.1.invoice.discount_name', 'General Patient')
+        ->assertJsonPath('data.1.limits.base_amount', 40000);
 
     // Exam Cancel waits until every discount on the bill is decided.
     grantInBranch($this->inCharge, $this->branch, SharedPermission::BillingItemCancel);
@@ -267,5 +267,5 @@ it('needs the Exam Add permission to add, and the approve permission to list and
     grantInBranch($viewer, $this->branch, SharedPermission::BillingView);
 
     addItems($this, $billing, [['test_item_id' => TestItem::factory()->create()->id]], user: $viewer)->assertForbidden();
-    signInToBranch($this, $this->cashier, $this->branch)->getJson('/api/billing/discount-approvals')->assertForbidden();
+    signInToBranch($this, $this->cashier, $this->branch)->getJson('/api/billing/item-addition-approvals')->assertForbidden();
 });

@@ -45,7 +45,7 @@ use Modules\Shared\Support\Exceptions\RequestInProgress;
  * - Needles and tubes come from Add Vacuette for the new exams only (`COLLECTION_ITEMS_MISMATCH` otherwise).
  * - On a bill whose discount policy needs no approval, the new lines take the bill's discount, final. On one that
  *   needs approval they take General Patient's rates, and that discount is pending on the change (`approval_status`,
- *   `requested_discount_amount`) for the cash in-charge (Discount approvals, type Exam Add); the totals already
+ *   `requested_discount_amount`) for the cash in-charge (Exam Add approvals); the totals already
  *   include it. The change's `details.discount_name` names the policy the new lines were discounted at.
  * - `paid_amount` (cash) is at most the new due (`PAYMENT_EXCEEDS_DUE`) and is recorded as a `due_collection` payment
  *   linked to the change; a patient type that allows no due must pay it all (`DUE_NOT_ALLOWED`).

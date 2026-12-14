@@ -159,7 +159,7 @@ enum SharedPermission: string implements PermissionDefinition
             self::BillingPrint => 'Print and reprint the branch\'s invoices (a reprint needs a reason)',
             self::BillingCancel => 'Order Cancel: cancel the branch\'s invoices, paid or not (a reason is required); what was paid becomes refund due',
             self::BillingItemAdd => 'Exam Add: add exams to the branch\'s invoices at the bill\'s discount and take cash for them; a discount that needs approval waits for the cash in-charge',
-            self::BillingItemAddApprove => 'Approve or reject the discount on exams added to the branch\'s invoices (Discount approvals)',
+            self::BillingItemAddApprove => 'Approve or reject the discount on exams added to the branch\'s invoices (Exam Add approvals)',
             self::BillingItemCancel => 'Exam Cancel: take exams (and their needles, tubes or urgent delivery item) off the branch\'s invoices with a reason; the bill is repriced and what was overpaid becomes refund due',
             self::BillingDueCollect => 'Due Collection: take an invoice\'s due in cash at the counter',
             self::BillingRefund => 'Refund Only: pay back an invoice\'s refund due in cash at the counter (a reason is required)',
