@@ -147,7 +147,7 @@ Built piece by piece with the first feature that needs it.
 ### 2.8 Post Order Referral Change [§3.11] (done 2026-12-14)
 
 - `PUT billing/invoices/{id}/referral` (`sh.billing.referral.change`, Cashier and Cash in-charge templates): `doctor_id`, `second_doctor_id`, `is_self_referral`, and a required `reason` (the legacy "Change Reason"). Same rules as the bill form, with Add Doctor (`DoctorPolicy::create` also allows the permission). A doctor newly put on the bill must be active; the bill's own may stay after being deactivated.
-- The staff reference and the referral remark aren't on this form. A save that changes nothing writes nothing; otherwise one change row `referral_changed` (doctors' code and name before and after) and one audit entry. No price change, so no print and no online-payment or pending-discount refusal; only a cancelled bill is refused. Blood Bank reads the doctor live through `InvoiceSummary`.
+- The staff reference isn't on this form. A save that changes nothing writes nothing; otherwise one change row `referral_changed` (doctors' code and name before and after) and one audit entry. No price change, so no print and no online-payment or pending-discount refusal; only a cancelled bill is refused. Blood Bank reads the doctor live through `InvoiceSummary`.
 
 ### 2.9 Patient Demography Modification [§3.13] (done 2026-12-14)
 

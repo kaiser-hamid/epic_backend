@@ -21,7 +21,6 @@ final class InvoiceReferralResource extends JsonResource
             'is_self_referral' => $this->is_self_referral,
             'doctor' => $this->whenLoaded('doctor', fn () => $this->doctor($this->doctor)),
             'second_doctor' => $this->whenLoaded('secondDoctor', fn () => $this->doctor($this->secondDoctor)),
-            'remark' => $this->remark,
             'referred_by_staff' => $this->whenLoaded('referredByStaff', fn () => $this->referredByStaff === null
                 ? null
                 : $this->referredByStaff->only(['id', 'employee_id', 'name', 'designation'])),

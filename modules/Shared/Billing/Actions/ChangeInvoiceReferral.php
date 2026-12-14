@@ -18,7 +18,7 @@ use Modules\Shared\Doctor\Models\Doctor;
 
 /**
  * Post Order Referral Change: changes an issued bill's referring doctor (or marks it self referral) and its second
- * doctor, with a reason. Nothing else on the bill changes: not its price, the referral remark or the marketing staff
+ * doctor, with a reason. Nothing else on the bill changes: not its price or the marketing staff
  * reference. A doctor newly put on the bill must be active; the bill's own may stay. Only what changed is saved: a
  * save that changes something adds one `referral_changed` row to the bill's history (doctors before and after, with
  * their code and name) and one audit entry; one that changes nothing writes neither. A cancelled bill can't be

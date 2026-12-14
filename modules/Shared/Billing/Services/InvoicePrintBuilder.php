@@ -168,7 +168,7 @@ final class InvoicePrintBuilder
             'phone' => $patient->phone,
             'referred_by' => $referral === null ? null : ($referral->is_self_referral ? 'Self' : $this->doctor($referral->doctor)),
             'staff_code' => $referral?->referredByStaff?->employee_id,
-            'remarks' => $referral?->remark,
+            'remarks' => $billing->remarks,
             'delivery_at' => $billing->delivery_at?->format(self::DELIVERY_DATE),
             'is_paid' => $billing->dueAmount() === 0,
             'stamp' => match (true) {

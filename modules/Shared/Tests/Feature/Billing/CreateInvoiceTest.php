@@ -68,7 +68,7 @@ it('registers a new patient and bills catalog rates, numbering the invoice per b
             ['test_item_id' => $cbc->id, 'quantity' => 2, 'rate' => 1],
             ['test_item_id' => $xray->id],
         ],
-        'referral' => ['doctor_id' => $doctor->id, 'remark' => 'Urgent'],
+        'referral' => ['doctor_id' => $doctor->id],
     ]);
 
     $response->assertCreated()
@@ -219,13 +219,18 @@ it('returns 422 VALIDATION_FAILED for an invalid bill', function (Closure $paylo
     'neither doctor nor self-referral' => [fn () => [
         'patient_id' => PatientMaster::factory()->create()->id,
         'items' => [['test_item_id' => TestItem::factory()->create()->id]],
-        'referral' => ['remark' => 'Walk-in'],
+        'referral' => ['is_self_referral' => false],
     ], 'referral.doctor_id'],
     'doctor on a self-referral' => [fn () => [
         'patient_id' => PatientMaster::factory()->create()->id,
         'items' => [['test_item_id' => TestItem::factory()->create()->id]],
         'referral' => ['is_self_referral' => true, 'doctor_id' => Doctor::factory()->create()->id],
     ], 'referral.doctor_id'],
+    'second doctor on a self-referral' => [fn () => [
+        'patient_id' => PatientMaster::factory()->create()->id,
+        'items' => [['test_item_id' => TestItem::factory()->create()->id]],
+        'referral' => ['is_self_referral' => true, 'second_doctor_id' => Doctor::factory()->create()->id],
+    ], 'referral.second_doctor_id'],
     'delivery before today' => [fn () => [
         'patient_id' => PatientMaster::factory()->create()->id,
         'items' => [['test_item_id' => TestItem::factory()->create()->id]],
@@ -358,7 +363,7 @@ it('saves a bill posted as multipart form data, the way the bill form sends it w
                 ['test_item_id' => (string) $lab->id, 'quantity' => '1'],
                 ['test_item_id' => (string) $bloodBank->id, 'quantity' => '1'],
             ],
-            'referral' => ['is_self_referral' => '1', 'remark' => ''],
+            'referral' => ['is_self_referral' => '1'],
             'patient_type' => 'general',
             'remarks' => '',
             'delivery_at' => now()->toIso8601String(),

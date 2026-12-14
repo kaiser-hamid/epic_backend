@@ -18,7 +18,7 @@ These facts limit how the features can be built. Phase 1 confirms them in detail
 |---|---|
 | Bill | `sh_billing`: invoice no, branch, `patient_master_id`, patient type, subtotal, discount, `amount`, `paid_amount` (a DB check keeps it `<= amount`), `payment_method` (cash / online), `payment_status` (paid / due / awaiting payment / partially paid / link expired), `status` (active / cancelled, with `cancelled_at`, `cancelled_by`, `cancellation_reason`), `remarks`, `delivery_at`. |
 | Bill lines | `sh_billing_items`: one row per test item per bill (`billing_id` + `test_item_id` unique). Rate, discount, rounding share, net, discount group, delivery status and time are snapshotted. The exam name is not: every reader takes `sh_test_items.name` through `test_item_id`. Since Order Update (2026-12-12) a line may carry a `proxy_name`, this bill's display name for the exam: screens and the API show it, bill prints and EPRS keep the catalog name. |
-| Referral | `sh_billing_referrals` (one per bill): `doctor_id` (first referral), `second_doctor_id`, `is_self_referral`, `remark`, `referred_by_staff_id` (the marketing / staff reference). |
+| Referral | `sh_billing_referrals` (one per bill): `doctor_id` (first referral), `second_doctor_id`, `is_self_referral`, `referred_by_staff_id` (the marketing / staff reference). |
 | Discount | `sh_billing_discounts` (one per bill): the policy snapshot, reference code and name, `approval_status`, requested and approved amounts, who decided and when. The cash in-charge approves pending discounts (`GET billing/discount-approvals`); `InvoiceDiscountRepricer` reprices the lines. |
 | Pricing | `InvoicePricer` → `InvoiceCalculator`: policy discount per line, payable floored to 10 taka, the cut-off shared over the exam lines. Save also checks the urgent delivery item and the vacuettes (needles and tubes) the exams need. |
 | Payments | Since Due Collection (2026-12-12) every amount received is a row of the payment ledger `sh_billing_payments` (initial cash or online link payment, due collections) or paid back (refunds, since Refund Only on 2026-12-13); `paid_amount` is received minus refunded. Cash is taken at save time and later through Due Collection, and refunds are paid in cash through Refund Only. Online bills are paid through EPRS: `RecordGatewayPayment` records the payment, Refresh Invoice asks EPRS, and `billing:sync-online-payments` runs every minute. |
@@ -190,7 +190,7 @@ For the Cash In-charge. The invoice-search workflow shows every exam line, and t
 The invoice-search workflow shows the current referral, and the user changes the **First Referral** (`doctor_id`) and the **Second Referral** (`second_doctor_id`), using the same doctor search as the bill form, including Add Doctor.
 
 - Nothing else on the bill changes.
-- **Built 2026-12-14:** self referral is editable here (the legacy "Self" button); the referral remark is not, and the marketing staff reference stays in Order Update (§3.1). One required change reason covers the save.
+- **Built 2026-12-14:** self referral is editable here (the legacy "Self" button); the marketing staff reference stays in Order Update (§3.1). One required change reason covers the save.
 
 ### 3.12 Money Receipt
 

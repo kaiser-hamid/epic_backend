@@ -14,7 +14,6 @@ return new class extends Migration
             $table->foreignId('doctor_id')->nullable()->constrained('sh_doctors');
             $table->foreignId('second_doctor_id')->nullable()->constrained('sh_doctors');
             $table->boolean('is_self_referral')->default(false);
-            $table->string('remark')->nullable();
             $table->foreignId('referred_by_staff_id')->nullable()->constrained('users');
             $table->timestampsTz();
         });

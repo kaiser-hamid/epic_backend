@@ -67,7 +67,6 @@ it('links a bill to its referring doctors and staff', function () {
     $referral = BillingReferral::factory()->create([
         'billing_id' => $billing->id,
         'second_doctor_id' => $secondDoctor->id,
-        'remark' => 'Urgent',
     ]);
 
     expect($billing->referral->is($referral))->toBeTrue()

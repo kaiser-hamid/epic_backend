@@ -13,7 +13,7 @@ use Modules\Shared\Billing\Database\Factories\BillingReferralFactory;
 use Modules\Shared\Doctor\Models\Doctor;
 
 #[Table('sh_billing_referrals')]
-#[Fillable(['billing_id', 'doctor_id', 'second_doctor_id', 'is_self_referral', 'remark', 'referred_by_staff_id'])]
+#[Fillable(['billing_id', 'doctor_id', 'second_doctor_id', 'is_self_referral', 'referred_by_staff_id'])]
 #[UseFactory(BillingReferralFactory::class)]
 final class BillingReferral extends Model
 {

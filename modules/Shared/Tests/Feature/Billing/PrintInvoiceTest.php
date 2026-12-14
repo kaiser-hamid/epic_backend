@@ -150,6 +150,15 @@ it('never labels the discount "Pending Approval" on the Customer Copy', function
     expect(view('billing::invoice', $renders[0])->render())->not->toContain('Pending Approval');
 });
 
+it('prints the bill\'s own remarks on its Remarks line', function () {
+    $renders = captureRenders();
+    $this->billing->update(['remarks' => 'Report by email']);
+
+    ($this->print)()->assertOk();
+
+    expect($renders[0]['header']['remarks'])->toBe('Report by email');
+});
+
 it('previews the bill without logging a print', function () {
     $renders = captureRenders();
 

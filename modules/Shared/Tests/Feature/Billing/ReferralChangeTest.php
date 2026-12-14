@@ -22,7 +22,7 @@ beforeEach(function () {
     $this->billing = Billing::factory()->create(['branch_id' => $this->branch->id]);
     $this->referral = BillingReferral::factory()->create([
         'billing_id' => $this->billing->id, 'doctor_id' => $this->karim->id, 'second_doctor_id' => null,
-        'is_self_referral' => false, 'remark' => 'Chamber 3',
+        'is_self_referral' => false,
     ]);
 });
 
@@ -35,7 +35,7 @@ function changeReferral(TestCase $test, array $payload, ?User $user = null): Tes
         ->putJson("/api/billing/invoices/{$test->billing->id}/referral", ['reason' => 'Wrong doctor picked', ...$payload]);
 }
 
-it('changes the referring and second doctor, keeping the remark, with one history row', function () {
+it('changes the referring and second doctor, with one history row', function () {
     $rahman = Doctor::factory()->create(['code' => 'DMD00002', 'name' => 'Dr. M. Rahman']);
     $second = Doctor::factory()->create();
 
@@ -43,7 +43,6 @@ it('changes the referring and second doctor, keeping the remark, with one histor
         ->assertOk()
         ->assertJsonPath('data.referral.doctor.name', 'Dr. M. Rahman')
         ->assertJsonPath('data.referral.second_doctor.id', $second->id)
-        ->assertJsonPath('data.referral.remark', 'Chamber 3')
         ->assertJsonPath('data.changes.0.kind', InvoiceChangeKind::ReferralChanged->value)
         ->assertJsonPath('data.changes.0.reason', 'Wrong doctor picked')
         ->assertJsonPath('data.changes.0.details.old.doctor.code', 'DMD00001')
@@ -59,6 +58,8 @@ it('changes the referring and second doctor, keeping the remark, with one histor
 it('applies the bill form\'s self-referral rules', function () {
     changeReferral($this, ['doctor_id' => $this->karim->id, 'is_self_referral' => true, 'second_doctor_id' => null])
         ->assertUnprocessable()->assertJsonValidationErrors('doctor_id');
+    changeReferral($this, ['doctor_id' => null, 'is_self_referral' => true, 'second_doctor_id' => Doctor::factory()->create()->id])
+        ->assertUnprocessable()->assertJsonValidationErrors('second_doctor_id');
     changeReferral($this, ['doctor_id' => null, 'is_self_referral' => false, 'second_doctor_id' => null])
         ->assertUnprocessable()->assertJsonValidationErrors('doctor_id');
     changeReferral($this, ['doctor_id' => $this->karim->id, 'is_self_referral' => false, 'second_doctor_id' => $this->karim->id])
