@@ -5,6 +5,8 @@ use Modules\Shared\Audit\Enums\AuditAction;
 use Modules\Shared\Audit\Models\AuditLog;
 use Modules\Shared\Auth\Models\User;
 use Modules\Shared\Billing\Enums\DiscountApproval;
+use Modules\Shared\Billing\Enums\DiscountApprovalStatus;
+use Modules\Shared\Billing\Enums\InvoiceChangeKind;
 use Modules\Shared\Billing\Enums\PatientType;
 use Modules\Shared\Billing\Models\Billing;
 use Modules\Shared\Billing\Models\DiscountPolicy;
@@ -123,17 +125,32 @@ it('lets only staff holding that discount\'s approval permission in the bill\'s 
     expect($billing->refresh()->discount->approval_status->value)->toBe('pending');
 });
 
-it('lists the branch\'s discounts the user may decide, pending by default', function () {
+it('lists the branch\'s bill discounts and Exam Adds the user may decide, newest first, pending by default', function () {
     $pending = billWithRequestedDiscount($this);
     $rejected = billWithRequestedDiscount($this);
     $rejected->discount->update(['approval_status' => 'rejected']);
     $vendor = billWithRequestedDiscount($this);
     $vendor->discount->update(['approval' => DiscountApproval::Vendor]);
-    $list = fn (string $query = '') => signInToBranch($this, $this->inCharge, $this->branch)->getJson('/api/billing/discount-approvals'.$query);
+    $examAdd = $pending->changes()->create([
+        'branch_id' => $this->branch->id, 'kind' => InvoiceChangeKind::ItemsAdded, 'created_by' => $this->cashier->id,
+        'approval_status' => DiscountApprovalStatus::Pending, 'requested_discount_amount' => 2500,
+        'details' => ['discount_name' => 'General Patient'],
+    ]);
+    $examAdd->update(['created_at' => now()->addMinute()]);
+    $examAddApprover = User::factory()->create();
+    grantInBranch($examAddApprover, $this->branch, SharedPermission::BillingItemAddApprove);
+    grantInBranch($this->inCharge, $this->branch, SharedPermission::BillingItemAddApprove);
+    $list = fn (string $query = '', ?User $user = null) => signInToBranch($this, $user ?? $this->inCharge, $this->branch)
+        ->getJson('/api/billing/discount-approvals'.$query);
 
-    expect($list()->assertOk()->json('data.*.id'))->toBe([$pending->id])
-        ->and($list()->json('data.0.allowed_actions'))->toBe(['print', 'approve_discount', 'reject_discount'])
-        ->and($list()->json('data.0.discount_limits'))->toBe(['base_amount' => 100000, 'max_amount' => 50000])
-        ->and($list('?filter[status]=rejected')->assertOk()->json('data.*.id'))->toBe([$rejected->id]);
+    expect($list()->assertOk()->json('data.*.key'))->toBe(["exam_add:{$examAdd->id}", "invoice_discount:{$pending->id}"])
+        ->and($list()->json('data.*.type_label'))->toBe(['Exam Add', 'Bill discount'])
+        ->and($list()->json('data.0.exam_add.invoice.discount_name'))->toBe('General Patient')
+        ->and($list()->json('data.1.invoice.allowed_actions'))->toBe(['print', 'approve_discount', 'reject_discount'])
+        ->and($list()->json('data.1.invoice.discount_limits'))->toBe(['base_amount' => 100000, 'max_amount' => 50000])
+        ->and($list()->json('meta.row_count'))->toBe(2)
+        ->and($list('?filter[status]=rejected')->assertOk()->json('data.*.key'))->toBe(["invoice_discount:{$rejected->id}"])
+        // Each kind only for staff who may decide it.
+        ->and($list(user: $examAddApprover)->assertOk()->json('data.*.key'))->toBe(["exam_add:{$examAdd->id}"]);
     $list('?filter[status]=not_required')->assertJsonValidationErrors('filter.status');
 });

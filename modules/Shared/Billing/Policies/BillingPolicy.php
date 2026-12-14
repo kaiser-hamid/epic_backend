@@ -146,10 +146,15 @@ final class BillingPolicy
     }
 
     /**
-     * Open the discount approval list: staff holding any approval permission in the session's branch.
+     * Open the Discount approvals list: staff holding any discount approval permission, or the Exam Add approval one,
+     * in the session's branch.
      */
     public function viewDiscountApprovals(User $user): bool
     {
+        if ($this->accessChecker->allows($user, SharedPermission::BillingItemAddApprove)) {
+            return true;
+        }
+
         foreach (DiscountApproval::cases() as $approval) {
             if ($this->accessChecker->allows($user, $approval->permission())) {
                 return true;

@@ -7,7 +7,7 @@ namespace Modules\Shared\Billing\Enums;
  * reference or exam display names changed (Order Update). `OrderCancelled`: the whole bill was cancelled (Order
  * Cancel); what was paid on it became refund due. `ItemsCancelled`: some lines were taken off and the bill repriced
  * (Post Order Exam Cancel); what was paid past the new payable became refund due. `ItemsAdded`: exams were added to
- * the bill at its discount (Post Order Exam Add), with any cash taken for them.
+ * the bill (Post Order Exam Add), with any cash taken for them.
  */
 enum InvoiceChangeKind: string
 {

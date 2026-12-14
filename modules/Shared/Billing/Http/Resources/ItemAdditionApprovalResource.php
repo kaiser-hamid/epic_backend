@@ -8,8 +8,8 @@ use Modules\Shared\Billing\Models\BillingChange;
 use Modules\Shared\Billing\Models\BillingItem;
 
 /**
- * One Exam Add on the approvals list: the bill (invoice no, patient, its discount and money), the exams it added with
- * their discount, what was asked and decided, and while pending the `limits` an approval may use (`base_amount` for a
+ * One Exam Add on the Discount approvals list: the bill (invoice no, patient, the policy the new exams were discounted
+ * at as `discount_name`, and its money), the exams it added with their discount, what was asked and decided, and while pending the `limits` an approval may use (`base_amount` for a
  * typed %, `max_amount`).
  *
  * @mixin BillingChange
@@ -34,7 +34,7 @@ final class ItemAdditionApprovalResource extends JsonResource
                     'patient_no' => $billing->patient->patient_no,
                     'phone' => $billing->patient->phone,
                 ],
-                'discount_name' => $billing->discount?->name,
+                'discount_name' => $this->details['discount_name'] ?? $billing->discount?->name,
                 'amount' => $billing->amount,
                 'paid_amount' => $billing->paid_amount,
                 'due_amount' => $billing->dueAmount(),

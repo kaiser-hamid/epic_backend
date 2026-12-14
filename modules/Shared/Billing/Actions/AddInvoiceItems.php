@@ -38,15 +38,15 @@ use Modules\Shared\Support\Exceptions\IdempotencyKeyMismatch;
 use Modules\Shared\Support\Exceptions\RequestInProgress;
 
 /**
- * Post Order Exam Add: puts exams on an issued bill at the bill's discount (`InvoiceItemAdditionPricer`) and takes the
- * cash paid for them.
+ * Post Order Exam Add: puts exams on an issued bill (`InvoiceItemAdditionPricer`) and takes the cash paid for them.
  *
  * - The new lines are marked with the change that added them (`added_in_change_id`); the existing lines are kept
  *   as they are, and the new lines take the cut that floors the bill to 10 taka.
  * - Needles and tubes come from Add Vacuette for the new exams only (`COLLECTION_ITEMS_MISMATCH` otherwise).
- * - On a bill whose discount policy needs approval, the new lines' discount is pending on the change
- *   (`approval_status`, `requested_discount_amount`) for the cash in-charge (Exam Add approvals); the totals already
- *   include it. Otherwise it is final.
+ * - On a bill whose discount policy needs no approval, the new lines take the bill's discount, final. On one that
+ *   needs approval they take General Patient's rates, and that discount is pending on the change (`approval_status`,
+ *   `requested_discount_amount`) for the cash in-charge (Discount approvals, type Exam Add); the totals already
+ *   include it. The change's `details.discount_name` names the policy the new lines were discounted at.
  * - `paid_amount` (cash) is at most the new due (`PAYMENT_EXCEEDS_DUE`) and is recorded as a `due_collection` payment
  *   linked to the change; a patient type that allows no due must pay it all (`DUE_NOT_ALLOWED`).
  * - Refused: a cancelled bill (`INVOICE_CANCELLED`), an online bill still waiting for its link payment
@@ -154,7 +154,7 @@ final class AddInvoiceItems
             'branch_id' => $billing->branch_id,
             'kind' => InvoiceChangeKind::ItemsAdded,
             'reason' => $this->clean($data->reason),
-            'details' => ['idempotency_key' => $data->idempotencyKey, 'old' => $oldValues],
+            'details' => ['idempotency_key' => $data->idempotencyKey, 'discount_name' => $priced->discountName, 'old' => $oldValues],
             'created_by' => $actor->id,
             'approval_status' => $priced->requiresApproval ? DiscountApprovalStatus::Pending : null,
             'requested_discount_amount' => $priced->requiresApproval ? $priced->requestedDiscountAmount : null,
@@ -182,7 +182,7 @@ final class AddInvoiceItems
         $discount?->update(['amount' => $bill->policyDiscountAmount]);
 
         $newValues = [...$this->amounts($billing), 'paid_now' => $data->paidAmount, 'added_items' => $added];
-        $change->update(['details' => ['idempotency_key' => $data->idempotencyKey, 'old' => $oldValues, 'new' => $newValues]]);
+        $change->update(['details' => [...$change->details, 'new' => $newValues]]);
 
         $this->auditLogger->record(
             AuditAction::InvoiceItemsAdded,

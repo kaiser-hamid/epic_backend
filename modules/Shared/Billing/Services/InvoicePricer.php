@@ -24,6 +24,9 @@ use Modules\Shared\TestCatalog\Models\TestItem;
  * is offered and the policy is an active one of it, then runs the calculator. Items may be of any test type. Items
  * are expected to exist and be active (validated on the request).
  *
+ * A General bill sent without a policy takes General Patient (`DiscountPolicy::GENERAL`), when it is active; other
+ * patient types must pick one of their own (checked on save, see `CreateInvoice`).
+ *
  * A custom policy takes the discount the cashier typed, as an amount or a % (`custom_discount_amount` or
  * `custom_discount_rate_bp`, one of them); the other is worked out here. Left out, the quote shows no discount yet
  * (saving requires it, see `CreateInvoice`). Other policies refuse a typed discount.
@@ -66,7 +69,7 @@ final class InvoicePricer
 
         $catalog = TestItem::query()->with('department')->findMany(array_column($items, 'testItemId'))->keyBy('id');
 
-        $discountPolicy = $discountPolicyId === null ? null : $this->discountPolicy($patientType, $discountPolicyId);
+        $discountPolicy = $discountPolicyId === null ? $this->defaultPolicy($patientType) : $this->discountPolicy($patientType, $discountPolicyId);
         $billedAt = now()->toImmutable();
 
         $testItems = [];
@@ -180,6 +183,14 @@ final class InvoicePricer
         }
 
         return $earliest;
+    }
+
+    /**
+     * The policy a bill sent without one takes: General Patient on a General bill, none otherwise.
+     */
+    private function defaultPolicy(PatientType $patientType): ?DiscountPolicy
+    {
+        return $patientType === PatientType::General ? DiscountPolicy::general() : null;
     }
 
     /**

@@ -12,6 +12,7 @@ use Modules\Shared\Billing\Data\PricedItemAddition;
 use Modules\Shared\Billing\Models\Billing;
 use Modules\Shared\Billing\Models\BillingDiscount;
 use Modules\Shared\Billing\Models\BillingItem;
+use Modules\Shared\Billing\Models\DiscountPolicy;
 use Modules\Shared\TestCatalog\Enums\TestItemKind;
 use Modules\Shared\TestCatalog\Enums\TestType;
 use Modules\Shared\TestCatalog\Models\TestItem;
@@ -20,14 +21,17 @@ use Modules\Shared\TestCatalog\Models\TestItem;
  * Prices exams added to an issued bill (Post Order Exam Add), for both the quote and the save, so they agree.
  *
  * - New lines are billed at today's catalog rate and timed from now (normal or urgent hours).
- * - They take the bill's discount: a group-rate policy's rates as snapshotted on the bill (or the item's own rate), a
- *   custom discount's percent (the typed %, else the share the typed amount was of the tests it reached). A bill
- *   without a discount adds them at full price. Needles, tubes and the urgent delivery item are never discounted.
+ * - On a bill whose policy needs no approval they take the bill's discount: a group-rate policy's rates as
+ *   snapshotted on the bill (or the item's own rate), a custom discount's percent (the typed %, else the share the
+ *   typed amount was of the tests it reached). That is final.
+ * - On a bill whose policy needs approval they take General Patient's rates as they are now
+ *   (`DiscountPolicy::general()`), and that discount waits for the cash in-charge (`requiresApproval`); the totals
+ *   already include it, as a new bill's pending discount does. A bill without a policy (billed before every bill had
+ *   one) takes General Patient's rates too, final. Without an active General Patient they are added at full price.
+ * - Needles, tubes and the urgent delivery item are never discounted.
  * - The bill's active lines are kept exactly as they are; the new lines take the cut that floors the whole bill to
  *   10 taka, so nothing the bill already gave is taken back (a bill billed at 570 tk for 575, plus a 125 tk exam, is
  *   690 tk, not 700).
- * - The new lines' discount needs approval when the bill's policy does (`requiresApproval`); the totals already
- *   include it, as a new bill's pending discount does.
  * - The urgent rule is checked over the whole bill.
  *
  * Refused (validation): a test or service already active on the bill, one listed twice, and an item whose module opens
@@ -59,6 +63,8 @@ final class InvoiceItemAdditionPricer
         $catalog = TestItem::query()->with('department')->findMany(array_column($items, 'testItemId'))->keyBy('id');
         $billedAt = now()->toImmutable();
         $discount = $billing->discount;
+        $general = $discount === null || $discount->approval !== null ? DiscountPolicy::general() : null;
+        $generalRates = $general?->rates();
 
         $testItems = [];
         $newLines = [];
@@ -87,7 +93,7 @@ final class InvoiceItemAdditionPricer
                 discountNotAllowed: $testItem->discount_not_allowed,
             );
             $newLines[] = $line;
-            $shares[] = $this->share($discount, $line, $billing);
+            $shares[] = $generalRates === null ? $this->share($discount, $line, $billing) : $this->calculator->percentOf($line->amount(), $line->policyRateBp($generalRates));
         }
 
         $existingNet = array_sum(array_map(fn (BillingItem $item): int => $item->net_amount, $existing));
@@ -102,13 +108,14 @@ final class InvoiceItemAdditionPricer
             addedTotals: $this->calculator->withPolicyDiscounts($newLines, $shares, $existingNet),
             requestedDiscountAmount: $requested,
             requiresApproval: $discount?->approval !== null && $requested > 0,
+            discountName: $general === null ? $discount?->name : $general->name,
             urgentDeliveryMismatch: $this->urgentDeliveryRule->mismatch($urgentLines),
             billedAt: $billedAt,
         );
     }
 
     /**
-     * The new line's policy discount at the bill's discount.
+     * The new line's policy discount at the bill's own discount (one that needs no approval).
      */
     private function share(?BillingDiscount $discount, BillLineInput $line, Billing $billing): int
     {

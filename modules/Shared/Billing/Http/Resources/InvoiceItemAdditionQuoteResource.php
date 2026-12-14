@@ -10,7 +10,8 @@ use Modules\Shared\Billing\Exceptions\UrgentDeliveryMismatch;
 
 /**
  * An Exam Add quote: each new line as it would be billed (`items`, in the order sent), their totals (`added`), the
- * bill after the add (`bill`, with what is due then), whether the new lines' discount waits for approval, whether the
+ * bill after the add (`bill`, with what is due then), the policy the new lines are discounted at (`discount_name`:
+ * the bill's own, or General Patient when the bill's needs approval), whether that discount waits for approval, whether the
  * patient type allows a due, and what saving would refuse (`warnings`).
  *
  * @property PricedItemAddition $resource
@@ -27,7 +28,7 @@ final class InvoiceItemAdditionQuoteResource extends JsonResource
         $bill = $priced->billAmounts();
 
         return [
-            'discount_name' => $billing->discount?->name,
+            'discount_name' => $priced->discountName,
             'requires_approval' => $priced->requiresApproval,
             'allows_due' => $billing->patient_type->allowsDue(),
             'added' => $priced->addedAmounts(),

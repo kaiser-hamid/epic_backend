@@ -517,6 +517,22 @@ it('discounts each line at the policy\'s rate for its discount group and keeps a
         ->toBe(['name' => 'General Patient', 'rates' => ['pathology_regular' => 2500, 'imaging' => 1000], 'amount' => 44075]);
 });
 
+it('gives a General bill sent without a policy General Patient, and makes other types that offer one pick it', function () {
+    DiscountPolicy::factory()->percents(['pathology_regular' => 25])->create(['code' => DiscountPolicy::GENERAL, 'name' => 'General Patient']);
+    DiscountPolicy::factory()->ofType(PatientType::Doctor)->percent(50)->create();
+    $bill = fn (array $fields) => createInvoice($this, [
+        'patient_id' => PatientMaster::factory()->create()->id,
+        'items' => [['test_item_id' => TestItem::factory()->create(['rate' => 40000])->id]],
+        'referral' => ['is_self_referral' => true],
+        ...$fields,
+    ]);
+
+    $bill([])->assertCreated()->assertJsonPath('data.discount.name', 'General Patient')->assertJsonPath('data.amount', 30000);
+    $bill(['patient_type' => 'doctor'])->assertUnprocessable()->assertJsonValidationErrors('discount_policy_id');
+    // A type offering no active policy is billed without a discount.
+    $bill(['patient_type' => 'vendor'])->assertCreated()->assertJsonPath('data.discount', null);
+});
+
 it('refuses a discount policy of another patient type, or an inactive one', function (Closure $policy) {
     createInvoice($this, [
         'patient_id' => PatientMaster::factory()->create()->id,

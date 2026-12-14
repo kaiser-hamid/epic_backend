@@ -21,6 +21,9 @@ use Modules\Shared\Billing\Enums\PatientType;
  *
  * A custom policy (`is_custom`) has no group rates: the discount is typed on the bill. `reference_type` makes the bill
  * name the record it is given for (`DiscountReferenceType`); `approval` makes its discount wait for the cash in-charge.
+ *
+ * General Patient (`GENERAL`) is the default: a General bill sent without a policy takes it, and exams added later to
+ * a bill whose policy needs approval are discounted at its rates while that discount waits for the cash in-charge.
  */
 #[Table('sh_discount_policies')]
 #[Fillable([
@@ -33,6 +36,17 @@ final class DiscountPolicy extends Model
 {
     /** @use HasFactory<DiscountPolicyFactory> */
     use HasFactory, SoftDeletes;
+
+    /** The General Patient policy's code. */
+    public const string GENERAL = 'GENERAL';
+
+    /**
+     * The General Patient policy, when it is active.
+     */
+    public static function general(): ?self
+    {
+        return self::query()->where('code', self::GENERAL)->where('is_active', true)->first();
+    }
 
     /**
      * @return array<string, string>

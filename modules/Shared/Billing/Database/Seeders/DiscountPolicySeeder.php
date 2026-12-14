@@ -49,7 +49,7 @@ final class DiscountPolicySeeder extends Seeder
      * @var list<array{0: int, 1: string, 2: string, 3: PatientType, 4: list<int>|null, 5?: array{custom?: bool, reference?: DiscountReferenceType, approval?: DiscountApproval, active?: bool}}>
      */
     private const array POLICIES = [
-        [0, 'GENERAL', 'General Patient', PatientType::General, [25, 25, 25, 25, 0, 0, 0, 0, 0]],
+        [0, DiscountPolicy::GENERAL, 'General Patient', PatientType::General, [25, 25, 25, 25, 0, 0, 0, 0, 0]],
         [1, 'DIRECTOR_FAMILY', 'Director & Family', PatientType::Director, [100, 100, 100, 100, 100, 100, 100, 100, 100],
             ['reference' => DiscountReferenceType::DirectorShareholder]],
         [2, 'SHAREHOLDER_FAMILY', 'Shareholder & Family', PatientType::Director, [70, 70, 35, 35, 0, 0, 0, 0, 0],

@@ -35,6 +35,8 @@ beforeEach(function () {
         SharedPermission::BillingView, SharedPermission::BillingItemAdd, SharedPermission::BillingItemAddApprove,
         SharedPermission::BillingDiscountApproveStaff,
     );
+    // Exams added to a bill whose policy needs approval are discounted at its rates, pending.
+    DiscountPolicy::factory()->percents(['pathology_regular' => 25])->create(['code' => DiscountPolicy::GENERAL, 'name' => 'General Patient']);
 });
 
 /**
@@ -151,22 +153,31 @@ it('floors the bill to 10 taka down with the new lines, never taking back what t
         ->and(BillingItem::query()->where('test_item_id', $exam->id)->value('net_amount'))->toBe(12000);
 });
 
-it('leaves the new lines\' discount to the cash in-charge when the bill\'s policy needs approval, each add decided on its own', function () {
+it('discounts exams added to a bill whose policy needs approval at General Patient\'s rates, pending, each add decided on its own', function () {
     [$billing, $oldExam] = billOfOneExam($this, 45000, [
         'approval' => DiscountApproval::Staff, 'approval_status' => DiscountApprovalStatus::Approved, 'requested_amount' => 5000,
     ]);
-    $first = TestItem::factory()->create(['rate' => 30000]);
+    $first = TestItem::factory()->create(['rate' => 40000]);
     $second = TestItem::factory()->create(['rate' => 20000]);
 
+    signInToBranch($this, $this->cashier, $this->branch)
+        ->postJson("/api/billing/invoices/{$billing->id}/items/quote", ['items' => [['test_item_id' => $first->id]]])
+        ->assertOk()
+        ->assertJsonPath('data.discount_name', 'General Patient')
+        ->assertJsonPath('data.requires_approval', true)
+        ->assertJsonPath('data.items.0.discount_amount', 10000);
     addItems($this, $billing, [['test_item_id' => $first->id]])->assertOk()->assertJsonPath('data.changes.0.approval.status', 'pending');
     $response = addItems($this, $billing, [['test_item_id' => $second->id]])
         ->assertOk()
-        ->assertJsonPath('data.changes.0.approval.requested_amount', 2000)
+        ->assertJsonPath('data.changes.0.approval.requested_amount', 5000)
         ->assertJsonPath('data.amount', 90000);
     [$secondAdd, $firstAdd] = [$response->json('data.changes.0.id'), $response->json('data.changes.1.id')];
 
-    signInToBranch($this, $this->inCharge, $this->branch)->getJson('/api/billing/item-addition-approvals')
-        ->assertOk()->assertJsonCount(2, 'data')->assertJsonPath('data.1.limits.base_amount', 30000);
+    signInToBranch($this, $this->inCharge, $this->branch)->getJson('/api/billing/discount-approvals')
+        ->assertOk()
+        ->assertJsonPath('data.*.type', ['exam_add', 'exam_add'])
+        ->assertJsonPath('data.1.exam_add.invoice.discount_name', 'General Patient')
+        ->assertJsonPath('data.1.exam_add.limits.base_amount', 40000);
 
     // Exam Cancel waits until every discount on the bill is decided.
     grantInBranch($this->inCharge, $this->branch, SharedPermission::BillingItemCancel);
@@ -176,10 +187,10 @@ it('leaves the new lines\' discount to the cash in-charge when the bill\'s polic
 
     signInToBranch($this, $this->inCharge, $this->branch)
         ->postJson("/api/billing/invoices/{$billing->id}/changes/{$firstAdd}/approve", ['amount' => 1000])
-        ->assertOk()->assertJsonPath('data.amount', 92000);
+        ->assertOk()->assertJsonPath('data.amount', 99000);
     signInToBranch($this, $this->inCharge, $this->branch)
         ->postJson("/api/billing/invoices/{$billing->id}/changes/{$secondAdd}/reject", ['remark' => 'Not a staff test'])
-        ->assertOk()->assertJsonPath('data.amount', 94000)->assertJsonPath('data.due_amount', 49000);
+        ->assertOk()->assertJsonPath('data.amount', 104000)->assertJsonPath('data.due_amount', 59000);
     signInToBranch($this, $this->inCharge, $this->branch)
         ->postJson("/api/billing/invoices/{$billing->id}/changes/{$secondAdd}/approve")
         ->assertConflict()->assertJsonPath('code', 'DISCOUNT_ALREADY_DECIDED');
@@ -194,16 +205,25 @@ it('keeps an add\'s discount when the bill\'s own pending discount is decided', 
     [$billing, $oldExam] = billOfOneExam($this, 0, [
         'approval' => DiscountApproval::Staff, 'approval_status' => DiscountApprovalStatus::Pending, 'requested_amount' => 5000,
     ]);
-    $exam = TestItem::factory()->create(['rate' => 30000]);
+    $exam = TestItem::factory()->create(['rate' => 40000]);
 
-    addItems($this, $billing, [['test_item_id' => $exam->id]])->assertOk()->assertJsonPath('data.amount', 72000);
+    addItems($this, $billing, [['test_item_id' => $exam->id]])->assertOk()->assertJsonPath('data.amount', 75000);
 
     signInToBranch($this, $this->inCharge, $this->branch)
         ->postJson("/api/billing/invoices/{$billing->id}/discount/reject", ['remark' => 'No staff discount'])
-        ->assertOk()->assertJsonPath('data.amount', 77000);
+        ->assertOk()->assertJsonPath('data.amount', 80000);
 
     expect($oldExam->refresh()->discount_amount)->toBe(0)
-        ->and(BillingItem::query()->where('test_item_id', $exam->id)->value('discount_amount'))->toBe(3000);
+        ->and(BillingItem::query()->where('test_item_id', $exam->id)->value('discount_amount'))->toBe(10000);
+});
+
+it('discounts exams added to a bill without a policy at General Patient\'s rates, final', function () {
+    [$billing] = billOfOneExam($this, 45000);
+    BillingDiscount::query()->where('billing_id', $billing->id)->delete();
+    $exam = TestItem::factory()->create(['rate' => 40000]);
+
+    addItems($this, $billing, [['test_item_id' => $exam->id]])
+        ->assertOk()->assertJsonPath('data.amount', 75000)->assertJsonPath('data.changes.0.approval', null);
 });
 
 it('re-adds a cancelled exam, but refuses one already on the bill, a record-opening item and a missing vacuette', function () {
@@ -247,5 +267,5 @@ it('needs the Exam Add permission to add, and the approve permission to list and
     grantInBranch($viewer, $this->branch, SharedPermission::BillingView);
 
     addItems($this, $billing, [['test_item_id' => TestItem::factory()->create()->id]], user: $viewer)->assertForbidden();
-    signInToBranch($this, $this->cashier, $this->branch)->getJson('/api/billing/item-addition-approvals')->assertForbidden();
+    signInToBranch($this, $this->cashier, $this->branch)->getJson('/api/billing/discount-approvals')->assertForbidden();
 });

@@ -24,6 +24,7 @@ use Modules\Shared\Billing\Data\PricedLine;
 use Modules\Shared\Billing\Enums\BillingPaymentKind;
 use Modules\Shared\Billing\Enums\BillingStatus;
 use Modules\Shared\Billing\Enums\DiscountApprovalStatus;
+use Modules\Shared\Billing\Enums\PatientType;
 use Modules\Shared\Billing\Enums\PaymentMethod;
 use Modules\Shared\Billing\Enums\PaymentStatus;
 use Modules\Shared\Billing\Events\OnlineInvoiceIssued;
@@ -38,6 +39,7 @@ use Modules\Shared\Billing\Exceptions\PaidAmountExceedsPayable;
 use Modules\Shared\Billing\Exceptions\PatientTypeInactive;
 use Modules\Shared\Billing\Exceptions\UrgentDeliveryMismatch;
 use Modules\Shared\Billing\Models\Billing;
+use Modules\Shared\Billing\Models\DiscountPolicy;
 use Modules\Shared\Billing\Queries\ShowInvoice;
 use Modules\Shared\Billing\Services\CollectionItemsResolver;
 use Modules\Shared\Billing\Services\DiscountReferenceDirectory;
@@ -60,8 +62,9 @@ use Throwable;
 /**
  * Bills tests to a patient in the session's branch, registering the patient first when they are new.
  *
- * - The bill is raised under an offered patient type with that type's fields, and may apply one of the type's
- *   discount policies. A type that allows no due (Corporate) must be paid in full. A custom policy needs the typed
+ * - The bill is raised under an offered patient type with that type's fields, and applies one of the type's
+ *   discount policies: a General bill sent without one takes General Patient; any other type offering an active policy
+ *   must pick one (`discount_policy_id`); a type offering none is billed without a discount. A type that allows no due (Corporate) must be paid in full. A custom policy needs the typed
  *   discount; a policy with a reference type needs an active record of it (a staff account, lab, special doctor or
  *   ward), linked to the bill polymorphically (`discount_reference`) with its code and name snapshotted. A policy needing
  *   approval saves its discount as pending: the cash in-charge decides it later (`ApproveInvoiceDiscount`,
@@ -174,6 +177,10 @@ final class CreateInvoice
         );
 
         $this->ensureCollectionItems($data, $priced);
+
+        if ($priced->discountPolicy === null && $this->offersDiscount($data->patientType)) {
+            throw ValidationException::withMessages(['discount_policy_id' => 'Select a discount.']);
+        }
 
         if ($priced->discountPolicy?->is_custom && $priced->customDiscount === null) {
             throw ValidationException::withMessages(['custom_discount_amount' => 'Enter the discount amount or percent.']);
@@ -473,6 +480,14 @@ final class CreateInvoice
                 'payment_method' => 'Online payment texts a payment link to the patient; enter the patient\'s phone number.',
             ]);
         }
+    }
+
+    /**
+     * Whether the patient type offers an active discount policy, which the bill must then apply.
+     */
+    private function offersDiscount(PatientType $patientType): bool
+    {
+        return DiscountPolicy::query()->where('patient_type', $patientType)->where('is_active', true)->exists();
     }
 
     /**

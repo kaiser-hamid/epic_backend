@@ -8,9 +8,9 @@ use Modules\Shared\Billing\Models\BillingItem;
 use Modules\Shared\TestCatalog\Models\TestItem;
 
 /**
- * Exams to add to an issued bill, priced at the bill's discount (`InvoiceItemAdditionPricer`). `addedTotals` covers
- * the new lines only; the bill's active lines are kept as they are, so the bill after the add is their sums plus
- * `addedTotals`.
+ * Exams to add to an issued bill, priced by `InvoiceItemAdditionPricer`. `addedTotals` covers the new lines only;
+ * the bill's active lines are kept as they are, so the bill after the add is their sums plus `addedTotals`.
+ * `discountName` is the policy the new lines were discounted at: the bill's own, or General Patient.
  */
 final readonly class PricedItemAddition
 {
@@ -29,6 +29,7 @@ final readonly class PricedItemAddition
         public InvoiceTotals $addedTotals,
         public int $requestedDiscountAmount,
         public bool $requiresApproval,
+        public ?string $discountName,
         public ?string $urgentDeliveryMismatch,
         public CarbonImmutable $billedAt,
     ) {}
