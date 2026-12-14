@@ -190,7 +190,7 @@ For the Cash In-charge. The invoice-search workflow shows every exam line, and t
 The invoice-search workflow shows the current referral, and the user changes the **First Referral** (`doctor_id`) and the **Second Referral** (`second_doctor_id`), using the same doctor search as the bill form, including Add Doctor.
 
 - Nothing else on the bill changes.
-- [confirm] whether self-referral and the referral remark are editable here too, and whether the marketing staff reference belongs here or only in Order Update (§3.1).
+- **Built 2026-12-14:** self referral is editable here (the legacy "Self" button); the referral remark is not, and the marketing staff reference stays in Order Update (§3.1). One required change reason covers the save.
 
 ### 3.12 Money Receipt
 

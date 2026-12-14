@@ -40,6 +40,7 @@ enum AuditAction: string
     case InvoiceDiscountRejected = 'billing.invoice_discount_rejected';
     /** Post Order Discount: the extra discount on top of the bill's policy was set. */
     case InvoiceDiscountChanged = 'billing.invoice_discount_changed';
+    case InvoiceReferralChanged = 'billing.invoice_referral_changed';
     /** Order Update: remarks, the marketing staff reference or proxy exam names changed. */
     case InvoiceUpdated = 'billing.invoice_updated';
     case InvoiceDueCollected = 'billing.due_collected';

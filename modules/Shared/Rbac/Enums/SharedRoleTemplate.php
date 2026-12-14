@@ -39,7 +39,7 @@ enum SharedRoleTemplate: string implements RoleTemplateDefinition
         return match ($this) {
             self::Cashier => [
                 SharedPermission::BillingView, SharedPermission::BillingCreate, SharedPermission::BillingPrint, SharedPermission::BillingDueCollect, SharedPermission::BillingRefund,
-                SharedPermission::BillingRefundDueView, SharedPermission::BillingRefundDoneView, SharedPermission::BillingItemAdd,
+                SharedPermission::BillingRefundDueView, SharedPermission::BillingRefundDoneView, SharedPermission::BillingItemAdd, SharedPermission::BillingReferralChange,
                 SharedPermission::PatientView, SharedPermission::PatientCreate,
             ],
             self::CashInCharge => [
@@ -48,6 +48,7 @@ enum SharedRoleTemplate: string implements RoleTemplateDefinition
                 SharedPermission::BillingUpdate, SharedPermission::BillingDueCollect, SharedPermission::BillingRefund, SharedPermission::BillingRefundDueView,
                 SharedPermission::BillingRefundDoneView, SharedPermission::BillingCancel, SharedPermission::BillingItemCancel,
                 SharedPermission::BillingItemAdd, SharedPermission::BillingItemAddApprove, SharedPermission::BillingDiscountChange,
+                SharedPermission::BillingReferralChange,
             ],
             self::BillingViewer => [SharedPermission::BillingView],
             self::UserAdmin => [

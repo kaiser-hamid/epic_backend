@@ -118,6 +118,14 @@ final class BillingPolicy
     }
 
     /**
+     * Post Order Referral Change: staff granted `sh.billing.referral.change` in the bill's branch.
+     */
+    public function changeReferral(User $user, Billing $billing): bool
+    {
+        return $this->accessChecker->allowsOnRecord($user, SharedPermission::BillingReferralChange, $billing->branch_id);
+    }
+
+    /**
      * Due Collection: staff granted `sh.billing.due.collect` in the bill's branch. How much may be taken is the
      * Action's rule.
      */

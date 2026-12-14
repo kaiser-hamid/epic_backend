@@ -8,7 +8,8 @@ namespace Modules\Shared\Billing\Enums;
  * Cancel); what was paid on it became refund due. `ItemsCancelled`: some lines were taken off and the bill repriced
  * (Post Order Exam Cancel); what was paid past the new payable became refund due. `ItemsAdded`: exams were added to
  * the bill (Post Order Exam Add), with any cash taken for them. `DiscountChanged`: the cash in-charge set the extra
- * discount given on top of the bill's policy (Post Order Discount).
+ * discount given on top of the bill's policy (Post Order Discount). `ReferralChanged`: its referring doctor (or self
+ * referral) or second doctor changed (Post Order Referral Change).
  */
 enum InvoiceChangeKind: string
 {
@@ -17,6 +18,7 @@ enum InvoiceChangeKind: string
     case ItemsCancelled = 'items_cancelled';
     case ItemsAdded = 'items_added';
     case DiscountChanged = 'discount_changed';
+    case ReferralChanged = 'referral_changed';
 
     public function label(): string
     {
@@ -26,6 +28,7 @@ enum InvoiceChangeKind: string
             self::ItemsCancelled => 'Exams cancelled',
             self::ItemsAdded => 'Exams added',
             self::DiscountChanged => 'Discount changed',
+            self::ReferralChanged => 'Referral changed',
         };
     }
 }

@@ -26,6 +26,7 @@ enum SharedPermission: string implements PermissionDefinition
     case BillingItemAdd = 'sh.billing.item.add';
     case BillingItemAddApprove = 'sh.billing.item.add.approve';
     case BillingDiscountChange = 'sh.billing.discount.change';
+    case BillingReferralChange = 'sh.billing.referral.change';
     case BillingUpdate = 'sh.billing.update';
     case BillingDueCollect = 'sh.billing.due.collect';
     case BillingRefund = 'sh.billing.refund';
@@ -93,7 +94,7 @@ enum SharedPermission: string implements PermissionDefinition
     private function isBilling(): bool
     {
         return match ($this) {
-            self::PatientView, self::PatientCreate, self::BillingView, self::BillingCreate, self::BillingPrint, self::BillingCancel, self::BillingItemCancel, self::BillingItemAdd, self::BillingItemAddApprove, self::BillingDiscountChange, self::DoctorCreate,
+            self::PatientView, self::PatientCreate, self::BillingView, self::BillingCreate, self::BillingPrint, self::BillingCancel, self::BillingItemCancel, self::BillingItemAdd, self::BillingItemAddApprove, self::BillingDiscountChange, self::BillingReferralChange, self::DoctorCreate,
             self::BillingUpdate, self::BillingDueCollect, self::BillingRefund, self::BillingRefundDueView, self::BillingRefundDoneView, self::BillingDiscountApproveStaff, self::BillingDiscountApproveSisterConcern, self::BillingDiscountApproveVendor,
             self::BillingDiscountApproveRequested => true,
             default => false,
@@ -128,7 +129,7 @@ enum SharedPermission: string implements PermissionDefinition
             self::RoleView, self::RoleManage => 'Roles',
             self::PatientView, self::PatientCreate => 'Patients',
             self::BillingView, self::BillingCreate, self::BillingPrint => 'Billing',
-            self::BillingUpdate, self::BillingDueCollect, self::BillingRefund, self::BillingRefundDueView, self::BillingRefundDoneView, self::BillingCancel, self::BillingItemCancel, self::BillingItemAdd, self::BillingItemAddApprove, self::BillingDiscountChange => 'Post-order changes',
+            self::BillingUpdate, self::BillingDueCollect, self::BillingRefund, self::BillingRefundDueView, self::BillingRefundDoneView, self::BillingCancel, self::BillingItemCancel, self::BillingItemAdd, self::BillingItemAddApprove, self::BillingDiscountChange, self::BillingReferralChange => 'Post-order changes',
             self::BillingDiscountApproveStaff, self::BillingDiscountApproveSisterConcern, self::BillingDiscountApproveVendor,
             self::BillingDiscountApproveRequested => 'Discount approval',
             self::DoctorCreate => 'Doctors',
@@ -167,6 +168,7 @@ enum SharedPermission: string implements PermissionDefinition
             self::BillingRefund => 'Refund Only: pay back an invoice\'s refund due in cash at the counter (a reason is required)',
             self::BillingRefundDueView => 'Refunded list, Refund due tab: view the branch\'s invoices owing the patient money back',
             self::BillingRefundDoneView => 'Refunded list, Refunded tab: view the branch\'s invoices with a refund paid',
+            self::BillingReferralChange => 'Referral Change: change an invoice\'s referring doctor (or self referral) and second doctor, with a reason',
             self::BillingUpdate => 'Order Update: change an invoice\'s remarks, marketing staff reference and exam display (proxy) names',
             self::DoctorCreate => 'Add referring doctors (anyone who creates bills may also add one from the bill)',
             self::SmsLogView => 'View the branch\'s SMS log (sent and failed texts)',

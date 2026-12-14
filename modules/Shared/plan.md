@@ -15,7 +15,8 @@ Source: `brief.md` (scope, 2026-12-12), the legacy screenshots in `docs/billing/
 | 2.5 Post Order Exam Cancel | **Done** 2026-12-13 |
 | 2.7 Post Order Exam Add | **Done** 2026-12-13 (`task.md`) |
 | 2.3 Post Order Discount | **Done** 2026-12-14 (`task.md`) |
-| 2.8, 2.9 Referral Change, Patient Demography | Designed, not started |
+| 2.8 Referral Change | **Done** 2026-12-14 (`task.md`) |
+| 2.9 Patient Demography | Designed, not started |
 | 3. Money Receipt via the invoice list | Designed, not started |
 | 4. Reports | Outlined; columns wait for the legacy report screenshots |
 | 5. B2B (Due Collection B2B, Corporate Due Collection, Discount Only B2B) | Deferred until discussed |
@@ -143,11 +144,10 @@ Built piece by piece with the first feature that needs it.
 - Tests: pricing at the bill's rates, or General's when the bill's policy needs approval; needles and tubes for the new exams only; General → applied; other → pending, then approve / changed / reject; an add on a bill whose discount is pending leaves each decision to its own lines; paid amount; print copies.
 - Built 2026-12-13 (`task.md`). Differences from the design above: the reason is **optional**; whether the new lines' discount waits is decided by the bill's policy (pending when it needs approval, so General is applied); a custom discount typed as an amount gives the new lines the share it was of the bill's own tests; the approvals are `POST billing/invoices/{id}/changes/{change}/approve` and `/reject`; the screen is laid out like Order Update with an "Amt after discount" column and the bill's lines on the right; payment is cash only (Online shown disabled). Exam Cancel also waits for a pending add's discount. The partial unique index and `sh_billing_payments.billing_change_id` came with it.
 
-### 2.8 Post Order Referral Change [§3.11]
+### 2.8 Post Order Referral Change [§3.11] (done 2026-12-14)
 
-- `PUT billing/invoices/{id}/referral` (`sh.billing.referral.change`): `doctor_id`, `second_doctor_id`, `is_self_referral`, and a required `reason` (the legacy "Change Reason"). Same rules as the bill form (`InvoiceReferralData`), with Add Doctor.
-- The staff reference and the referral remark aren't on this form. Change row `referral_changed` and audit. Blood Bank reads the doctor live through `InvoiceSummary`.
-- Tests: change and history; self-referral rules; cancelled refused.
+- `PUT billing/invoices/{id}/referral` (`sh.billing.referral.change`, Cashier and Cash in-charge templates): `doctor_id`, `second_doctor_id`, `is_self_referral`, and a required `reason` (the legacy "Change Reason"). Same rules as the bill form, with Add Doctor (`DoctorPolicy::create` also allows the permission). A doctor newly put on the bill must be active; the bill's own may stay after being deactivated.
+- The staff reference and the referral remark aren't on this form. A save that changes nothing writes nothing; otherwise one change row `referral_changed` (doctors' code and name before and after) and one audit entry. No price change, so no print and no online-payment or pending-discount refusal; only a cancelled bill is refused. Blood Bank reads the doctor live through `InvoiceSummary`.
 
 ### 2.9 Patient Demography Modification [§3.13]
 

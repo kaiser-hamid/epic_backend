@@ -14,12 +14,13 @@ final class DoctorPolicy
     public function __construct(private readonly AccessChecker $accessChecker) {}
 
     /**
-     * Doctor administrators, and the counter staff who bill (a referring doctor missing from the list is added
-     * from the bill).
+     * Doctor administrators, and the counter staff who bill or change a bill's referral (a referring doctor missing
+     * from the list is added from the form).
      */
     public function create(User $user): bool
     {
         return $this->accessChecker->allows($user, SharedPermission::DoctorCreate)
-            || $this->accessChecker->allows($user, SharedPermission::BillingCreate);
+            || $this->accessChecker->allows($user, SharedPermission::BillingCreate)
+            || $this->accessChecker->allows($user, SharedPermission::BillingReferralChange);
     }
 }

@@ -18,6 +18,7 @@ use Modules\Shared\Billing\Http\Controllers\InvoiceDueController;
 use Modules\Shared\Billing\Http\Controllers\InvoiceItemAdditionController;
 use Modules\Shared\Billing\Http\Controllers\InvoiceItemCancellationController;
 use Modules\Shared\Billing\Http\Controllers\InvoicePaymentController;
+use Modules\Shared\Billing\Http\Controllers\InvoiceReferralController;
 use Modules\Shared\Billing\Http\Controllers\InvoiceRefundController;
 use Modules\Shared\Billing\Http\Controllers\InvoiceUpdateController;
 use Modules\Shared\Billing\Http\Controllers\ItemAdditionApprovalController;
@@ -137,6 +138,7 @@ Route::prefix('billing')->name('billing.')->middleware(['erp.auth', 'erp.passwor
     Route::get('invoices/find', [InvoiceController::class, 'find'])->middleware('can:sh.billing.view')->name('invoices.find');
     Route::get('invoices/{billing}', [InvoiceController::class, 'show'])->middleware('can:view,billing')->name('invoices.show');
     Route::patch('invoices/{billing}', [InvoiceUpdateController::class, 'update'])->middleware(['can:update,billing', 'throttle:billing-update'])->name('invoices.update');
+    Route::put('invoices/{billing}/referral', [InvoiceReferralController::class, 'update'])->middleware(['can:changeReferral,billing', 'throttle:billing-update'])->name('invoices.referral.update');
     Route::get('invoices/{billing}/preview', [InvoiceController::class, 'preview'])->middleware('can:view,billing')->name('invoices.preview');
     Route::get('invoices/{billing}/preview/customer-copy', [InvoiceController::class, 'previewCustomerCopy'])->middleware('can:viewCustomerCopy,billing')->name('invoices.preview.customer-copy');
     Route::get('invoices/{billing}/prescription', [InvoiceController::class, 'prescription'])->middleware('can:view,billing')->name('invoices.prescription');
