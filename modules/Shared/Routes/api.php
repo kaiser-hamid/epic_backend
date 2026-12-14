@@ -104,6 +104,7 @@ Route::prefix('patients')->name('patients.')->middleware(['erp.auth', 'erp.passw
     Route::post('/', [PatientController::class, 'store'])->middleware('can:sh.patient.create')->name('store');
     Route::get('lookup', [PatientController::class, 'lookup'])->middleware('can:sh.patient.view')->name('lookup');
     Route::get('{patient}', [PatientController::class, 'show'])->middleware('can:sh.patient.view')->name('show');
+    Route::put('{patient}', [PatientController::class, 'update'])->middleware('can:sh.patient.update')->name('update');
 });
 
 /*

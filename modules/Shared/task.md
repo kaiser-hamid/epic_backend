@@ -1,20 +1,20 @@
-# Task: Post Order Referral Change
+# Task: Patient Demography Modification
 
-Source: `plan.md` §2.8, `brief.md` §3.11, built 2026-12-14. The previous task (Post Order Discount, done) is in git history (`git show 796965a:modules/Shared/task.md`). **All done 2026-12-14.**
+Source: `plan.md` §2.9, `brief.md` §3.13, built 2026-12-14. The previous task (Post Order Referral Change, done) is in git history (`git show fce299c:modules/Shared/task.md`). **All done 2026-12-14.**
 
 ## Rules
 
 | Topic | Rule |
 |---|---|
-| Form | Billing > Referral Change (`/billing/referral-change`): scan or type the invoice no (kept in `?invoice_no=`); the bill's referring doctor (or Self referral) and second doctor, using the bill form's doctor search and Add Doctor; a required change reason; Save. |
-| Rules | As on the bill form: a referring doctor unless self referral, never both; the second doctor optional and different from the first. A doctor newly put on the bill must be active; the bill's own may stay after being deactivated. |
-| Not changed | The price, the referral remark and the marketing staff reference (staff: Order Update). No print. |
-| Refused | Cancelled bill (`INVOICE_CANCELLED`). Pending discounts and online link payments don't block it (nothing priced changes). |
-| History | A save that changes something writes one `referral_changed` row (self referral and each doctor's code and name, before and after) and one audit entry (`billing.invoice_referral_changed`); one that changes nothing writes neither. |
-| Access | `sh.billing.referral.change` (Cashier and Cash in-charge templates); it also allows Add Doctor. |
+| List | Billing > Patient Demography (`/billing/patient-demography`): every branch's patients, newest first. **Patient no** (exact, focused on page load) and **Name, phone or address** (partial) filters, each applied on Enter or when the field is left, kept in the URL. |
+| Edit | Each row's three-dot menu has Edit (shown with `sh.patient.update`): a dialog with the patient's title, name, address, age / date of birth, gender, marital status, blood group, phone and national ID. The **patient no is read-only** and never saved. |
+| Age | The date of birth wins and the age is derived from it; otherwise the date of birth is back-calculated from the age (`PatientAge`, shared with registration). Age shows as `age_label`. |
+| Bills | Only the patient record changes; bills store the patient id, so a later print of an earlier bill shows the corrected details (no snapshot, [confirm]). |
+| History | One audit entry (`patient.updated`) with the old and new values of the changed fields; a save that changes nothing writes none. |
+| Access | `sh.patient.update` (Cash in-charge template, with `sh.patient.view` for the list). |
 
 ## Tasks
 
-- [x] 1. `ChangeInvoiceReferralData`, `ChangeInvoiceReferral`, `InvoiceReferralController`, `PUT billing/invoices/{id}/referral`; `InvoiceChangeKind::ReferralChanged`, `AuditAction::InvoiceReferralChanged`; permission, templates, `BillingPolicy::changeReferral()`, `DoctorPolicy::create()`.
-- [x] 2. `ReferralChangeTest`: change with history and no-op; self-referral rules and required reason; deactivated doctors; cancelled bill and permission.
-- [x] 3. `/billing/referral-change`; the bill form's referral fields start from the bill's referral (remark and staff left out); history shows Referral changed.
+- [x] 1. `PatientAge` (moved out of `RegisterPatient`), `UpdatePatient`, `PUT patients/{id}`; `ListPatients` search covers the address; `AuditAction::PatientUpdated`; permission and template.
+- [x] 2. `PatientDemographyTest`: update with read-only patient no and audit of changed fields, no-op; age ↔ date of birth; list filters; permission.
+- [x] 3. `/billing/patient-demography`: `PatientTable` (filters, row menu), `PatientEditDialog`; `ScanFilter` takes `autoFocus`.

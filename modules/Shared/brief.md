@@ -213,7 +213,8 @@ This form searches by **Patient ID** (`patient_no`), not by invoice no.
 
 Editable: **name, age, date of birth, NID number, address, phone number**, and the other demographic fields the patient profile has (e.g. gender [confirm]: some exams are limited by gender).
 
-- It changes the patient record only, not the details of issued invoices. Bills store only the patient id today (§1), so an old bill reprints with the new details. [confirm] whether issued bills must keep the details they were issued with, which would need a snapshot.
+- It changes the patient record only, not the details of issued invoices. Bills store only the patient id today (§1), so an old bill reprints with the new details. **Built 2026-12-14** without a snapshot, gender editable; [confirm] whether issued bills must keep the details they were issued with.
+- **Built as a list (2026-12-14):** Patient no (exact, focused on load) and a name / phone / address search, applied on Enter or blur; each row's menu has Edit; the patient no is read-only.
 - Age and date of birth stay consistent, and age is shown with `AgeLabel`.
 - Every change is audited with its old and new values. It needs a new patient update endpoint (e.g. `PATCH /api/patients/{patient}`) with its own permission.
 

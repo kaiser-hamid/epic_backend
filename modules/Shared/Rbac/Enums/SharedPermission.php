@@ -18,6 +18,7 @@ enum SharedPermission: string implements PermissionDefinition
     case RoleManage = 'sh.role.manage';
     case PatientView = 'sh.patient.view';
     case PatientCreate = 'sh.patient.create';
+    case PatientUpdate = 'sh.patient.update';
     case BillingView = 'sh.billing.view';
     case BillingCreate = 'sh.billing.create';
     case BillingPrint = 'sh.billing.print';
@@ -94,7 +95,7 @@ enum SharedPermission: string implements PermissionDefinition
     private function isBilling(): bool
     {
         return match ($this) {
-            self::PatientView, self::PatientCreate, self::BillingView, self::BillingCreate, self::BillingPrint, self::BillingCancel, self::BillingItemCancel, self::BillingItemAdd, self::BillingItemAddApprove, self::BillingDiscountChange, self::BillingReferralChange, self::DoctorCreate,
+            self::PatientView, self::PatientCreate, self::PatientUpdate, self::BillingView, self::BillingCreate, self::BillingPrint, self::BillingCancel, self::BillingItemCancel, self::BillingItemAdd, self::BillingItemAddApprove, self::BillingDiscountChange, self::BillingReferralChange, self::DoctorCreate,
             self::BillingUpdate, self::BillingDueCollect, self::BillingRefund, self::BillingRefundDueView, self::BillingRefundDoneView, self::BillingDiscountApproveStaff, self::BillingDiscountApproveSisterConcern, self::BillingDiscountApproveVendor,
             self::BillingDiscountApproveRequested => true,
             default => false,
@@ -127,7 +128,7 @@ enum SharedPermission: string implements PermissionDefinition
     {
         return match ($this) {
             self::RoleView, self::RoleManage => 'Roles',
-            self::PatientView, self::PatientCreate => 'Patients',
+            self::PatientView, self::PatientCreate, self::PatientUpdate => 'Patients',
             self::BillingView, self::BillingCreate, self::BillingPrint => 'Billing',
             self::BillingUpdate, self::BillingDueCollect, self::BillingRefund, self::BillingRefundDueView, self::BillingRefundDoneView, self::BillingCancel, self::BillingItemCancel, self::BillingItemAdd, self::BillingItemAddApprove, self::BillingDiscountChange, self::BillingReferralChange => 'Post-order changes',
             self::BillingDiscountApproveStaff, self::BillingDiscountApproveSisterConcern, self::BillingDiscountApproveVendor,
@@ -156,6 +157,7 @@ enum SharedPermission: string implements PermissionDefinition
             self::RoleManage => 'Create, edit and delete roles',
             self::PatientView => 'Search and view patients',
             self::PatientCreate => 'Register patients',
+            self::PatientUpdate => 'Patient Demography: correct a patient\'s details (not the patient no)',
             self::BillingView => 'View the branch\'s invoices',
             self::BillingCreate => 'Create invoices, registering a new patient on the bill if needed',
             self::BillingPrint => 'Print and reprint the branch\'s invoices (a reprint needs a reason)',

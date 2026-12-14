@@ -48,7 +48,7 @@ enum SharedRoleTemplate: string implements RoleTemplateDefinition
                 SharedPermission::BillingUpdate, SharedPermission::BillingDueCollect, SharedPermission::BillingRefund, SharedPermission::BillingRefundDueView,
                 SharedPermission::BillingRefundDoneView, SharedPermission::BillingCancel, SharedPermission::BillingItemCancel,
                 SharedPermission::BillingItemAdd, SharedPermission::BillingItemAddApprove, SharedPermission::BillingDiscountChange,
-                SharedPermission::BillingReferralChange,
+                SharedPermission::BillingReferralChange, SharedPermission::PatientView, SharedPermission::PatientUpdate,
             ],
             self::BillingViewer => [SharedPermission::BillingView],
             self::UserAdmin => [

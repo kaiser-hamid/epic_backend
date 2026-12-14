@@ -19,8 +19,9 @@ use Spatie\LaravelData\Data;
 use Spatie\LaravelData\Mappers\SnakeCaseMapper;
 
 /**
- * A patient as entered at the counter. Either the date of birth or the age in years is required; when the
- * date of birth is given the age is derived from it.
+ * A patient's details as entered at the counter, for registration and for Patient Demography's edit (the whole
+ * record is sent; the patient no is never part of it). Either the date of birth or the age in years is required;
+ * when the date of birth is given the age is derived from it (`PatientAge`).
  */
 #[MapName(SnakeCaseMapper::class)]
 final class RegisterPatientData extends Data

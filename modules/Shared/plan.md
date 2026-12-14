@@ -16,7 +16,7 @@ Source: `brief.md` (scope, 2026-12-12), the legacy screenshots in `docs/billing/
 | 2.7 Post Order Exam Add | **Done** 2026-12-13 (`task.md`) |
 | 2.3 Post Order Discount | **Done** 2026-12-14 (`task.md`) |
 | 2.8 Referral Change | **Done** 2026-12-14 (`task.md`) |
-| 2.9 Patient Demography | Designed, not started |
+| 2.9 Patient Demography | **Done** 2026-12-14 (`task.md`) |
 | 3. Money Receipt via the invoice list | Designed, not started |
 | 4. Reports | Outlined; columns wait for the legacy report screenshots |
 | 5. B2B (Due Collection B2B, Corporate Due Collection, Discount Only B2B) | Deferred until discussed |
@@ -149,11 +149,11 @@ Built piece by piece with the first feature that needs it.
 - `PUT billing/invoices/{id}/referral` (`sh.billing.referral.change`, Cashier and Cash in-charge templates): `doctor_id`, `second_doctor_id`, `is_self_referral`, and a required `reason` (the legacy "Change Reason"). Same rules as the bill form, with Add Doctor (`DoctorPolicy::create` also allows the permission). A doctor newly put on the bill must be active; the bill's own may stay after being deactivated.
 - The staff reference and the referral remark aren't on this form. A save that changes nothing writes nothing; otherwise one change row `referral_changed` (doctors' code and name before and after) and one audit entry. No price change, so no print and no online-payment or pending-discount refusal; only a cancelled bill is refused. Blood Bank reads the doctor live through `InvoiceSummary`.
 
-### 2.9 Patient Demography Modification [§3.13]
+### 2.9 Patient Demography Modification [§3.13] (done 2026-12-14)
 
-- `GET patients/find?patient_no=` (`PATIENT_NOT_FOUND`) and `PATCH patients/{id}` (`sh.patient.update`) with `UpdatePatientData`: `RegisterPatientData`'s rules as `Optional`. The age ↔ date of birth logic moves from `RegisterPatient::age()` to a shared service used by both.
-- Audit `patient.updated` with old and new values. No bill snapshot exists, so reprints of earlier bills show the corrected details.
-- Tests: update and audit; age ↔ DOB; validation; permission.
+- **Revised 2026-12-14:** a patient **list** (`/billing/patient-demography`) instead of a single lookup: `GET patients` with `filter[patient_no]` (exact, focused on load) and `filter[search]` (name, phone, address; also patient no and national id), each applied on Enter or blur. Each row's three-dot menu has Edit.
+- `PUT patients/{id}` (`sh.patient.update`, Cash in-charge template with `sh.patient.view`): the whole record with `RegisterPatientData`'s rules; the patient no is read-only and never saved. Gender is editable. The age ↔ date of birth logic moved from `RegisterPatient::age()` to the shared `PatientAge` service used by both.
+- Audit `patient.updated` with the old and new values of the changed fields only; a save that changes nothing writes none. No bill snapshot exists, so reprints of earlier bills show the corrected details.
 
 ---
 
