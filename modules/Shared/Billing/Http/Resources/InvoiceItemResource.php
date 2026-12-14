@@ -12,7 +12,8 @@ use Modules\Shared\Billing\Models\BillingItem;
  * `proxy_name` for the exam when it has one (Order Update), else the catalog name. `test_type`, `kind`, `opens_record`,
  * `discount_group`, `discount_not_allowed` (never discounted), rate, gross `amount`, the discount it got and
  * `net_amount` are the billed snapshot.
- * `discount_percent` is the effective rate, its share of the bill's rounding (`rounding_discount_amount`) included.
+ * `discount_percent` is the effective rate, its share of the bill's rounding (`rounding_discount_amount`) and of the
+ * extra discount given on top of the policy (`extra_discount_amount`, Post Order Discount) included.
  * Exam lines have a `delivery_status` and, when the exam has delivery hours, a `delivery_at`;
  * `shows_delivery_time` is true when the line is ready after the bill's delivery time. `status` is `active` or
  * `cancelled` (Exam Cancel), with `cancellation` (when, why) on a cancelled line.
@@ -56,6 +57,7 @@ final class InvoiceItemResource extends JsonResource
             'discount_percent' => $this->discount_rate_bp === null ? null : $this->discount_rate_bp / 100,
             'discount_amount' => $this->discount_amount,
             'rounding_discount_amount' => $this->rounding_discount_amount,
+            'extra_discount_amount' => $this->extra_discount_amount,
             'net_amount' => $this->net_amount,
             'status' => $this->status->value,
             'added_in_change_id' => $this->added_in_change_id,

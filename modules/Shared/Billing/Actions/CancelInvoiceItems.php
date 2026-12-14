@@ -153,7 +153,8 @@ final class CancelInvoiceItems
         ]);
         $billing->payment_status = $billing->settledPaymentStatus();
         $billing->save();
-        $discount?->update(['amount' => $totals->policyDiscountAmount]);
+        // The policy's part: the remaining lines' extra discount (Post Order Discount) is not the policy's.
+        $discount?->update(['amount' => $totals->policyDiscountAmount - $remaining->sum('extra_discount_amount')]);
 
         $cancelledLines = $cancelled
             ->map(fn (BillingItem $item): array => [

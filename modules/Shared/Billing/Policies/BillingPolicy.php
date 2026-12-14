@@ -72,13 +72,24 @@ final class BillingPolicy
     }
 
     /**
-     * Print what an Exam Add hands over: whoever may print the bill, and whoever may add exams, so the counter can
-     * always print the copies of the add it just saved.
+     * Post Order Discount (its quote too): staff granted `sh.billing.discount.change` in the bill's branch.
+     */
+    public function changeDiscount(User $user, Billing $billing): bool
+    {
+        return $this->accessChecker->allowsOnRecord($user, SharedPermission::BillingDiscountChange, $billing->branch_id);
+    }
+
+    /**
+     * Print what an Exam Add or a Post Order Discount hands over: whoever may print the bill, and whoever may make that
+     * change, so the counter can always print the copies of the change it just saved.
      */
     public function printChange(User $user, Billing $billing, BillingChange $change): bool
     {
-        return $change->kind === InvoiceChangeKind::ItemsAdded
-            && ($this->print($user, $billing) || $this->addItems($user, $billing));
+        return match ($change->kind) {
+            InvoiceChangeKind::ItemsAdded => $this->print($user, $billing) || $this->addItems($user, $billing),
+            InvoiceChangeKind::DiscountChanged => $this->print($user, $billing) || $this->changeDiscount($user, $billing),
+            default => false,
+        };
     }
 
     /**

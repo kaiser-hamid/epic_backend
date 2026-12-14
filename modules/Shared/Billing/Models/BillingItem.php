@@ -22,7 +22,8 @@ use Modules\Shared\TestCatalog\Models\TestItem;
  * `discount_not_allowed` (never discounted, not even by rounding or an approval)
  * are snapshots of the catalog when billed. Exam lines have a `delivery_status` and, when the exam has delivery
  * hours, a `delivery_at`. `discount_amount` includes the line's share of the bill's rounding
- * (`rounding_discount_amount`), and `discount_rate_bp` is the effective rate. `proxy_name` is the exam's name for this
+ * (`rounding_discount_amount`) and of the extra discount given on top of the policy by Post Order Discount
+ * (`extra_discount_amount`), and `discount_rate_bp` is the effective rate; `policyDiscountAmount()` is the rest. `proxy_name` is the exam's name for this
  * bill only (Order Update): screens and reports show `displayName()`, while bill copies and the payment gateway keep
  * the catalog name. A line Post Order Exam Cancel took off the bill is `cancelled` (with when, by whom and why) and
  * stays on it; the bill's totals and copies cover its active lines only.
@@ -32,7 +33,7 @@ use Modules\Shared\TestCatalog\Models\TestItem;
     'billing_id', 'test_item_id', 'proxy_name', 'test_type', 'item_kind', 'opens_record', 'discount_group', 'discount_not_allowed',
     'delivery_status',
     'delivery_at', 'quantity', 'rate', 'amount', 'discount_rate_bp', 'discount_amount', 'rounding_discount_amount',
-    'net_amount', 'status', 'cancelled_at', 'cancelled_by', 'cancellation_reason',
+    'extra_discount_amount', 'net_amount', 'status', 'cancelled_at', 'cancelled_by', 'cancellation_reason',
     'added_in_change_id',
 ])]
 #[UseFactory(BillingItemFactory::class)]
@@ -40,6 +41,11 @@ final class BillingItem extends Model
 {
     /** @use HasFactory<BillingItemFactory> */
     use HasFactory;
+
+    /**
+     * @var array<string, mixed>
+     */
+    protected $attributes = ['extra_discount_amount' => 0];
 
     /**
      * @return array<string, string>
@@ -62,6 +68,14 @@ final class BillingItem extends Model
     public function isActive(): bool
     {
         return $this->status !== BillingItemStatus::Cancelled;
+    }
+
+    /**
+     * The policy's part of the line's discount: without its rounding share and its extra discount.
+     */
+    public function policyDiscountAmount(): int
+    {
+        return $this->discount_amount - $this->rounding_discount_amount - $this->extra_discount_amount;
     }
 
     /**

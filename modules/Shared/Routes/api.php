@@ -12,6 +12,7 @@ use Modules\Shared\Billing\Http\Controllers\DiscountReferenceController;
 use Modules\Shared\Billing\Http\Controllers\DiscountReferenceListController;
 use Modules\Shared\Billing\Http\Controllers\InvoiceCancellationController;
 use Modules\Shared\Billing\Http\Controllers\InvoiceController;
+use Modules\Shared\Billing\Http\Controllers\InvoiceDiscountChangeController;
 use Modules\Shared\Billing\Http\Controllers\InvoiceDiscountController;
 use Modules\Shared\Billing\Http\Controllers\InvoiceDueController;
 use Modules\Shared\Billing\Http\Controllers\InvoiceItemAdditionController;
@@ -156,6 +157,8 @@ Route::prefix('billing')->name('billing.')->middleware(['erp.auth', 'erp.passwor
     Route::post('invoices/{billing}/changes/{change}/reject', [ItemAdditionApprovalController::class, 'reject'])->scopeBindings()->middleware(['can:decideItemAddition,billing', 'throttle:billing-discount'])->name('invoices.changes.reject');
     Route::post('invoices/{billing}/items/cancel', [InvoiceItemCancellationController::class, 'store'])->middleware(['can:cancelItems,billing', 'throttle:billing-item-cancel'])->name('invoices.items.cancel');
     Route::post('invoices/{billing}/discount/approve', [InvoiceDiscountController::class, 'approve'])->middleware(['can:decideDiscount,billing', 'throttle:billing-discount'])->name('invoices.discount.approve');
+    Route::post('invoices/{billing}/discount/quote', [InvoiceDiscountChangeController::class, 'quote'])->middleware(['can:changeDiscount,billing', 'throttle:billing-quote'])->name('invoices.discount.quote');
+    Route::put('invoices/{billing}/discount', [InvoiceDiscountChangeController::class, 'update'])->middleware(['can:changeDiscount,billing', 'throttle:billing-discount'])->name('invoices.discount.update');
     Route::post('invoices/{billing}/discount/reject', [InvoiceDiscountController::class, 'reject'])->middleware(['can:decideDiscount,billing', 'throttle:billing-discount'])->name('invoices.discount.reject');
 });
 

@@ -20,7 +20,8 @@ use Modules\Shared\Printing\Data\PdfDocument;
 
 /**
  * Post Order Exam Add: the quote and Add Vacuette for the exams being added, the add itself (answering with the bill,
- * its history and payments, and `added_change_id`), and the print of what that add hands over.
+ * its history and payments, and `added_change_id`), and the print of what a change (an add, a Post Order Discount)
+ * hands over.
  */
 final class InvoiceItemAdditionController
 {

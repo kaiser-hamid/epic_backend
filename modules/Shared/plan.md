@@ -14,7 +14,8 @@ Source: `brief.md` (scope, 2026-12-12), the legacy screenshots in `docs/billing/
 | 2.6 Refund Only | **Done** 2026-12-13 |
 | 2.5 Post Order Exam Cancel | **Done** 2026-12-13 |
 | 2.7 Post Order Exam Add | **Done** 2026-12-13 (`task.md`) |
-| 2.3, 2.8, 2.9 Post Order Discount, Referral Change, Patient Demography | Designed, not started |
+| 2.3 Post Order Discount | **Done** 2026-12-14 (`task.md`) |
+| 2.8, 2.9 Referral Change, Patient Demography | Designed, not started |
 | 3. Money Receipt via the invoice list | Designed, not started |
 | 4. Reports | Outlined; columns wait for the legacy report screenshots |
 | 5. B2B (Due Collection B2B, Corporate Due Collection, Discount Only B2B) | Deferred until discussed |
@@ -55,7 +56,7 @@ Source: `brief.md` (scope, 2026-12-12), the legacy screenshots in `docs/billing/
 - Totals are recomputed server-side through `InvoiceCalculator`; the payable is floored to 10 taka over the bill's active lines.
 - Each change writes one `sh_billing_changes` row (the bill's history, and the source of the reports) and one audit log entry with old and new values.
 - A cancelled bill takes no change except a refund.
-- Post Order Discount and Exam Cancel are refused while any discount on the bill is pending (`APPROVAL_PENDING`): the Cash In-charge decides it first. Exam Add is allowed whatever the discount state.
+- Exam Cancel is refused while any discount on the bill is pending (`APPROVAL_PENDING`): the Cash In-charge decides it first. Post Order Discount is refused while the bill's own policy discount is pending, and closes its pending Exam Add discounts as approved. Exam Add is allowed whatever the discount state.
 - Post Order Discount, Exam Add and Exam Cancel are refused while an online bill still waits for its link payment (`ONLINE_PAYMENT_PENDING`), because EPRS refuses a changed invoice. Due Collection on such a bill closes the link first.
 - Migrations are edited in place on the dev DB and checked with `php artisan migrate:fresh --seed` (dev only). New tables go into `SharedTransactionalData::tables()`.
 - Tests cover business rules only: Actions, services, policies, domain errors and API contracts, one focused test per rule.
@@ -101,13 +102,13 @@ Built piece by piece with the first feature that needs it.
 - The payment method stays an enum on each payment row, so online methods can be added later. **Online methods are discussed before they are built.** Patients paying a due online from home (EPRS minute sync) is planned.
 - Tests: the ledger sums to `paid_amount`; limits; an online bill takes cash with no gateway call; the print is an original, then a duplicate.
 
-### 2.3 Post Order Discount [§3.3]
+### 2.3 Post Order Discount [§3.3] (done 2026-12-14)
 
-- `PUT billing/invoices/{id}/discount` (`sh.billing.discount.change`), with no approval step: the new **total** discount as an amount or a percent of the discountable base (exam and service lines not `discount_not_allowed`), and a required reason.
-- Shared over the base lines by line amount (`ProportionalDiscountAllocator`), then the floor through `IssuedInvoiceRepricer`. 0 clears the discount; a lower discount makes the due grow.
-- The payable never drops below what is paid (`DISCOUNT_EXCEEDS_DUE` with `max_amount`), so a discount never creates a refund. Refused while a discount is pending (`APPROVAL_PENDING`). `sh_billing_discounts.amount` is kept in sync when the bill has a policy.
-- Change row `discount_changed` with the amounts before and after. Save & Print prints a `ChangeCopy` original.
-- Tests: amount and percent; limits; pending refused; history amounts.
+- **Revised 2026-12-14:** an **extra discount on top of the policy**, not a new total. `PUT billing/invoices/{id}/discount` (`sh.billing.discount.change`, Cash in-charge), with no approval step: an amount or a % of the bill (exam and service lines not `discount_not_allowed`), and a required reason. It replaces the earlier extra discount; 0 removes it. The policy and each line's policy discount stay. `POST …/discount/quote` prices it without saving.
+- `InvoiceExtraDiscountPricer`: shared over the base lines by line amount (`ProportionalDiscountAllocator`, capped at each line's payable), each line keeping its policy discount and earlier rounding, then the 10-taka floor; stored per line in `sh_billing_items.extra_discount_amount`. `sh_billing_discounts.amount` stays the policy's part.
+- The payable never drops below what is paid (`DISCOUNT_EXCEEDS_DUE` with `max_amount`), so it never creates a refund. Refused while the bill's own discount is pending (`APPROVAL_PENDING`), on a cancelled bill, and on an online bill awaiting its link payment. It closes the bill's pending Exam Add discounts as approved (Exam Add approvals' Make Discount opens this screen).
+- Change row `discount_changed` with the amounts and extra discount before and after. Save & Print prints the Customer Copy as a `ChangeCopy` original.
+- Every invoice-search screen keeps `?invoice_no=` in the URL (reload and direct links).
 
 ### 2.4 Order Cancel [§3.5] (done 2026-12-13)
 

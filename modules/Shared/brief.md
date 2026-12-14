@@ -129,8 +129,9 @@ The invoice-search workflow. It shows the bill's discount (the policy, the amoun
 
 - **No approval step.** The person doing this is the one who approves discounts, so the change applies at once.
 - The lines are repriced through the existing repricer and calculator (policy discount, then the 10-taka floor). The due changes to match.
-- A discount that brings the payable below what is already paid leaves an overpayment. [confirm] whether that becomes a refund (§3.4) or is refused.
-- [confirm] whether only the amount or percent can change, or the policy as well, and how it interacts with a discount still `pending`.
+- **Decided 2026-12-14:** it is an **extra discount on top of the policy** (amount, or a % of the bill), replacing the earlier extra; the patient type and policy stay.
+- A discount that would bring the payable below what is already paid is refused, with the largest amount allowed: no refund is created.
+- Refused while the bill's own discount is pending. It closes the bill's pending Exam Add discounts as approved (Exam Add approvals' Make Discount opens it).
 
 ### 3.4 Refund Only
 
@@ -264,7 +265,7 @@ Editable: **name, age, date of birth, NID number, address, phone number**, and t
 4. **Receipts** (§3.2, §3.12): does every due collection print a money receipt with its own number? Is the duplicate receipt per payment or per bill?
 5. **Online due collection** (§3.2): to be discussed after the cash workflow: which methods, and how they relate to the planned EPRS due payments.
 6. **Overpayment** (§3.3, §3.10): when a discount or an exam cancel takes the payable below what was paid, does the difference become refundable? Does a cancelled exam reduce the due first?
-7. **Post Order Discount scope** (§3.3): amount or percent only, or the policy too? What happens to a discount still pending approval?
+7. ~~**Post Order Discount scope** (§3.3)~~: decided 2026-12-14, an extra discount on top of the policy (see §3.3).
 8. **Exam add approval** (§3.6): where does a pending add wait, what does the bill show until it is approved, and is the added amount collected at once?
 9. **Rounding on exam add** (§3.6): is the 10-taka floor recomputed over the whole bill or only the new lines?
 10. **Cancel limits** (§3.5, §3.10): cancelling a bill or exam whose record is opened (Blood Bank case), sample collected or report issued; cancelling the last exam; the urgent delivery item and vacuettes of cancelled exams.

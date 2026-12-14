@@ -56,6 +56,8 @@ final class Billing extends Model
 
     private ?int $addedChangeId = null;
 
+    private ?int $discountChangeId = null;
+
     /**
      * @return array<string, string>
      */
@@ -130,6 +132,15 @@ final class Billing extends Model
     }
 
     /**
+     * The lowest payable a discount may leave: `committedAmount()` raised to the next 10 taka, as payables are floored
+     * to 10 taka.
+     */
+    public function committedPayable(): int
+    {
+        return intdiv($this->committedAmount() + self::PAYABLE_STEP - 1, self::PAYABLE_STEP) * self::PAYABLE_STEP;
+    }
+
+    /**
      * For deciding a pending discount: `base_amount`, the amount of the lines the requested discount reached (a
      * typed % is a share of it), and `max_amount`, the largest discount allowed: never past those lines, and never
      * so large that the payable (floored to 10 taka) drops below `committedAmount()`. Needs `items` loaded.
@@ -142,7 +153,7 @@ final class Billing extends Model
         $base = $this->activeItems()->sum(
             fn (BillingItem $item): int => $item->added_in_change_id === null && $item->discount_amount - $item->rounding_discount_amount > 0 ? $item->amount : 0,
         );
-        $committed = intdiv($this->committedAmount() + self::PAYABLE_STEP - 1, self::PAYABLE_STEP) * self::PAYABLE_STEP;
+        $committed = $this->committedPayable();
 
         return ['base_amount' => $base, 'max_amount' => max(0, min($base, $this->subtotal_amount - $committed))];
     }
@@ -161,7 +172,7 @@ final class Billing extends Model
         $own = $lines->filter(fn (BillingItem $item): bool => $item->added_in_change_id === $changeId);
         $base = $own->sum(fn (BillingItem $item): int => $share($item) > 0 ? $item->amount : 0);
         $others = $lines->reject(fn (BillingItem $item): bool => $item->added_in_change_id === $changeId)->sum($share);
-        $committed = intdiv($this->committedAmount() + self::PAYABLE_STEP - 1, self::PAYABLE_STEP) * self::PAYABLE_STEP;
+        $committed = $this->committedPayable();
 
         return ['base_amount' => $base, 'max_amount' => max(0, min($base, $this->subtotal_amount - $others - $committed))];
     }
@@ -218,6 +229,29 @@ final class Billing extends Model
     public function addedChangeId(): ?int
     {
         return $this->addedChangeId;
+    }
+
+    /**
+     * Records the Post Order Discount change just saved, so its response says which change to print. Not stored.
+     */
+    public function markDiscountChange(int $changeId): static
+    {
+        $this->discountChangeId = $changeId;
+
+        return $this;
+    }
+
+    public function discountChangeId(): ?int
+    {
+        return $this->discountChangeId;
+    }
+
+    /**
+     * The extra discount on the bill's active lines, given on top of its policy by Post Order Discount. Needs `items`.
+     */
+    public function extraDiscountAmount(): int
+    {
+        return (int) $this->activeItems()->sum('extra_discount_amount');
     }
 
     /**

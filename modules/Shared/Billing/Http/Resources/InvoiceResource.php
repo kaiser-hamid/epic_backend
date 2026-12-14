@@ -31,6 +31,8 @@ use Modules\Shared\TestCatalog\Enums\TestType;
  * online payment arrived. `allowed_actions` (`InvoiceAction` values) are the buttons the bill form shows; approve and
  * reject the discount only to staff who may decide it.
  * `cancellation` (when, why and by whom; `cancelled_by` only on the single bill) is null unless the bill was cancelled.
+ * `extra_discount_amount` (with `items`) is the extra discount given on top of the policy (Post Order Discount), part of
+ * `discount_amount`; `discount_change_id` names the Post Order Discount change just saved, for its print.
  * `changes` (post-order forms only) is the bill's history, newest first (`BillingChangeResource`).
  * `payments` (post-order forms and the refund list) is the payment ledger, oldest first (`BillingPaymentResource`).
  *
@@ -53,6 +55,7 @@ final class InvoiceResource extends JsonResource
             )),
             'status' => $this->status->value,
             'added_change_id' => $this->when($this->addedChangeId() !== null, fn (): ?int => $this->addedChangeId()),
+            'discount_change_id' => $this->when($this->discountChangeId() !== null, fn (): ?int => $this->discountChangeId()),
             'taken_test_types' => $this->takenTestTypes() === null ? null : array_map(
                 fn (TestType $testType): string => $testType->value,
                 $this->takenTestTypes(),
@@ -82,6 +85,7 @@ final class InvoiceResource extends JsonResource
             ),
             'subtotal_amount' => $this->subtotal_amount,
             'discount_amount' => $this->discount_amount,
+            'extra_discount_amount' => $this->whenLoaded('items', fn (): int => $this->extraDiscountAmount()),
             'amount' => $this->amount,
             'paid_amount' => $this->paid_amount,
             'online_payable_amount' => $this->online_payable_amount,

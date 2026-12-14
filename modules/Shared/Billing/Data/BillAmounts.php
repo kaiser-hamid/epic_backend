@@ -29,7 +29,7 @@ final readonly class BillAmounts
             subtotalAmount: $sum(fn (BillingItem $item): int => $item->amount),
             discountAmount: $sum(fn (BillingItem $item): int => $item->discount_amount),
             amount: $sum(fn (BillingItem $item): int => $item->net_amount),
-            policyDiscountAmount: $sum(fn (BillingItem $item): int => $item->discount_amount - $item->rounding_discount_amount),
+            policyDiscountAmount: $sum(fn (BillingItem $item): int => $item->policyDiscountAmount()),
         );
     }
 
