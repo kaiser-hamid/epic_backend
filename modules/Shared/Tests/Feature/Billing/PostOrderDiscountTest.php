@@ -117,6 +117,23 @@ it('never takes the payable below what was paid, and waits for the bill\'s own p
     changeDiscount($this, $billing, ['amount' => 0])->assertConflict()->assertJsonPath('code', 'APPROVAL_PENDING');
 });
 
+it('gives no extra discount on a bill with nothing due, but still closes its pending Exam Adds as they are', function () {
+    $billing = generalBillOfTwoExams($this, 375000);
+    $client = signInToBranch($this, $this->inCharge, $this->branch);
+
+    $client->postJson("/api/billing/invoices/{$billing->id}/discount/quote", ['amount' => 10000])
+        ->assertConflict()->assertJsonPath('code', 'INVOICE_HAS_NO_DUE');
+    changeDiscount($this, $billing, ['rate_bp' => 500])->assertConflict()->assertJsonPath('code', 'INVOICE_HAS_NO_DUE');
+
+    $examAdd = $billing->changes()->create([
+        'branch_id' => $this->branch->id, 'kind' => InvoiceChangeKind::ItemsAdded, 'created_by' => $this->inCharge->id,
+        'approval_status' => DiscountApprovalStatus::Pending, 'requested_discount_amount' => 50000, 'details' => [],
+    ]);
+    changeDiscount($this, $billing, ['amount' => 0])->assertOk()->assertJsonPath('data.amount', 375000);
+
+    expect($examAdd->refresh()->approval_status)->toBe(DiscountApprovalStatus::Approved);
+});
+
 it('closes the bill\'s pending Exam Add discounts as approved', function () {
     $billing = generalBillOfTwoExams($this, 0, ['approval' => DiscountApproval::Staff, 'approval_status' => DiscountApprovalStatus::Approved]);
     $examAdd = $billing->changes()->create([

@@ -15,6 +15,7 @@ use Modules\Shared\Billing\Enums\DiscountApprovalStatus;
 use Modules\Shared\Billing\Enums\InvoiceChangeKind;
 use Modules\Shared\Billing\Exceptions\DiscountExceedsDue;
 use Modules\Shared\Billing\Exceptions\InvoiceDiscountPending;
+use Modules\Shared\Billing\Exceptions\InvoiceHasNoDue;
 use Modules\Shared\Billing\Exceptions\InvoiceIsCancelled;
 use Modules\Shared\Billing\Exceptions\OnlinePaymentPending;
 use Modules\Shared\Billing\Models\Billing;
@@ -60,6 +61,7 @@ final class ChangeInvoiceDiscount
      * @throws InvoiceIsCancelled
      * @throws InvoiceDiscountPending
      * @throws OnlinePaymentPending
+     * @throws InvoiceHasNoDue
      * @throws DiscountExceedsDue
      * @throws IdempotencyKeyMismatch
      * @throws RequestInProgress
@@ -88,6 +90,7 @@ final class ChangeInvoiceDiscount
      * @throws InvoiceIsCancelled
      * @throws InvoiceDiscountPending
      * @throws OnlinePaymentPending
+     * @throws InvoiceHasNoDue
      * @throws DiscountExceedsDue
      */
     private function change(User $actor, int $billingId, ChangeInvoiceDiscountData $data): int
