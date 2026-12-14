@@ -1,20 +1,20 @@
-# Task: Patient Demography Modification
+# Task: Money Receipt
 
-Source: `plan.md` §2.9, `brief.md` §3.13, built 2026-12-14. The previous task (Post Order Referral Change, done) is in git history (`git show fce299c:modules/Shared/task.md`). **All done 2026-12-14.**
+Source: `plan.md` Phase 3, `brief.md` §3.12, built 2026-12-14. The previous task (Patient Demography Modification, done) is in git history (`git show e86827c:modules/Shared/task.md`). **All done 2026-12-14.**
 
 ## Rules
 
 | Topic | Rule |
 |---|---|
-| List | Billing > Patient Demography (`/billing/patient-demography`): every branch's patients, newest first. **Patient no** (exact, focused on page load) and **Name, phone or address** (partial) filters, each applied on Enter or when the field is left, kept in the URL. |
-| Edit | Each row's three-dot menu has Edit (shown with `sh.patient.update`): a dialog with the patient's title, name, address, age / date of birth, gender, marital status, blood group, phone and national ID. The **patient no is read-only** and never saved. |
-| Age | The date of birth wins and the age is derived from it; otherwise the date of birth is back-calculated from the age (`PatientAge`, shared with registration). Age shows as `age_label`. |
-| Bills | Only the patient record changes; bills store the patient id, so a later print of an earlier bill shows the corrected details (no snapshot, [confirm]). |
-| History | One audit entry (`patient.updated`) with the old and new values of the changed fields; a save that changes nothing writes none. |
-| Access | `sh.patient.update` (Cash in-charge template, with `sh.patient.view` for the list). |
+| Page | The invoice list is the Money Receipt: Billing > Reports > Money Receipt, still at `/billing/invoices`. No new page. |
+| Copies | `GET billing/invoices/{id}/copies`: the copies the bill prints, in print order, each with a key (`customer`, `lab`, `department:{id}`), title, department (with room) and tests. Print and preview take `copies[]` and render only those; a key not on the bill is refused (422 on `copies`). Without `copies`, every copy prints, as before. |
+| Select copies | Row menu and bill page header: a dialog listing the copies with Select all; Show previews the chosen copies (nothing logged); Print (print permission, printable bill) logs the bill print as usual, asking for a reason on a reprint. |
+| Reprints | The bill page shows the payment history (Reprint of each payment's receipt: print permission, or Due Collection / Refund permission for that kind) and the change history (Reprint of each Exam Add's and Post Order Discount's copy: print permission, or the permission for that change). Each reprint asks for a reason after its first print. |
+| Filters | Invoice no, patient search, test type, payment status, plus status, billed from / to, and balance: Has due (`filter[has_due]`, an active bill not fully paid) or Has refund due (`filter[has_refund_due]`, paid on a cancelled bill or paid past the payable). All kept in the URL. |
 
 ## Tasks
 
-- [x] 1. `PatientAge` (moved out of `RegisterPatient`), `UpdatePatient`, `PUT patients/{id}`; `ListPatients` search covers the address; `AuditAction::PatientUpdated`; permission and template.
-- [x] 2. `PatientDemographyTest`: update with read-only patient no and audit of changed fields, no-op; age ↔ date of birth; list filters; permission.
-- [x] 3. `/billing/patient-demography`: `PatientTable` (filters, row menu), `PatientEditDialog`; `ScanFilter` takes `autoFocus`.
+- [x] 1. `InvoicePrintBuilder`: copy keys, `availableCopies()`, `ensureCopies()`, `only`; `InvoiceCopiesData`; `ListInvoiceCopies` + `InvoiceCopyResource` + `GET invoices/{id}/copies`; print and preview take `copies[]`; `show` returns the bill with its history.
+- [x] 2. `ListInvoices`: `has_due`, `has_refund_due`.
+- [x] 3. `MoneyReceiptTest`: copies listed and chosen copies printed / previewed, unknown copy refused; bill page payments and changes; due / refund due filters.
+- [x] 4. Frontend: nav Reports > Money Receipt; `InvoiceCopiesDialog`; `useInvoicePrinting` takes copies; `ReprintButton`; payment and change history with reprints on the bill page; status, date and balance filters.

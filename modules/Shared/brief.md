@@ -200,7 +200,7 @@ The legacy form reprints duplicate money receipts. The existing **invoice list**
 - seeing the payment information,
 - reprinting a duplicate (already logged by `PrintLogger` as a reprint, with a reason).
 
-Phase 3 checks this. If the invoice list covers it, the duplicate receipt becomes an action there and no new page is made. Otherwise, a simple invoice-number search screen is added. Once due collections and refunds exist, a receipt may be per payment rather than per bill (see §3.2).
+Decided 2026-12-14: the invoice list is the Money Receipt, under Billing > Reports, with no new page. It adds the legacy copy selection (Customer Copy, Lab Copy, each Non-Lab department's slip; show or print only those), the payment and change history on the bill page with a reprint of each receipt, and status, date and balance (due, refund due) filters.
 
 ### 3.13 Patient Demography Modification
 

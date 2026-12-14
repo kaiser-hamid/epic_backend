@@ -3,7 +3,9 @@
 namespace Modules\Shared\Billing\Actions;
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Modules\Shared\Auth\Models\User;
+use Modules\Shared\Billing\Data\InvoiceCopiesData;
 use Modules\Shared\Billing\Data\PrintInvoiceData;
 use Modules\Shared\Billing\Enums\BillingPrintDocumentType;
 use Modules\Shared\Billing\Exceptions\OnlinePaymentIncomplete;
@@ -29,17 +31,20 @@ final class PrintInvoice
     /**
      * @throws OnlinePaymentIncomplete
      * @throws ReprintReasonRequired
+     * @throws ValidationException when a copy is not on this bill
      */
-    public function handle(User $actor, Billing $billing, PrintInvoiceData $data): PdfDocument
+    public function handle(User $actor, Billing $billing, PrintInvoiceData $data, InvoiceCopiesData $copies): PdfDocument
     {
         if (! $billing->isPrintable()) {
             throw new OnlinePaymentIncomplete($billing->paid_amount, $billing->linkAmount() - $billing->paid_amount);
         }
 
-        return DB::transaction(function () use ($actor, $billing, $data): PdfDocument {
+        $this->builder->ensureCopies($billing, $copies->copies);
+
+        return DB::transaction(function () use ($actor, $billing, $data, $copies): PdfDocument {
             $printLog = $this->printLogger->record(BillingPrintDocumentType::Invoice, $billing, $actor, $data->reprintReason);
 
-            return $this->builder->build($billing, isDuplicate: $printLog->is_reprint);
+            return $this->builder->build($billing, isDuplicate: $printLog->is_reprint, only: $copies->copies);
         });
     }
 }

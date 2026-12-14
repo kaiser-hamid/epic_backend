@@ -11,13 +11,16 @@ use Modules\Shared\Billing\Actions\PrintInvoice;
 use Modules\Shared\Billing\Data\CollectionItemsData;
 use Modules\Shared\Billing\Data\CreateInvoiceData;
 use Modules\Shared\Billing\Data\FindInvoiceData;
+use Modules\Shared\Billing\Data\InvoiceCopiesData;
 use Modules\Shared\Billing\Data\PrintInvoiceData;
 use Modules\Shared\Billing\Data\QuoteInvoiceData;
 use Modules\Shared\Billing\Http\Resources\CollectionItemResource;
+use Modules\Shared\Billing\Http\Resources\InvoiceCopyResource;
 use Modules\Shared\Billing\Http\Resources\InvoiceQuoteResource;
 use Modules\Shared\Billing\Http\Resources\InvoiceResource;
 use Modules\Shared\Billing\Models\Billing;
 use Modules\Shared\Billing\Queries\FindInvoiceByNumber;
+use Modules\Shared\Billing\Queries\ListInvoiceCopies;
 use Modules\Shared\Billing\Queries\ListInvoices;
 use Modules\Shared\Billing\Queries\QuoteInvoice;
 use Modules\Shared\Billing\Queries\ResolveCollectionItems;
@@ -36,6 +39,7 @@ final class InvoiceController
         private readonly PreviewPrescription $previewPrescription,
         private readonly ResolveCollectionItems $resolveCollectionItems,
         private readonly FindInvoiceByNumber $findInvoiceByNumber,
+        private readonly ListInvoiceCopies $listInvoiceCopies,
     ) {}
 
     public function index(Request $request): AnonymousResourceCollection
@@ -61,9 +65,12 @@ final class InvoiceController
         return CollectionItemResource::collection($this->resolveCollectionItems->get($data));
     }
 
+    /**
+     * The bill page: the bill with its payments and change history (Money Receipt's reprints).
+     */
     public function show(Billing $billing): InvoiceResource
     {
-        return InvoiceResource::make($this->showInvoice->get($billing));
+        return InvoiceResource::make($this->showInvoice->withHistory($billing));
     }
 
     /**
@@ -74,9 +81,9 @@ final class InvoiceController
         return InvoiceResource::make($this->findInvoiceByNumber->get($data));
     }
 
-    public function preview(Billing $billing): PdfDocument
+    public function preview(Billing $billing, InvoiceCopiesData $copies): PdfDocument
     {
-        return $this->previewInvoice->handle($billing);
+        return $this->previewInvoice->handle($billing, only: $copies->copies);
     }
 
     public function previewCustomerCopy(Billing $billing): PdfDocument
@@ -89,8 +96,16 @@ final class InvoiceController
         return $this->previewPrescription->handle($billing);
     }
 
-    public function print(Request $request, Billing $billing, PrintInvoiceData $data): PdfDocument
+    public function print(Request $request, Billing $billing, PrintInvoiceData $data, InvoiceCopiesData $copies): PdfDocument
     {
-        return $this->printInvoice->handle($request->user(), $billing, $data);
+        return $this->printInvoice->handle($request->user(), $billing, $data, $copies);
+    }
+
+    /**
+     * Money Receipt's copy selection: the bill's copies with the tests each lists.
+     */
+    public function copies(Billing $billing): InvoiceCopyResource
+    {
+        return InvoiceCopyResource::make($this->listInvoiceCopies->get($billing));
     }
 }

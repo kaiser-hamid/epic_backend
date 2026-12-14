@@ -2,6 +2,7 @@
 
 namespace Modules\Shared\Billing\Actions;
 
+use Illuminate\Validation\ValidationException;
 use Modules\Shared\Billing\Models\Billing;
 use Modules\Shared\Billing\Services\InvoicePrintBuilder;
 use Modules\Shared\Printing\Data\PdfDocument;
@@ -15,8 +16,15 @@ final class PreviewInvoice
 {
     public function __construct(private readonly InvoicePrintBuilder $builder) {}
 
-    public function handle(Billing $billing, bool $customerCopyOnly = false): PdfDocument
+    /**
+     * @param  list<string>|null  $only  the copies to show, by key (Money Receipt's "Show Foil"); null shows them all
+     *
+     * @throws ValidationException when a copy is not on this bill
+     */
+    public function handle(Billing $billing, bool $customerCopyOnly = false, ?array $only = null): PdfDocument
     {
-        return $this->builder->build($billing, isPreview: true, customerCopyOnly: $customerCopyOnly);
+        $this->builder->ensureCopies($billing, $only);
+
+        return $this->builder->build($billing, isPreview: true, customerCopyOnly: $customerCopyOnly, only: $only);
     }
 }

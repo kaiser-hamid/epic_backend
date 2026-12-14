@@ -2,6 +2,7 @@
 
 namespace Modules\Shared\Billing\Services;
 
+use Illuminate\Validation\ValidationException;
 use Modules\Shared\Billing\Enums\BillingPaymentKind;
 use Modules\Shared\Billing\Enums\BillingStatus;
 use Modules\Shared\Billing\Enums\DeliveryStatus;
@@ -26,9 +27,16 @@ use Modules\Shared\TestCatalog\Models\DepartmentRoom;
  * branch). The later copies repeat the header and list their lines without prices; urgent delivery items and
  * consumables print on the Customer Copy only, the consumables (needles, containers) at the bottom of its lines. An urgent line says "(Urgent)", and a line ready after the bill's
  * delivery time shows its own ("(delivery time: 18/10/2026 08:00pm)"). Recording the print is the caller's job.
+ *
+ * Money Receipt prints a chosen part of it (the legacy "Print Foil / Department Requisition Slip"): each copy has a
+ * key (`customer`, `lab`, `department:{id}`) and `availableCopies()` lists the bill's copies with their tests.
  */
 final class InvoicePrintBuilder
 {
+    public const string CUSTOMER_COPY = 'customer';
+
+    public const string LAB_COPY = 'lab';
+
     private const string LAB_DEPARTMENT = 'Pathology (Sample Collection)';
 
     private const string BILL_DATE = 'd/m/y h:i A';
@@ -49,6 +57,7 @@ final class InvoicePrintBuilder
      * @param  bool  $isPreview  not a print: the header says "Preview" and nothing is logged
      * @param  bool  $customerCopyOnly  only the Customer Copy, without the Lab and Non-Lab Copies
      * @param  int|null  $addedInChangeId  the Lab and Non-Lab Copies list only the lines this Exam Add put on the bill
+     * @param  list<string>|null  $only  the copies to print, by key (`availableCopies()`); null prints them all
      */
     public function build(
         Billing $billing,
@@ -56,13 +65,19 @@ final class InvoicePrintBuilder
         bool $isPreview = false,
         bool $customerCopyOnly = false,
         ?int $addedInChangeId = null,
+        ?array $only = null,
     ): PdfDocument {
-        $billing = $this->showInvoice->get($billing)->loadMissing(['items.testItem.department', 'payments.receiver']);
+        $billing = $this->load($billing);
+        $copies = $customerCopyOnly ? [] : $this->copies($billing, $addedInChangeId);
+
+        if ($only !== null) {
+            $copies = array_values(array_filter($copies, fn (array $copy): bool => in_array($copy['key'], $only, true)));
+        }
 
         $content = $this->pdfRenderer->render('billing::invoice', [
             'header' => $this->header($billing, $isDuplicate, $isPreview),
-            'customerCopy' => $this->customerCopy($billing),
-            'copies' => $customerCopyOnly ? [] : $this->copies($billing, $addedInChangeId),
+            'customerCopy' => $only === null || in_array(self::CUSTOMER_COPY, $only, true) ? $this->customerCopy($billing) : null,
+            'copies' => $copies,
         ], new PdfPageSetup(
             width: 148,
             height: 210,
@@ -73,6 +88,58 @@ final class InvoicePrintBuilder
         ));
 
         return new PdfDocument($content, "INV-{$billing->invoice_no}.pdf");
+    }
+
+    /**
+     * The copies the bill prints, in print order, each with its key and the tests it lists: the Customer Copy (every
+     * line), the Lab Copy and one Non-Lab Copy per department.
+     *
+     * @return list<array{key: string, title: string, department: string|null, tests: list<string>}>
+     */
+    public function availableCopies(Billing $billing): array
+    {
+        $billing = $this->load($billing);
+        $tests = fn (array $lines): array => array_map(fn (array $line): string => "{$line['code']} {$line['name']}", $lines);
+
+        return [
+            [
+                'key' => self::CUSTOMER_COPY,
+                'title' => 'Customer Copy',
+                'department' => null,
+                'tests' => $tests($this->customerCopy($billing)['items']),
+            ],
+            ...array_map(fn (array $copy): array => [
+                'key' => $copy['key'],
+                'title' => $copy['title'],
+                'department' => $copy['department'],
+                'tests' => $tests($copy['items']),
+            ], $this->copies($billing, null)),
+        ];
+    }
+
+    /**
+     * Refuses copies the bill doesn't have (a department no longer on it).
+     *
+     * @param  list<string>|null  $only
+     *
+     * @throws ValidationException
+     */
+    public function ensureCopies(Billing $billing, ?array $only): void
+    {
+        if ($only === null) {
+            return;
+        }
+
+        $unknown = array_diff($only, array_column($this->availableCopies($billing), 'key'));
+
+        if ($unknown !== []) {
+            throw ValidationException::withMessages(['copies' => 'This copy is not on this invoice: '.implode(', ', $unknown).'.']);
+        }
+    }
+
+    private function load(Billing $billing): Billing
+    {
+        return $this->showInvoice->get($billing)->loadMissing(['items.testItem.department', 'payments.receiver']);
     }
 
     /**
@@ -145,7 +212,7 @@ final class InvoicePrintBuilder
      * the bill. The line's billed test type and kind decide, not today's catalog; urgent delivery items and
      * consumables are left out.
      *
-     * @return list<array{title: string, department: string, items: list<array<string, ?string>>}>
+     * @return list<array{key: string, title: string, department: string, items: list<array<string, ?string>>}>
      */
     private function copies(Billing $billing, ?int $addedInChangeId): array
     {
@@ -158,6 +225,7 @@ final class InvoicePrintBuilder
 
         if ($labItems->isNotEmpty()) {
             $copies[] = [
+                'key' => self::LAB_COPY,
                 'title' => 'Lab Copy',
                 'department' => self::LAB_DEPARTMENT,
                 'items' => $this->lines($billing, $labItems, withPrice: false),
@@ -172,6 +240,7 @@ final class InvoicePrintBuilder
 
         foreach ($nonLabItems->groupBy(fn (BillingItem $item): int => $item->testItem->department_id) as $departmentId => $items) {
             $copies[] = [
+                'key' => "department:{$departmentId}",
                 'title' => 'Non-Lab Copy',
                 'department' => $this->withRoom($items->first()->testItem->department->name, $rooms->get($departmentId)),
                 'items' => $this->lines($billing, $items, withPrice: false),

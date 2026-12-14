@@ -2,6 +2,7 @@
     Counter bill, laid out like the paper bill. Printed on the pre-printed pad (A5, 148 × 210 mm): the top and bottom
     27 mm hold the pad's own header and QR footer, so nothing is drawn there. One print is the Customer Copy, then
     the Lab Copy (all lab tests) and one Non-Lab Copy per non-lab department, each with its department (and room).
+    Money Receipt may print only some of them (`$customerCopy` null: no Customer Copy).
     Rendered by mPDF (InvoicePrintBuilder); keep to tables and simple CSS, which is what mPDF lays out reliably.
     All values arrive formatted.
 --}}
@@ -65,7 +66,7 @@
 </head>
 <body>
 @php
-    $pages = [['title' => 'Customer Copy', 'department' => null, 'items' => $customerCopy['items'], 'withPrice' => true]];
+    $pages = $customerCopy === null ? [] : [['title' => 'Customer Copy', 'department' => null, 'items' => $customerCopy['items'], 'withPrice' => true]];
 
     foreach ($copies as $departmentCopy) {
         $pages[] = [...$departmentCopy, 'withPrice' => false];

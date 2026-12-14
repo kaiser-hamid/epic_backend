@@ -17,7 +17,7 @@ Source: `brief.md` (scope, 2026-12-12), the legacy screenshots in `docs/billing/
 | 2.3 Post Order Discount | **Done** 2026-12-14 (`task.md`) |
 | 2.8 Referral Change | **Done** 2026-12-14 (`task.md`) |
 | 2.9 Patient Demography | **Done** 2026-12-14 (`task.md`) |
-| 3. Money Receipt via the invoice list | Designed, not started |
+| 3. Money Receipt via the invoice list | Done 2026-12-14 |
 | 4. Reports | Outlined; columns wait for the legacy report screenshots |
 | 5. B2B (Due Collection B2B, Corporate Due Collection, Discount Only B2B) | Deferred until discussed |
 
@@ -159,11 +159,11 @@ Built piece by piece with the first feature that needs it.
 
 ## Phase 3: Money Receipt [§3.12]
 
-No new page: the invoice list already searches by invoice no, shows the payable, the due and the status, and has "Print duplicate" (logged by `PrintLogger`, reason required).
+No new page: the invoice list becomes **Billing > Reports > Money Receipt** (still `/billing/invoices`). It searches by invoice no, shows the payable, the due and the status, and has "Print duplicate" (logged by `PrintLogger`, reason required).
 
-- Add a copy selection to the print: Customer Copy, Lab Copy, each Non-Lab department (the legacy "Print Foil / Department Requisition Slip").
-- Add the payment history to the bill page, with reprints of its `PaymentCopy` and `ChangeCopy` prints.
-- Add the list filters the backend already allows but the UI doesn't use (status, billed from/to), plus due and refund due.
+- Copy selection (the legacy "Print Foil / Department Requisition Slip"): `GET billing/invoices/{id}/copies` lists the bill's copies in print order, each with a key (`customer`, `lab`, `department:{id}`) and its tests. `POST …/print` and `GET …/preview` take `copies[]` to print or show only those; a key the bill doesn't have is a validation error. Leaving `copies` out prints every copy, as before. "Select copies" (row menu and bill page) opens it, with Select all, Show and Print.
+- The bill page (`GET billing/invoices/{id}`, now with its history) shows the payment history with a Reprint of each payment's `PaymentCopy`, and the change history with a Reprint of each Exam Add's and Post Order Discount's `ChangeCopy`, under the same permissions as the endpoints.
+- List filters: status, billed from / to, and a balance filter (`filter[has_due]`, `filter[has_refund_due]`), all kept in the URL.
 
 ## Phase 4: Reports [§4]
 
