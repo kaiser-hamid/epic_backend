@@ -267,7 +267,7 @@ it('takes at most the new due, the whole of it where no due is allowed, and refu
 it('takes the added exams\' payment by Other Payment, more than 0 with its provider and transaction id', function () {
     [$billing] = billOfOneExam($this, 45000);
     $exam = TestItem::factory()->create(['rate' => 30000]);
-    $other = ['payment_method' => 'other', 'payment_provider' => 'card', 'transaction_id' => 'CRD-5521'];
+    $other = ['payment_method' => 'other', 'payment_provider' => 'ucb_card', 'transaction_id' => 'CRD-5521'];
 
     addItems($this, $billing, [['test_item_id' => $exam->id]], paid: 10000, payment: ['payment_method' => 'other'])
         ->assertUnprocessable()->assertJsonValidationErrors(['payment_provider', 'transaction_id']);
@@ -279,7 +279,7 @@ it('takes the added exams\' payment by Other Payment, more than 0 with its provi
 
     expect(BillingPayment::query()->where('kind', BillingPaymentKind::DueCollection)->sole())
         ->method->toBe(PaymentMethod::Other)
-        ->provider->toBe(PaymentProvider::Card)
+        ->provider->toBe(PaymentProvider::UcbCard)
         ->transaction_id->toBe('CRD-5521')
         ->amount->toBe(10000);
 });
