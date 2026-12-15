@@ -41,6 +41,8 @@ enum SharedPermission: string implements PermissionDefinition
     case SmsLogView = 'sh.sms_log.view';
     case DiscountReferenceView = 'sh.discount_reference.view';
     case DiscountReferenceManage = 'sh.discount_reference.manage';
+    case HealthPackageView = 'sh.health_package.view';
+    case HealthPackageManage = 'sh.health_package.manage';
     case TestItemView = 'sh.test_item.view';
     case TestItemCreate = 'sh.test_item.create';
     case TestItemUpdate = 'sh.test_item.update';
@@ -51,7 +53,7 @@ enum SharedPermission: string implements PermissionDefinition
     /**
      * Shared code serves five screens: billing (with patient registration, which happens on the bill),
      * user & permission administration, the Diagnostic System menu (Configuration: the test catalog's test items
-     * and departments), the Config menu (Marketing: the discount reference lists) and the Miscellaneous menu (the
+     * and departments), the Config menu (Marketing: the discount reference lists and the health packages) and the Miscellaneous menu (the
      * SMS log).
      */
     public function module(): string
@@ -114,7 +116,7 @@ enum SharedPermission: string implements PermissionDefinition
     private function isConfig(): bool
     {
         return match ($this) {
-            self::DiscountReferenceView, self::DiscountReferenceManage => true,
+            self::DiscountReferenceView, self::DiscountReferenceManage, self::HealthPackageView, self::HealthPackageManage => true,
             default => false,
         };
     }
@@ -136,6 +138,7 @@ enum SharedPermission: string implements PermissionDefinition
             self::DoctorCreate => 'Doctors',
             self::SmsLogView => 'SMS',
             self::DiscountReferenceView, self::DiscountReferenceManage => 'Marketing',
+            self::HealthPackageView, self::HealthPackageManage => 'Health packages',
             self::TestItemView, self::TestItemCreate, self::TestItemUpdate => 'Test items',
             self::DepartmentView, self::DepartmentCreate, self::DepartmentUpdate => 'Departments',
             default => 'Users',
@@ -176,6 +179,8 @@ enum SharedPermission: string implements PermissionDefinition
             self::SmsLogView => 'View the branch\'s SMS log (sent and failed texts)',
             self::DiscountReferenceView => 'View the marketing lists (corporates, labs, vendors, sister concerns, directors & shareholders, special doctors & wards)',
             self::DiscountReferenceManage => 'Add, edit, activate, deactivate and delete entries of the marketing lists',
+            self::HealthPackageView => 'View the health packages (their exams, vacuettes, price and discount at today\'s rates)',
+            self::HealthPackageManage => 'Add, edit, activate and deactivate health packages',
             self::TestItemView => 'View the test catalog\'s test items (exams, consumables, urgent delivery items, services)',
             self::TestItemCreate => 'Add test items to the test catalog',
             self::TestItemUpdate => 'Edit, activate and deactivate test items (rate, delivery hours, collection settings…)',

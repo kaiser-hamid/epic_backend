@@ -1,20 +1,25 @@
-# Task: Money Receipt
+# Task: Health Package
 
-Source: `plan.md` Phase 3, `brief.md` §3.12, built 2026-12-14. The previous task (Patient Demography Modification, done) is in git history (`git show e86827c:modules/Shared/task.md`). **All done 2026-12-14.**
+Source: `healthpackage.md`, decisions agreed 2026-12-15. The previous task (Money Receipt, done) is in git history (`git show 4f30fb5:modules/Shared/task.md`).
 
 ## Rules
 
 | Topic | Rule |
 |---|---|
-| Page | The invoice list is the Money Receipt: Billing > Reports > Money Receipt, still at `/billing/invoices`. No new page. |
-| Copies | `GET billing/invoices/{id}/copies`: the copies the bill prints, in print order, each with a key (`customer`, `lab`, `department:{id}`), title, department (with room) and tests. Print and preview take `copies[]` and render only those; a key not on the bill is refused (422 on `copies`). Without `copies`, every copy prints, as before. |
-| Select copies | Row menu and bill page header: a dialog listing the copies with Select all; Show previews the chosen copies (nothing logged); Print (print permission, printable bill) logs the bill print as usual, asking for a reason on a reprint. |
-| Reprints | The bill page shows the payment history (Reprint of each payment's receipt: print permission, or Due Collection / Refund permission for that kind) and the change history (Reprint of each Exam Add's and Post Order Discount's copy: print permission, or the permission for that change). Each reprint asks for a reason after its first print. |
-| Filters | Invoice no, patient search, test type, payment status, plus status, billed from / to, and balance: Has due (`filter[has_due]`, an active bill not fully paid) or Has refund due (`filter[has_refund_due]`, paid on a cancelled bill or paid past the payable). All kept in the URL. |
+| Package | Marketing > Health Packages (`sh.health_package.view` / `.manage`), one list for every branch: name (unique, case ignored), exams (exam items only, once each), the needles and tubes they need, a fixed price (whole taka), delivery hours, active. Deactivated, never deleted. |
+| Gender | Each package is for Male, Female or Both (`gender`). A package bill offers only the packages for the patient's gender. |
+| Vacuettes | Added when the package is made, by the Add Vacuette button (adult needle); picking an exam does not add them. Save first checks that the exams have not changed since Add Vacuette (else a dialog offers it and nothing is sent); saving an active package refuses needles and tubes that differ (`COLLECTION_ITEMS_MISMATCH`, same dialog). A package bill uses the stored ones as they are, infants included. |
+| Price | Only the price is fixed. Rates are the catalog's at any moment: total = exams + vacuettes today, discount = total − price. An active package must cost at most its total and hold only active items; an inactive one skips those checks (so it can always be deactivated), and they run again on activation. `is_billable` = active, items active, price not above total. |
+| Package bill | Lines fixed by the package: no adding or removing exams or vacuettes. Payable = the package price exactly (no 10 tk rounding). The discount sits on the exam lines only, shared in proportion to their price; needles and tubes keep their full rate; Discount Not Allowed is ignored. |
+| Bill fields | Internal patient type Health Package (never shown or picked). Default doctor from config, editable. Marketing staff = existing staff reference, optional. Prescription photo optional. Delivery time from the package's hours, editable; no urgent. Due allowed. |
+| After save | Exam Cancel, Post Exam Add and Post Order Discount refuse a package bill; Order Cancel, Order Update, Referral Change, Due Collection, Refund and Patient Demography work as usual. |
+| Display | The package name on the bill page and the Customer Copy. |
 
 ## Tasks
 
-- [x] 1. `InvoicePrintBuilder`: copy keys, `availableCopies()`, `ensureCopies()`, `only`; `InvoiceCopiesData`; `ListInvoiceCopies` + `InvoiceCopyResource` + `GET invoices/{id}/copies`; print and preview take `copies[]`; `show` returns the bill with its history.
-- [x] 2. `ListInvoices`: `has_due`, `has_refund_due`.
-- [x] 3. `MoneyReceiptTest`: copies listed and chosen copies printed / previewed, unknown copy refused; bill page payments and changes; due / refund due filters.
-- [x] 4. Frontend: nav Reports > Money Receipt; `InvoiceCopiesDialog`; `useInvoicePrinting` takes copies; `ReprintButton`; payment and change history with reprints on the bill page; status, date and balance filters.
+- [x] 1. Marketing: `sh_health_packages`, `sh_health_package_items`; `HealthPackageComposition`, `HealthPackageTotals`; `CreateHealthPackage`, `UpdateHealthPackage`; list, show, quote and collection-items under `/api/billing/health-packages`; lookup `?kind=`; permissions; `HealthPackageTest`.
+- [x] 2. Frontend Marketing > Health Packages: list (flags active packages not billable), full-page add / edit form with gender, exam search, Add Vacuette with a save-time vacuette check, and live totals.
+- [ ] 3. Package bill: `PatientType::HealthPackage` (hidden), shared save steps moved out of `CreateInvoice`, `CreateHealthPackageInvoice`, `sh_billing.health_package_id` / `health_package_name`, default doctor config, lookup of billable packages.
+- [ ] 4. Lock package bills against Exam Cancel, Post Exam Add, Post Order Discount (`HEALTH_PACKAGE_BILL_LOCKED`).
+- [ ] 5. Package name on the bill page and Customer Copy.
+- [ ] 6. Frontend: New Invoice Entry / New Health Package Entry toggle (fixed width), Health Package Entry form.

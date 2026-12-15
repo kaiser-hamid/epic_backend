@@ -10,6 +10,7 @@ use Modules\Shared\Auth\Http\Controllers\UserAccountController;
 use Modules\Shared\Auth\Http\Controllers\UserController;
 use Modules\Shared\Billing\Http\Controllers\DiscountReferenceController;
 use Modules\Shared\Billing\Http\Controllers\DiscountReferenceListController;
+use Modules\Shared\Billing\Http\Controllers\HealthPackageController;
 use Modules\Shared\Billing\Http\Controllers\InvoiceCancellationController;
 use Modules\Shared\Billing\Http\Controllers\InvoiceController;
 use Modules\Shared\Billing\Http\Controllers\InvoiceDiscountChangeController;
@@ -160,6 +161,14 @@ Route::prefix('billing')->name('billing.')->middleware(['erp.auth', 'erp.passwor
     Route::post('invoices/{billing}/discount/quote', [InvoiceDiscountChangeController::class, 'quote'])->middleware(['can:changeDiscount,billing', 'throttle:billing-quote'])->name('invoices.discount.quote');
     Route::put('invoices/{billing}/discount', [InvoiceDiscountChangeController::class, 'update'])->middleware(['can:changeDiscount,billing', 'throttle:billing-discount'])->name('invoices.discount.update');
     Route::post('invoices/{billing}/discount/reject', [InvoiceDiscountController::class, 'reject'])->middleware(['can:decideDiscount,billing', 'throttle:billing-discount'])->name('invoices.discount.reject');
+
+    // Marketing > Health Packages: set up for every branch; the form's live totals and Add Vacuette need the manage permission.
+    Route::get('health-packages', [HealthPackageController::class, 'index'])->middleware('can:sh.health_package.view')->name('health-packages.index');
+    Route::post('health-packages', [HealthPackageController::class, 'store'])->middleware(['can:sh.health_package.manage', 'throttle:health-package-write'])->name('health-packages.store');
+    Route::post('health-packages/quote', [HealthPackageController::class, 'quote'])->middleware(['can:sh.health_package.manage', 'throttle:billing-quote'])->name('health-packages.quote');
+    Route::post('health-packages/collection-items', [HealthPackageController::class, 'collectionItems'])->middleware(['can:sh.health_package.manage', 'throttle:billing-quote'])->name('health-packages.collection-items');
+    Route::get('health-packages/{healthPackage}', [HealthPackageController::class, 'show'])->middleware('can:sh.health_package.view')->name('health-packages.show');
+    Route::put('health-packages/{healthPackage}', [HealthPackageController::class, 'update'])->middleware(['can:sh.health_package.manage', 'throttle:health-package-write'])->name('health-packages.update');
 });
 
 /*
