@@ -3,6 +3,7 @@
 namespace Modules\Shared\Billing\Data;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Validation\Rule;
 use Modules\Shared\Billing\Enums\PatientType;
 use Spatie\LaravelData\Attributes\DataCollectionOf;
 use Spatie\LaravelData\Attributes\MapName;
@@ -45,6 +46,7 @@ final class QuoteInvoiceData extends Data
     {
         return [
             'items.*.test_item_id' => ['distinct'],
+            'patient_type' => [Rule::enum(PatientType::class)->only(PatientType::selectable())],
         ];
     }
 }

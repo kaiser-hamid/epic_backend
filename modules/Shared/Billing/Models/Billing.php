@@ -24,6 +24,7 @@ use Modules\Shared\Billing\Enums\PatientType;
 use Modules\Shared\Billing\Enums\PaymentMethod;
 use Modules\Shared\Billing\Enums\PaymentProvider;
 use Modules\Shared\Billing\Enums\PaymentStatus;
+use Modules\Shared\Billing\Exceptions\HealthPackageBillLocked;
 use Modules\Shared\Billing\Policies\BillingPolicy;
 use Modules\Shared\Branch\Models\Branch;
 use Modules\Shared\Files\Models\StoredFile;
@@ -32,7 +33,8 @@ use Modules\Shared\TestCatalog\Enums\TestType;
 
 #[Table('sh_billing')]
 #[Fillable([
-    'invoice_no', 'idempotency_key', 'patient_master_id', 'branch_id', 'patient_type', 'hn_card_no', 'remarks',
+    'invoice_no', 'idempotency_key', 'patient_master_id', 'branch_id', 'patient_type', 'health_package_id',
+    'health_package_name', 'hn_card_no', 'remarks',
     'discount_reference_type', 'discount_reference_id',
     'subtotal_amount', 'discount_amount', 'amount', 'paid_amount', 'payment_method', 'payment_status',
     'status', 'cancelled_at', 'cancelled_by', 'cancellation_reason',
@@ -232,6 +234,25 @@ final class Billing extends Model
     public function takenTestTypes(): ?array
     {
         return $this->takenTestTypes;
+    }
+
+    /**
+     * A Health Package Entry bill (it sold `health_package_name`): its lines and price are locked
+     * (`HealthPackageBillLocked`).
+     */
+    public function isHealthPackageBill(): bool
+    {
+        return $this->health_package_id !== null;
+    }
+
+    /**
+     * @throws HealthPackageBillLocked
+     */
+    public function ensureNotHealthPackageBill(): void
+    {
+        if ($this->isHealthPackageBill()) {
+            throw new HealthPackageBillLocked;
+        }
     }
 
     /**

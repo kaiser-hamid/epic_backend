@@ -128,19 +128,31 @@ final class CreateInvoiceData extends Data
     {
         return [
             'items.*.test_item_id' => ['distinct'],
-            'documents.*' => [
-                'required',
-                File::image()
-                    ->types(['jpg', 'jpeg', 'png', 'webp', 'image/jpeg', 'image/png', 'image/webp'])
-                    ->extensions(['jpg', 'jpeg', 'png', 'webp'])
-                    ->max(self::MAX_DOCUMENT_KB)
-                    ->dimensions(Rule::dimensions()
-                        ->minWidth(self::MIN_DOCUMENT_SIDE)
-                        ->minHeight(self::MIN_DOCUMENT_SIDE)
-                        ->maxWidth(self::MAX_DOCUMENT_SIDE)
-                        ->maxHeight(self::MAX_DOCUMENT_SIDE)),
-            ],
+            // Health Package bills are made by the Health Package Entry form only.
+            'patient_type' => [Rule::enum(PatientType::class)->only(PatientType::selectable())],
+            'documents.*' => self::documentRules(),
             ...PatientTypeFieldRules::for($context->payload['patient_type'] ?? null),
+        ];
+    }
+
+    /**
+     * The rules of one prescription photo, for every bill form that takes them.
+     *
+     * @return list<mixed>
+     */
+    public static function documentRules(): array
+    {
+        return [
+            'required',
+            File::image()
+                ->types(['jpg', 'jpeg', 'png', 'webp', 'image/jpeg', 'image/png', 'image/webp'])
+                ->extensions(['jpg', 'jpeg', 'png', 'webp'])
+                ->max(self::MAX_DOCUMENT_KB)
+                ->dimensions(Rule::dimensions()
+                    ->minWidth(self::MIN_DOCUMENT_SIDE)
+                    ->minHeight(self::MIN_DOCUMENT_SIDE)
+                    ->maxWidth(self::MAX_DOCUMENT_SIDE)
+                    ->maxHeight(self::MAX_DOCUMENT_SIDE)),
         ];
     }
 

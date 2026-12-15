@@ -29,7 +29,6 @@ use Modules\Shared\Auth\Http\Middleware\EnsureUserIsActive;
 use Modules\Shared\Auth\Models\User;
 use Modules\Shared\Auth\Policies\UserPolicy;
 use Modules\Shared\Auth\Services\BranchAwareDatabaseSessionHandler;
-use Modules\Shared\Billing\Actions\CreateInvoice;
 use Modules\Shared\Billing\Console\SyncOnlinePaymentsCommand;
 use Modules\Shared\Billing\Contracts\InvoiceCancellationCheck;
 use Modules\Shared\Billing\Contracts\InvoiceDirectory;
@@ -52,6 +51,7 @@ use Modules\Shared\Billing\Services\EprsPaymentGateway;
 use Modules\Shared\Billing\Services\EprsRequestSigner;
 use Modules\Shared\Billing\Services\InvoiceCancellationGate;
 use Modules\Shared\Billing\Services\InvoiceItemAdditionPricer;
+use Modules\Shared\Billing\Services\InvoiceWriter;
 use Modules\Shared\Branch\Contracts\BranchModules;
 use Modules\Shared\Branch\Contracts\CurrentBranch;
 use Modules\Shared\Branch\Models\Branch;
@@ -168,7 +168,7 @@ final class SharedServiceProvider extends ServiceProvider
             }
         });
 
-        $this->app->when([CreateInvoice::class, InvoiceItemAdditionPricer::class])
+        $this->app->when([InvoiceWriter::class, InvoiceItemAdditionPricer::class])
             ->needs('$testTypeHandlers')
             ->giveTagged(InvoiceTestTypeHandler::TAG);
 

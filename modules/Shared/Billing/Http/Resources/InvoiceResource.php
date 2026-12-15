@@ -17,7 +17,8 @@ use Modules\Shared\TestCatalog\Enums\TestType;
  * Cancel of their lines are refused. `items` include lines Exam Cancel took off (`status` `cancelled`), totals don't.
  * Money is integer paisa: `subtotal_amount` − `discount_amount` = `amount` (payable, floored to 10 taka; the
  * cut-off is part of the line discounts). Each item says whether it is ready after the bill's `delivery_at`.
- * `patient_type` with its field (`hn_card_no`, null when the type does not use it). `discount` is the policy the
+ * `patient_type` with its field (`hn_card_no`, null when the type does not use it). `health_package` (`id`, `name` as
+ * it was when billed) on a Health Package Entry bill, else null; its exams and price are locked. `discount` is the policy the
  * bill applied (`BillingDiscountResource`: rates, member, approval), or null; while it waits for approval (sent with
  * `items`), `discount_limits` gives `base_amount` (a % is a share of it) and `max_amount` (the largest discount
  * allowed) for the approve dialog. `paid_amount` was paid and `due_amount` = `amount` − `paid_amount` (never below 0;
@@ -70,6 +71,10 @@ final class InvoiceResource extends JsonResource
             'patient_type' => [
                 'value' => $this->patient_type->value,
                 'label' => $this->patient_type->label(),
+            ],
+            'health_package' => $this->health_package_id === null ? null : [
+                'id' => $this->health_package_id,
+                'name' => $this->health_package_name,
             ],
             'hn_card_no' => $this->hn_card_no,
             'remarks' => $this->remarks,

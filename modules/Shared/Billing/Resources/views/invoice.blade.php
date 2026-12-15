@@ -133,6 +133,9 @@
     @if ($copy['department'])
         <div class="department">Department: {{ $copy['department'] }}</div>
     @endif
+    @if ($copy['withPrice'] && $customerCopy['health_package'] !== null)
+        <div class="department">Health Package: {{ $customerCopy['health_package'] }}</div>
+    @endif
 
     <table class="items">
         <tr>

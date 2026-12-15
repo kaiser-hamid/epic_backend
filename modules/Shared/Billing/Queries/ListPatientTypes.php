@@ -10,7 +10,7 @@ use Modules\Shared\Billing\Models\DiscountPolicy;
 use Modules\Shared\Billing\Models\PatientTypeSetting;
 
 /**
- * Every patient type in dropdown order (`sh_patient_types`), whether it may be picked, and the active discount
+ * Every patient type the bill form may pick (not the internal Health Package) in dropdown order (`sh_patient_types`), whether it may be picked, and the active discount
  * policies staff may pick from under an enabled type (in discount table order). A type missing from the table is
  * listed last, disabled.
  *
@@ -38,7 +38,7 @@ final class ListPatientTypes
             ->groupBy(fn (DiscountPolicy $policy): string => $policy->patient_type->value);
         $settings = PatientTypeSetting::hydrate($typeRows)->keyBy(fn (PatientTypeSetting $setting): string => $setting->code->value);
 
-        $patientTypes = PatientType::cases();
+        $patientTypes = PatientType::selectable();
         usort($patientTypes, fn (PatientType $a, PatientType $b): int => ($settings->get($a->value)->sort_order ?? PHP_INT_MAX)
             <=> ($settings->get($b->value)->sort_order ?? PHP_INT_MAX));
 

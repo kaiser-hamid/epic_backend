@@ -5,6 +5,7 @@ namespace Modules\Shared\Billing\Queries;
 use Modules\Shared\Billing\Data\PricedExtraDiscount;
 use Modules\Shared\Billing\Data\QuoteInvoiceDiscountData;
 use Modules\Shared\Billing\Exceptions\DiscountExceedsDue;
+use Modules\Shared\Billing\Exceptions\HealthPackageBillLocked;
 use Modules\Shared\Billing\Models\Billing;
 use Modules\Shared\Billing\Services\InvoiceExtraDiscountPricer;
 
@@ -18,9 +19,12 @@ final class QuoteInvoiceDiscount
 
     /**
      * @throws DiscountExceedsDue
+     * @throws HealthPackageBillLocked
      */
     public function get(Billing $billing, QuoteInvoiceDiscountData $data): PricedExtraDiscount
     {
+        $billing->ensureNotHealthPackageBill();
+
         $billing->load(['items' => fn ($query) => $query->orderBy('id')]);
 
         return $this->pricer->price($billing, $data->amount, $data->rateBp);

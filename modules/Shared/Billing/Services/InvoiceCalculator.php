@@ -75,6 +75,18 @@ final class InvoiceCalculator
     }
 
     /**
+     * The totals of lines whose discounts are already known, with no floor to 10 taka: a Health Package Entry bill's
+     * payable is its package price exactly.
+     *
+     * @param  list<BillLineInput>  $lines
+     * @param  list<int>  $discounts  each line's discount in paisa
+     */
+    public function exact(array $lines, array $discounts): InvoiceTotals
+    {
+        return $this->totals($lines, array_fill(0, count($lines), null), $discounts, round: false);
+    }
+
+    /**
      * `$rateBp` of `$amount`, half up to the paisa.
      */
     public function percentOf(int $amount, int $rateBp): int
@@ -95,7 +107,7 @@ final class InvoiceCalculator
      * @param  list<int|null>  $policyRates
      * @param  list<int>  $policyDiscounts
      */
-    private function totals(array $lines, array $policyRates, array $policyDiscounts, int $fixedNet = 0): InvoiceTotals
+    private function totals(array $lines, array $policyRates, array $policyDiscounts, int $fixedNet = 0, bool $round = true): InvoiceTotals
     {
         $nets = [];
 
@@ -108,7 +120,7 @@ final class InvoiceCalculator
         }
 
         $net = array_sum(array_column($nets, 'net'));
-        $cutOff = min(($fixedNet + $net) % self::ROUND_TO_PAISA, $net);
+        $cutOff = $round ? min(($fixedNet + $net) % self::ROUND_TO_PAISA, $net) : 0;
         $roundingShares = $this->roundingAllocator->allocate($nets, $cutOff);
         $roundingDiscount = array_sum($roundingShares);
         $payable = $net - $roundingDiscount;

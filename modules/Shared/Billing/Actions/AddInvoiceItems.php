@@ -21,6 +21,7 @@ use Modules\Shared\Billing\Enums\InvoiceChangeKind;
 use Modules\Shared\Billing\Enums\PaymentMethod;
 use Modules\Shared\Billing\Exceptions\CollectionItemsMismatch;
 use Modules\Shared\Billing\Exceptions\DueNotAllowed;
+use Modules\Shared\Billing\Exceptions\HealthPackageBillLocked;
 use Modules\Shared\Billing\Exceptions\InvoiceIsCancelled;
 use Modules\Shared\Billing\Exceptions\PaymentExceedsDue;
 use Modules\Shared\Billing\Exceptions\UrgentDeliveryMismatch;
@@ -69,6 +70,7 @@ final class AddInvoiceItems
 
     /**
      * @throws InvoiceIsCancelled
+     * @throws HealthPackageBillLocked
      * @throws UrgentDeliveryMismatch
      * @throws CollectionItemsMismatch
      * @throws PaymentExceedsDue
@@ -99,6 +101,7 @@ final class AddInvoiceItems
      * @return int the change's id
      *
      * @throws InvoiceIsCancelled
+     * @throws HealthPackageBillLocked
      * @throws UrgentDeliveryMismatch
      * @throws CollectionItemsMismatch
      * @throws PaymentExceedsDue
@@ -123,6 +126,8 @@ final class AddInvoiceItems
         if ($billing->status === BillingStatus::Cancelled) {
             throw new InvoiceIsCancelled;
         }
+
+        $billing->ensureNotHealthPackageBill();
 
         $billing->setRelation('discount', $discount);
         $billing->setRelation('items', $billing->items()->orderBy('id')->lockForUpdate()->get()

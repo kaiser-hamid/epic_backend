@@ -11,6 +11,9 @@ namespace Modules\Shared\Billing\Enums;
  * the record the discount is given for (`DiscountReferenceType`: a staff member, corporate, lab, vendor, sister
  * concern, director or shareholder, special doctor or ward); patients of the other types (Doctors) show an ID card
  * the cashier checks by hand.
+ *
+ * `HealthPackage` is internal: the backend gives it to every Health Package Entry bill (`CreateHealthPackageInvoice`);
+ * it is never listed, picked or accepted on the general bill form, and has no row in `sh_patient_types` and no policy.
  */
 enum PatientType: string
 {
@@ -25,6 +28,7 @@ enum PatientType: string
     case LabToLab = 'lab_to_lab';
     case SpecialDoctor = 'special_doctor';
     case HospitalStaff = 'hospital_staff';
+    case HealthPackage = 'health_package';
 
     public function label(): string
     {
@@ -40,7 +44,26 @@ enum PatientType: string
             self::LabToLab => 'Lab to Lab',
             self::SpecialDoctor => 'Special Doctor & Medical Ward',
             self::HospitalStaff => 'Hospital Staff',
+            self::HealthPackage => 'Health Package',
         };
+    }
+
+    /**
+     * Given by the backend only, never chosen on the general bill form.
+     */
+    public function isInternal(): bool
+    {
+        return $this === self::HealthPackage;
+    }
+
+    /**
+     * The types the general bill form may send.
+     *
+     * @return list<self>
+     */
+    public static function selectable(): array
+    {
+        return array_values(array_filter(self::cases(), fn (self $type): bool => ! $type->isInternal()));
     }
 
     /**

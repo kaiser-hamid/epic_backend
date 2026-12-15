@@ -189,6 +189,8 @@ final class InvoicePrintBuilder
             'items' => $this->lines($billing, $billing->activeItems()->sortBy(
                 fn (BillingItem $item): int => $item->item_kind === TestItemKind::Consumable ? 1 : 0,
             ), withPrice: true),
+            // A Health Package Entry bill names the package it sold.
+            'health_package' => $billing->health_package_name,
             'item_total' => $this->taka($billing->subtotal_amount),
             'discount' => $this->taka($billing->discount_amount),
             'payable' => $this->taka($billing->amount),

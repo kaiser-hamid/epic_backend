@@ -19,7 +19,7 @@ Source: `healthpackage.md`, decisions agreed 2026-12-15. The previous task (Mone
 
 - [x] 1. Marketing: `sh_health_packages`, `sh_health_package_items`; `HealthPackageComposition`, `HealthPackageTotals`; `CreateHealthPackage`, `UpdateHealthPackage`; list, show, quote and collection-items under `/api/billing/health-packages`; lookup `?kind=`; permissions; `HealthPackageTest`.
 - [x] 2. Frontend Marketing > Health Packages: list (flags active packages not billable), full-page add / edit form with gender, exam search, Add Vacuette with a save-time vacuette check, and live totals.
-- [ ] 3. Package bill: `PatientType::HealthPackage` (hidden), shared save steps moved out of `CreateInvoice`, `CreateHealthPackageInvoice`, `sh_billing.health_package_id` / `health_package_name`, default doctor config, lookup of billable packages.
-- [ ] 4. Lock package bills against Exam Cancel, Post Exam Add, Post Order Discount (`HEALTH_PACKAGE_BILL_LOCKED`).
-- [ ] 5. Package name on the bill page and Customer Copy.
-- [ ] 6. Frontend: New Invoice Entry / New Health Package Entry toggle (fixed width), Health Package Entry form.
+- [x] 3. Package bill: `PatientType::HealthPackage` (hidden), shared save steps moved out of `CreateInvoice`, `CreateHealthPackageInvoice`, `sh_billing.health_package_id` / `health_package_name`, default doctor config, lookup of billable packages.
+- [x] 4. Lock package bills against Exam Cancel, Post Exam Add, Post Order Discount (`HEALTH_PACKAGE_BILL_LOCKED`).
+- [x] 5. Package name on the bill page and Customer Copy.
+- [x] 6. Frontend: New Invoice Entry / New Health Package Entry toggle (fixed width), Health Package Entry form.
