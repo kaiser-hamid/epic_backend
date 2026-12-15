@@ -11,8 +11,7 @@ use Illuminate\Support\Facades\Schema;
  * - A bill line is `active` or `cancelled` (`BillingItemStatus`); a cancelled line keeps who cancelled it, when and
  *   why, and is never deleted. The bill's totals cover its active lines only.
  * - A cancel may lower the payable below what was paid (the rest is refund due), so `paid_amount <= amount` gives way
- *   to `paid_amount >= 0`. `online_payable_amount <= amount` stays: an exam cancel lowers the link amount with the
- *   payable.
+ *   to `paid_amount >= 0`.
  */
 return new class extends Migration
 {

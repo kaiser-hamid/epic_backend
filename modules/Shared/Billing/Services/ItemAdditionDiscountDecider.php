@@ -58,7 +58,7 @@ final class ItemAdditionDiscountDecider
             $totals = $this->calculator->withPolicyDiscounts(BillAmounts::lineInputs($own), $allocated, $others->amount);
             $bill = $others->plus($totals);
 
-            if (array_sum($allocated) < $approvedAmount || $bill->amount < $billing->committedAmount()) {
+            if (array_sum($allocated) < $approvedAmount || $bill->amount < $billing->paid_amount) {
                 throw new DiscountExceedsDue($billing->additionDiscountLimits($change->id)['max_amount']);
             }
 

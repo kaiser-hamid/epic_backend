@@ -10,9 +10,10 @@ use Modules\Shared\Billing\Models\Billing;
 use Modules\Shared\Billing\Models\BillingItem;
 
 /**
- * Builds what the payment relay is told about a saved online bill, only from what the bill saved, so the same bill
- * always gives the same snapshot (the relay refuses a changed one): the age is the patient's age on the bill's
- * date, lines keep the order they were saved in, and test items and doctors removed since still count.
+ * Builds what the payment relay is told about a saved bill whose due is paid online, only from what the bill saved,
+ * so the same bill gives the same snapshot (the relay refuses a changed one) until its due changes: the age is the
+ * patient's age on the bill's date, lines keep the order they were saved in, and test items and doctors removed since
+ * still count. Kept for online due payments; nothing registers a bill with the relay yet.
  */
 final class OnlinePaymentRequestBuilder
 {
@@ -58,7 +59,7 @@ final class OnlinePaymentRequestBuilder
             discountLabel: $billing->discount?->name,
             roundingAmount: 0,
             totalAmount: $billing->amount,
-            payableAmount: $billing->linkAmount(),
+            payableAmount: $billing->dueAmount(),
             discountPendingApproval: $billing->hasPendingDiscount(),
         );
     }

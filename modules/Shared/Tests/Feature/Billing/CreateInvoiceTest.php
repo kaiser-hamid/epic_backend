@@ -12,6 +12,7 @@ use Modules\Shared\Billing\Enums\DiscountApproval;
 use Modules\Shared\Billing\Enums\DiscountReferenceType;
 use Modules\Shared\Billing\Enums\PatientType;
 use Modules\Shared\Billing\Enums\PaymentMethod;
+use Modules\Shared\Billing\Enums\PaymentProvider;
 use Modules\Shared\Billing\Models\Billing;
 use Modules\Shared\Billing\Models\BillingPayment;
 use Modules\Shared\Billing\Models\Corporate;
@@ -472,6 +473,41 @@ it('records what was paid against the server\'s payable and when the reports wil
         ->method->toBe(PaymentMethod::Cash)
         ->amount->toBe(100000)
         ->received_by->toBe($this->cashier->id);
+});
+
+it('records an Other Payment with its provider and transaction id, which only it takes, leaving the rest due', function () {
+    $testItem = TestItem::factory()->discountPercent(0)->create(['rate' => 150000]);
+    $payload = fn (array $payment) => [
+        'patient_id' => PatientMaster::factory()->create()->id,
+        'items' => [['test_item_id' => $testItem->id]],
+        'referral' => ['is_self_referral' => true],
+        'paid_amount' => 100000,
+        ...$payment,
+    ];
+
+    createInvoice($this, $payload(['payment_method' => 'other']))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['payment_provider', 'transaction_id']);
+    createInvoice($this, $payload(['payment_method' => 'other', 'payment_provider' => 'bkash', 'transaction_id' => 'BK1', 'paid_amount' => 0]))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['paid_amount']);
+    createInvoice($this, $payload(['payment_method' => 'cash', 'payment_provider' => 'bkash', 'transaction_id' => 'BK1']))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['payment_provider', 'transaction_id']);
+    expect(Billing::count())->toBe(0);
+
+    createInvoice($this, $payload(['payment_method' => 'other', 'payment_provider' => 'bkash', 'transaction_id' => 'BK9X4T2Q']))
+        ->assertCreated()
+        ->assertJsonPath('data.payment_method', 'other')
+        ->assertJsonPath('data.payment_status', 'due')
+        ->assertJsonPath('data.due_amount', 50000)
+        ->assertJsonPath('data.allowed_actions', ['print', 'cancel']);
+
+    expect(BillingPayment::query()->sole())
+        ->method->toBe(PaymentMethod::Other)
+        ->provider->toBe(PaymentProvider::Bkash)
+        ->transaction_id->toBe('BK9X4T2Q')
+        ->amount->toBe(100000);
 });
 
 it('refuses test type details on a bill that opens no module record, but takes them empty', function () {

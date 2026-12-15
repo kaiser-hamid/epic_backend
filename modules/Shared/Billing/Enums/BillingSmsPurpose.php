@@ -7,5 +7,6 @@ namespace Modules\Shared\Billing\Enums;
  */
 enum BillingSmsPurpose: string
 {
-    case PaymentLink = 'sh.billing.payment_link';
+    /** The bill was saved: its number, the patient, the amount and the delivery time. */
+    case InvoiceConfirmation = 'sh.billing.invoice_confirmation';
 }

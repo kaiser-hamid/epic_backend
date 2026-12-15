@@ -4,11 +4,11 @@ use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Modules\Shared\Audit\Models\AuditLog;
 use Modules\Shared\Auth\Models\User;
-use Modules\Shared\Billing\Contracts\PaymentGateway;
 use Modules\Shared\Billing\Enums\BillingPaymentKind;
 use Modules\Shared\Billing\Enums\BillingPrintDocumentType;
 use Modules\Shared\Billing\Enums\BillingStatus;
 use Modules\Shared\Billing\Enums\PaymentMethod;
+use Modules\Shared\Billing\Enums\PaymentProvider;
 use Modules\Shared\Billing\Enums\PaymentStatus;
 use Modules\Shared\Billing\Models\Billing;
 use Modules\Shared\Billing\Models\BillingItem;
@@ -82,6 +82,24 @@ it('refuses more than the due, and anything on a paid bill', function () {
     expect(BillingPayment::query()->count())->toBe(1);
 });
 
+it('takes the due by Other Payment with its provider and transaction id, which only it takes', function () {
+    collectDue($this, $this->billing, 10000, ['payment_method' => 'other'])
+        ->assertUnprocessable()->assertJsonValidationErrors(['payment_provider', 'transaction_id']);
+    collectDue($this, $this->billing, 10000, ['payment_provider' => 'nagad', 'transaction_id' => 'NG1'])
+        ->assertUnprocessable()->assertJsonValidationErrors(['payment_provider', 'transaction_id']);
+
+    collectDue($this, $this->billing, 10000, ['payment_method' => 'other', 'payment_provider' => 'nagad', 'transaction_id' => 'NG7Q2'])
+        ->assertOk()
+        ->assertJsonPath('data.paid_amount', 30000)
+        ->assertJsonPath('data.payments.1.provider', 'nagad')
+        ->assertJsonPath('data.payments.1.transaction_id', 'NG7Q2');
+
+    expect(BillingPayment::query()->where('kind', BillingPaymentKind::DueCollection)->sole())
+        ->method->toBe(PaymentMethod::Other)
+        ->provider->toBe(PaymentProvider::Nagad)
+        ->amount->toBe(10000);
+});
+
 it('refuses a cancelled bill', function () {
     $this->billing->update(['status' => BillingStatus::Cancelled]);
 
@@ -106,20 +124,6 @@ it('lets only staff granted sh.billing.due.collect in the bill\'s branch collect
     collectDue($this, $this->billing, 10000, user: $viewer)->assertForbidden();
 
     expect($this->billing->refresh()->paid_amount)->toBe(20000);
-});
-
-it('takes cash on an online bill still waiting for its link without asking the gateway', function () {
-    $gateway = Mockery::mock(PaymentGateway::class);
-    $gateway->shouldNotReceive('disablePaymentLink', 'verifyPayment');
-    app()->instance(PaymentGateway::class, $gateway);
-    $online = Billing::factory()->awaitingOnlinePayment()->create([
-        'branch_id' => $this->branch->id, 'subtotal_amount' => 50000, 'amount' => 50000,
-    ]);
-
-    collectDue($this, $online, 50000)->assertOk()
-        ->assertJsonPath('data.paid_amount', 50000)
-        ->assertJsonPath('data.payment_status', 'paid')
-        ->assertJsonPath('data.payments.0.method', 'cash');
 });
 
 it('prints each collection\'s receipt as the updated Customer Copy, an original first, a duplicate after', function () {

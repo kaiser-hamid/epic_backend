@@ -22,7 +22,6 @@ use Modules\Shared\Billing\Enums\PaymentMethod;
 use Modules\Shared\Billing\Exceptions\CollectionItemsMismatch;
 use Modules\Shared\Billing\Exceptions\DueNotAllowed;
 use Modules\Shared\Billing\Exceptions\InvoiceIsCancelled;
-use Modules\Shared\Billing\Exceptions\OnlinePaymentPending;
 use Modules\Shared\Billing\Exceptions\PaymentExceedsDue;
 use Modules\Shared\Billing\Exceptions\UrgentDeliveryMismatch;
 use Modules\Shared\Billing\Models\Billing;
@@ -47,10 +46,11 @@ use Modules\Shared\Support\Exceptions\RequestInProgress;
  *   needs approval they take General Patient's rates, and that discount is pending on the change (`approval_status`,
  *   `requested_discount_amount`) for the cash in-charge (Exam Add approvals); the totals already
  *   include it. The change's `details.discount_name` names the policy the new lines were discounted at.
- * - `paid_amount` (cash) is at most the new due (`PAYMENT_EXCEEDS_DUE`) and is recorded as a `due_collection` payment
- *   linked to the change; a patient type that allows no due must pay it all (`DUE_NOT_ALLOWED`).
- * - Refused: a cancelled bill (`INVOICE_CANCELLED`), an online bill still waiting for its link payment
- *   (`ONLINE_PAYMENT_PENDING`), urgent lines not matching the urgent delivery item (`URGENT_DELIVERY_MISMATCH`).
+ * - `paid_amount`, in cash or by Other Payment (more than 0, with its provider and transaction id), is at most the new
+ *   due (`PAYMENT_EXCEEDS_DUE`) and is recorded as a `due_collection` payment linked to the change; a patient type that
+ *   allows no due must pay it all (`DUE_NOT_ALLOWED`).
+ * - Refused: a cancelled bill (`INVOICE_CANCELLED`), urgent lines not matching the urgent delivery item
+ *   (`URGENT_DELIVERY_MISMATCH`).
  *
  * Runs under the bill's gateway lock and row locks; writes one `items_added` row to the bill's history and one audit
  * entry. Resubmitting the same `idempotency_key` returns the bill without adding the exams again.
@@ -69,7 +69,6 @@ final class AddInvoiceItems
 
     /**
      * @throws InvoiceIsCancelled
-     * @throws OnlinePaymentPending
      * @throws UrgentDeliveryMismatch
      * @throws CollectionItemsMismatch
      * @throws PaymentExceedsDue
@@ -100,7 +99,6 @@ final class AddInvoiceItems
      * @return int the change's id
      *
      * @throws InvoiceIsCancelled
-     * @throws OnlinePaymentPending
      * @throws UrgentDeliveryMismatch
      * @throws CollectionItemsMismatch
      * @throws PaymentExceedsDue
@@ -126,10 +124,6 @@ final class AddInvoiceItems
             throw new InvoiceIsCancelled;
         }
 
-        if ($billing->awaitsOnlinePayment()) {
-            throw new OnlinePaymentPending;
-        }
-
         $billing->setRelation('discount', $discount);
         $billing->setRelation('items', $billing->items()->orderBy('id')->lockForUpdate()->get()
             ->load(['testItem' => fn ($query) => $query->withTrashed()]));
@@ -143,6 +137,10 @@ final class AddInvoiceItems
 
         if ($data->paidAmount > max(0, $newDue)) {
             throw new PaymentExceedsDue(max(0, $newDue));
+        }
+
+        if ($data->paymentMethod === PaymentMethod::Other && $data->paidAmount === 0) {
+            throw ValidationException::withMessages(['paid_amount' => 'Enter the amount paid by Other Payment.']);
         }
 
         if ($data->paidAmount < $newDue && ! $billing->patient_type->allowsDue()) {
@@ -170,10 +168,12 @@ final class AddInvoiceItems
         ]);
 
         if ($data->paidAmount > 0) {
-            $payment = $billing->recordPayment(BillingPaymentKind::DueCollection, PaymentMethod::Cash, $data->paidAmount, $actor, [
+            $payment = $billing->recordPayment(BillingPaymentKind::DueCollection, $data->paymentMethod, $data->paidAmount, $actor, [
                 'remarks' => 'Exam Add',
                 'idempotency_key' => $data->idempotencyKey,
                 'billing_change_id' => $change->id,
+                'provider' => $data->paymentProvider,
+                'transaction_id' => $data->transactionId,
             ]);
         }
 
@@ -192,6 +192,9 @@ final class AddInvoiceItems
                 ...$newValues,
                 'change_id' => $change->id,
                 'payment_id' => isset($payment) ? $payment->id : null,
+                'payment_method' => $data->paymentMethod,
+                'payment_provider' => $data->paymentProvider,
+                'transaction_id' => $data->transactionId,
                 'approval_status' => $change->approval_status?->value,
             ],
             $actor,

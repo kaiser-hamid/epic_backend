@@ -40,17 +40,4 @@ final class BillingFactory extends Factory
             'created_by' => User::factory(),
         ];
     }
-
-    /**
-     * An online bill whose payment link was texted, with nothing paid yet.
-     */
-    public function awaitingOnlinePayment(): static
-    {
-        return $this->state([
-            'paid_amount' => 0,
-            'payment_method' => PaymentMethod::Online,
-            'payment_status' => PaymentStatus::AwaitingPayment,
-            'gateway_reference' => fake()->unique()->bothify('LINK-##########'),
-        ]);
-    }
 }

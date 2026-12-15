@@ -18,7 +18,6 @@ use Modules\Shared\Billing\Enums\InvoiceChangeKind;
 use Modules\Shared\Billing\Exceptions\InvoiceDiscountPending;
 use Modules\Shared\Billing\Exceptions\InvoiceIsCancelled;
 use Modules\Shared\Billing\Exceptions\InvoiceTestTaken;
-use Modules\Shared\Billing\Exceptions\OnlinePaymentPending;
 use Modules\Shared\Billing\Exceptions\UrgentDeliveryMismatch;
 use Modules\Shared\Billing\Exceptions\UseOrderCancel;
 use Modules\Shared\Billing\Models\Billing;
@@ -41,10 +40,9 @@ use Modules\Shared\TestCatalog\Enums\TestType;
  * - The active lines keep their own policy discount (`discount_amount` less its rounding share) and the payable is
  *   floored to 10 taka again (`InvoiceCalculator::withPolicyDiscounts()`); the bill's policy amount follows.
  * - The cancel lowers the due first; what was paid past the new payable is refund due (`Billing::refundDueAmount()`),
- *   paid out by Refund Only. An online bill's link amount drops with the payable, so the refund never reopens it.
+ *   paid out by Refund Only.
  * - Refused: a cancelled bill (`INVOICE_CANCELLED`), a pending discount, the bill's own or an Exam Add's
- *   (`APPROVAL_PENDING`), an online bill still
- *   waiting for its link payment (`ONLINE_PAYMENT_PENDING`), a line of a test type with a test taken
+ *   (`APPROVAL_PENDING`), a line of a test type with a test taken
  *   (`INVOICE_TEST_TAKEN`, asked through `InvoiceCancellationGate`), leaving no test or service, only needles, tubes or
  *   the urgent delivery item (`USE_ORDER_CANCEL`), and urgent
  *   lines no longer matching the urgent delivery item (`URGENT_DELIVERY_MISMATCH`: cancel it too). A line not on the
@@ -67,7 +65,6 @@ final class CancelInvoiceItems
     /**
      * @throws InvoiceIsCancelled
      * @throws InvoiceDiscountPending
-     * @throws OnlinePaymentPending
      * @throws InvoiceTestTaken
      * @throws UseOrderCancel
      * @throws UrgentDeliveryMismatch
@@ -89,7 +86,6 @@ final class CancelInvoiceItems
     /**
      * @throws InvoiceIsCancelled
      * @throws InvoiceDiscountPending
-     * @throws OnlinePaymentPending
      * @throws InvoiceTestTaken
      * @throws UseOrderCancel
      * @throws UrgentDeliveryMismatch
@@ -106,10 +102,6 @@ final class CancelInvoiceItems
 
         if (($discount?->isPending() ?? false) || $this->hasPendingAddition($billingId)) {
             throw new InvoiceDiscountPending;
-        }
-
-        if ($billing->awaitsOnlinePayment()) {
-            throw new OnlinePaymentPending;
         }
 
         /** @var Collection<int, BillingItem> $items */
@@ -149,7 +141,6 @@ final class CancelInvoiceItems
             'subtotal_amount' => $totals->subtotalAmount,
             'discount_amount' => $totals->discountAmount,
             'amount' => $totals->amount,
-            'online_payable_amount' => $billing->online_payable_amount === null ? null : min($billing->online_payable_amount, $totals->amount),
         ]);
         $billing->payment_status = $billing->settledPaymentStatus();
         $billing->save();

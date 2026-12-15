@@ -36,10 +36,8 @@ use Modules\Shared\Billing\Contracts\InvoiceDirectory;
 use Modules\Shared\Billing\Contracts\InvoiceTestTypeHandler;
 use Modules\Shared\Billing\Contracts\PaymentGateway;
 use Modules\Shared\Billing\Enums\DiscountReferenceType;
-use Modules\Shared\Billing\Events\OnlineInvoiceIssued;
-use Modules\Shared\Billing\Events\PaymentLinkOpened;
-use Modules\Shared\Billing\Listeners\SendPaymentLinkToPatient;
-use Modules\Shared\Billing\Listeners\TextPaymentLinkToPatient;
+use Modules\Shared\Billing\Events\InvoiceIssued;
+use Modules\Shared\Billing\Listeners\TextInvoiceConfirmationToPatient;
 use Modules\Shared\Billing\Models\Billing;
 use Modules\Shared\Billing\Models\BillingChange;
 use Modules\Shared\Billing\Models\BillingPayment;
@@ -232,8 +230,7 @@ final class SharedServiceProvider extends ServiceProvider
         $permissions->register(SharedPermission::class);
         $permissions->registerRoleTemplates(SharedRoleTemplate::class);
 
-        Event::listen(OnlineInvoiceIssued::class, SendPaymentLinkToPatient::class);
-        Event::listen(PaymentLinkOpened::class, TextPaymentLinkToPatient::class);
+        Event::listen(InvoiceIssued::class, TextInvoiceConfirmationToPatient::class);
         Event::listen(DiagnosingHealth::class, CheckInfrastructure::class);
 
         $this->bootAuthorization();
@@ -353,9 +350,7 @@ final class SharedServiceProvider extends ServiceProvider
     }
 
     /**
-     * Each billing action has its own bucket. Payment refresh and Resend Link are counted per bill, so one stuck
-     * bill cannot block the counter's other bills, under a per-user ceiling. The quote runs on every bill form
-     * change. Throttling runs before route model binding, so `billing` may still be the raw id.
+     * Each billing action has its own bucket. The quote runs on every bill form change.
      */
     private function bootBillingRateLimits(): void
     {
@@ -378,17 +373,6 @@ final class SharedServiceProvider extends ServiceProvider
         RateLimiter::for('billing-refund', fn (Request $request): Limit => Limit::perMinute(30)->by((string) $request->user()?->getAuthIdentifier()));
 
         RateLimiter::for('catalog-write', fn (Request $request): Limit => Limit::perMinute(60)->by((string) $request->user()?->getAuthIdentifier()));
-
-        RateLimiter::for('billing-payment', function (Request $request): array {
-            $userId = (string) $request->user()?->getAuthIdentifier();
-            $billing = $request->route('billing');
-            $billingId = $billing instanceof Model ? $billing->getKey() : $billing;
-
-            return [
-                Limit::perMinute(6)->by($userId.'|'.$billingId),
-                Limit::perMinute(60)->by($userId),
-            ];
-        });
     }
 
     private function bootAuthentication(Router $router): void

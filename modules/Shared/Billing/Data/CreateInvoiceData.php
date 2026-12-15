@@ -8,6 +8,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\File;
 use Modules\Shared\Billing\Enums\PatientType;
 use Modules\Shared\Billing\Enums\PaymentMethod;
+use Modules\Shared\Billing\Enums\PaymentProvider;
 use Modules\Shared\Patient\Data\RegisterPatientData;
 use Spatie\LaravelData\Attributes\DataCollectionOf;
 use Spatie\LaravelData\Attributes\MapName;
@@ -17,7 +18,9 @@ use Spatie\LaravelData\Attributes\Validation\ArrayType;
 use Spatie\LaravelData\Attributes\Validation\Exists;
 use Spatie\LaravelData\Attributes\Validation\Max;
 use Spatie\LaravelData\Attributes\Validation\Min;
+use Spatie\LaravelData\Attributes\Validation\ProhibitedUnless;
 use Spatie\LaravelData\Attributes\Validation\Prohibits;
+use Spatie\LaravelData\Attributes\Validation\RequiredIf;
 use Spatie\LaravelData\Attributes\Validation\RequiredWithout;
 use Spatie\LaravelData\Attributes\Validation\Uuid;
 use Spatie\LaravelData\Data;
@@ -45,10 +48,10 @@ use Spatie\LaravelData\Support\Validation\ValidationContext;
  * - `delivery_at`: when the reports will be ready, printed on the bill; today or later. Left out, it is the
  *   earliest exam line's delivery time; required when no line has one.
  * - `paid_amount`: paisa the patient pays now, at most the payable the server computes (all of it when the patient
- *   type allows no due). On an online bill it is what the payment link charges (more than 0); nothing is taken at
- *   the counter. The counter's "Given" and "Change" are only a convenience on the form and are not sent.
- * - `payment_method`: `cash` (default) or `online`. An online bill needs the patient's phone, where its payment link
- *   is texted.
+ *   type allows no due); the rest is due. The counter's "Given" and "Change" are only a convenience on the form and
+ *   are not sent.
+ * - `payment_method`: `cash` (default) or `other` (Other Payment: bKash, card, ...), which must pay more than 0 and
+ *   needs `payment_provider` (`PaymentProvider`) and the provider's `transaction_id`; both are refused on cash.
  * - `remarks`: any note about the bill.
  * - `documents`: the photos of the prescription taken with Capture Prescription, in the order taken; 1 to 5. Each
  *   is read from its content: a JPEG, PNG or WebP image (by content type and by name), up to 5 MB, between
@@ -94,6 +97,10 @@ final class CreateInvoiceData extends Data
         public int $paidAmount,
         #[ArrayType, Min(1), Max(self::MAX_DOCUMENTS)]
         public array $documents,
+        #[RequiredIf('payment_method', PaymentMethod::Other->value), ProhibitedUnless('payment_method', PaymentMethod::Other->value)]
+        public ?PaymentProvider $paymentProvider,
+        #[RequiredIf('payment_method', PaymentMethod::Other->value), ProhibitedUnless('payment_method', PaymentMethod::Other->value), Max(100)]
+        public ?string $transactionId,
         public PaymentMethod $paymentMethod = PaymentMethod::Cash,
         #[AfterOrEqual('today')]
         public ?CarbonImmutable $deliveryAt = null,

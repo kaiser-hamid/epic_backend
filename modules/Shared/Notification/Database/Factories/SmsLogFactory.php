@@ -23,7 +23,7 @@ final class SmsLogFactory extends Factory
             'branch_id' => Branch::factory(),
             'phone' => fake()->regexify('01[3-9][0-9]{8}'),
             'message' => fake()->sentence(),
-            'purpose' => 'sh.billing.payment_link',
+            'purpose' => 'sh.billing.invoice_confirmation',
             'status' => SmsStatus::Queued,
             'attempts' => 0,
         ];

@@ -15,7 +15,7 @@ use Spatie\QueryBuilder\QueryBuilder;
 
 /**
  * SMS of the session's branch only. Filters: `filter[status]` (`SmsStatus`), `filter[purpose]` (e.g.
- * `sh.billing.payment_link`), `filter[created_from]` / `filter[created_to]` (Y-m-d, inclusive, when it was queued),
+ * `sh.billing.invoice_confirmation`), `filter[created_from]` / `filter[created_to]` (Y-m-d, inclusive, when it was queued),
  * `filter[search]` (phone or subject label, e.g. an invoice no). Sort: `created_at` (default newest first).
  * `per_page` up to 100.
  */

@@ -14,7 +14,7 @@ it('lists the session branch\'s SMS newest first, with why one failed', function
     grantInBranch($this->staff, $this->branch, SharedPermission::SmsLogView);
     $older = SmsLog::factory()->sent()->create(['branch_id' => $this->branch->id, 'created_at' => now()->subHour()]);
     $failed = SmsLog::factory()->failed('417', 'Insufficient balance')->create([
-        'branch_id' => $this->branch->id, 'phone' => '01712345678', 'purpose' => 'sh.billing.payment_link',
+        'branch_id' => $this->branch->id, 'phone' => '01712345678', 'purpose' => 'sh.billing.invoice_confirmation',
         'subject_type' => 'sh.billing', 'subject_id' => 7, 'subject_label' => 'INV-2026-000123',
     ]);
     SmsLog::factory()->create(['branch_id' => Branch::factory()->create()->id]);
@@ -25,7 +25,7 @@ it('lists the session branch\'s SMS newest first, with why one failed', function
         ->assertJsonCount(2, 'data')
         ->assertJsonPath('data.0.id', $failed->id)
         ->assertJsonPath('data.0.phone', '01712345678')
-        ->assertJsonPath('data.0.purpose', 'sh.billing.payment_link')
+        ->assertJsonPath('data.0.purpose', 'sh.billing.invoice_confirmation')
         ->assertJsonPath('data.0.subject', ['type' => 'sh.billing', 'id' => 7, 'label' => 'INV-2026-000123'])
         ->assertJsonPath('data.0.status', 'failed')
         ->assertJsonPath('data.0.error_code', '417')

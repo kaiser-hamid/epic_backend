@@ -7,7 +7,7 @@ namespace Modules\Shared\Billing\Enums;
  * relay does not know the bill (it was never registered there).
  *
  * - `Active`: the patient can open the link and pay.
- * - `Expired`: unpaid past its expiry; Resend Link reopens it.
+ * - `Expired`: unpaid past its expiry; registering the bill again reopens it.
  * - `Disabled`: closed for good, because it was paid or staff stopped online payment.
  */
 enum PaymentLinkStatus: string

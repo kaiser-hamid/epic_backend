@@ -17,7 +17,6 @@ use Modules\Shared\Billing\Http\Controllers\InvoiceDiscountController;
 use Modules\Shared\Billing\Http\Controllers\InvoiceDueController;
 use Modules\Shared\Billing\Http\Controllers\InvoiceItemAdditionController;
 use Modules\Shared\Billing\Http\Controllers\InvoiceItemCancellationController;
-use Modules\Shared\Billing\Http\Controllers\InvoicePaymentController;
 use Modules\Shared\Billing\Http\Controllers\InvoiceReferralController;
 use Modules\Shared\Billing\Http\Controllers\InvoiceRefundController;
 use Modules\Shared\Billing\Http\Controllers\InvoiceUpdateController;
@@ -148,9 +147,6 @@ Route::prefix('billing')->name('billing.')->middleware(['erp.auth', 'erp.passwor
     Route::post('invoices/{billing}/payments', [InvoiceDueController::class, 'store'])->middleware(['can:collectDue,billing', 'throttle:billing-due-collect'])->name('invoices.payments.store');
     Route::post('invoices/{billing}/refunds', [InvoiceRefundController::class, 'store'])->middleware(['can:refund,billing', 'throttle:billing-refund'])->name('invoices.refunds.store');
     Route::post('invoices/{billing}/payments/{payment}/print', [InvoiceDueController::class, 'print'])->scopeBindings()->middleware('can:printPayment,billing,payment')->name('invoices.payments.print');
-    // Each refresh asks the payment gateway live; the form's own cooldown resets on a page reload.
-    Route::post('invoices/{billing}/payment/refresh', [InvoicePaymentController::class, 'refresh'])->middleware(['can:collectPayment,billing', 'throttle:billing-payment'])->name('invoices.payment.refresh');
-    Route::post('invoices/{billing}/payment/link', [InvoicePaymentController::class, 'resendLink'])->middleware(['can:collectPayment,billing', 'throttle:billing-payment'])->name('invoices.payment.link');
     Route::post('invoices/{billing}/cancel', [InvoiceCancellationController::class, 'store'])->middleware(['can:cancel,billing', 'throttle:billing-cancel'])->name('invoices.cancel');
     Route::post('invoices/{billing}/items/quote', [InvoiceItemAdditionController::class, 'quote'])->middleware(['can:addItems,billing', 'throttle:billing-quote'])->name('invoices.items.quote');
     Route::post('invoices/{billing}/items/collection-items', [InvoiceItemAdditionController::class, 'collectionItems'])->middleware(['can:addItems,billing', 'throttle:billing-quote'])->name('invoices.items.collection-items');

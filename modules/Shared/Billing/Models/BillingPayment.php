@@ -9,14 +9,15 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Modules\Shared\Auth\Models\User;
 use Modules\Shared\Billing\Enums\BillingPaymentKind;
 use Modules\Shared\Billing\Enums\PaymentMethod;
+use Modules\Shared\Billing\Enums\PaymentProvider;
 
 /**
- * One amount received on a bill (the payment ledger). The bill's `paid_amount` is the sum of its payments.
- * `received_by` is null when the minute sync recorded an online payment. Never updated or deleted.
+ * One amount received on a bill (the payment ledger). The bill's `paid_amount` is the sum of its payments. An Other
+ * Payment names its `provider` and the provider's `transaction_id`. Never updated or deleted.
  */
 #[Table('sh_billing_payments')]
 #[Fillable([
-    'billing_id', 'branch_id', 'kind', 'method', 'amount', 'gateway_transaction_no', 'remarks', 'received_by', 'received_at',
+    'billing_id', 'branch_id', 'kind', 'method', 'amount', 'provider', 'transaction_id', 'remarks', 'received_by', 'received_at',
     'idempotency_key', 'billing_change_id',
 ])]
 final class BillingPayment extends Model
@@ -29,6 +30,7 @@ final class BillingPayment extends Model
         return [
             'kind' => BillingPaymentKind::class,
             'method' => PaymentMethod::class,
+            'provider' => PaymentProvider::class,
             'amount' => 'integer',
             'received_at' => 'datetime',
         ];

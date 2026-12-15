@@ -9,7 +9,6 @@ use Modules\Shared\Auth\Models\User;
 use Modules\Shared\Billing\Data\CollectDueData;
 use Modules\Shared\Billing\Enums\BillingPaymentKind;
 use Modules\Shared\Billing\Enums\BillingStatus;
-use Modules\Shared\Billing\Enums\PaymentMethod;
 use Modules\Shared\Billing\Exceptions\IdempotencyKeyReused;
 use Modules\Shared\Billing\Exceptions\InvoiceIsCancelled;
 use Modules\Shared\Billing\Exceptions\PaymentExceedsDue;
@@ -21,12 +20,10 @@ use Modules\Shared\Support\Exceptions\IdempotencyKeyMismatch;
 use Modules\Shared\Support\Exceptions\RequestInProgress;
 
 /**
- * Due Collection: takes all or part of a bill's due in cash at the counter. The amount is at least 1 paisa and at
- * most the due; a cancelled bill takes nothing. The cash is a `due_collection` row of the payment ledger, the bill's
- * paid amount rises by it and its payment status follows; audited.
- *
- * The payment gateway is never asked, also on an online bill still waiting for its link: the cash goes on the bill
- * like any other payment (decided 2026-12-12).
+ * Due Collection: takes all or part of a bill's due, in cash at the counter or by Other Payment (with its provider and
+ * transaction id). The amount is at least 1 paisa and at most the due; a cancelled bill takes nothing. The payment is
+ * a `due_collection` row of the payment ledger, the bill's paid amount rises by it and its payment status follows;
+ * audited.
  *
  * Resubmitting the same `idempotency_key` returns the bill without taking the money again.
  */
@@ -53,7 +50,7 @@ final class CollectInvoiceDue
             'sh.billing.due.collect',
             $actor->id,
             $data->idempotencyKey,
-            ['billing_id' => $billing->id, 'amount' => $data->amount, 'remarks' => $data->remarks],
+            ['billing_id' => $billing->id, ...$data->except('idempotency_key')->toArray()],
             fn () => DB::transaction(fn () => $this->collect($actor, $billing->id, $data)),
         );
 
@@ -83,9 +80,11 @@ final class CollectInvoiceDue
 
         $oldValues = $billing->only(self::PAYMENT_FIELDS);
 
-        $payment = $billing->recordPayment(BillingPaymentKind::DueCollection, PaymentMethod::Cash, $data->amount, $actor, [
+        $payment = $billing->recordPayment(BillingPaymentKind::DueCollection, $data->paymentMethod, $data->amount, $actor, [
             'remarks' => $this->cleanRemarks($data->remarks),
             'idempotency_key' => $data->idempotencyKey,
+            'provider' => $data->paymentProvider,
+            'transaction_id' => $data->transactionId,
         ]);
 
         $billing->paid_amount += $data->amount;
@@ -96,7 +95,14 @@ final class CollectInvoiceDue
             AuditAction::InvoiceDueCollected,
             $billing,
             $oldValues,
-            [...$billing->only(self::PAYMENT_FIELDS), 'payment_id' => $payment->id, 'amount' => $payment->amount],
+            [
+                ...$billing->only(self::PAYMENT_FIELDS),
+                'payment_id' => $payment->id,
+                'amount' => $payment->amount,
+                'payment_method' => $data->paymentMethod,
+                'payment_provider' => $data->paymentProvider,
+                'transaction_id' => $data->transactionId,
+            ],
             $actor,
         );
     }

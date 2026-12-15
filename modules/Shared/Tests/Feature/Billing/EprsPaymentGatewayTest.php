@@ -1,23 +1,23 @@
 <?php
 
 use Illuminate\Http\Client\Request;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Modules\Shared\Auth\Models\User;
-use Modules\Shared\Billing\Actions\SendPaymentLink;
-use Modules\Shared\Billing\Enums\PaymentMethod;
-use Modules\Shared\Billing\Enums\PaymentStatus;
+use Modules\Shared\Billing\Contracts\PaymentGateway;
+use Modules\Shared\Billing\Enums\PaymentLinkStatus;
+use Modules\Shared\Billing\Exceptions\OnlinePaymentInProgress;
+use Modules\Shared\Billing\Exceptions\PaymentGatewayRejected;
+use Modules\Shared\Billing\Exceptions\PaymentGatewayUnavailable;
 use Modules\Shared\Billing\Models\Billing;
 use Modules\Shared\Billing\Models\BillingDiscount;
 use Modules\Shared\Billing\Models\BillingItem;
 use Modules\Shared\Billing\Models\BillingReferral;
 use Modules\Shared\Billing\Models\DiscountPolicy;
 use Modules\Shared\Billing\Services\EprsRequestSigner;
+use Modules\Shared\Billing\Services\OnlinePaymentRequestBuilder;
 use Modules\Shared\Branch\Models\Branch;
 use Modules\Shared\Doctor\Models\Doctor;
-use Modules\Shared\Notification\Contracts\SmsSender;
-use Modules\Shared\Notification\Data\SmsReceipt;
 use Modules\Shared\Patient\Enums\Gender;
 use Modules\Shared\Patient\Models\PatientMaster;
 use Modules\Shared\Rbac\Enums\SharedPermission;
@@ -34,7 +34,8 @@ beforeEach(function () {
 });
 
 /**
- * The reference's example bill: two discounted lines for Rahim Uddin (born 1992-06-01), billed 2026-12-02 10:15.
+ * The reference's example bill: two discounted lines for Rahim Uddin (born 1992-06-01), billed 2026-12-02 10:15,
+ * 200 taka of its 1,050 paid.
  */
 function eprsBill(TestCase $test): Billing
 {
@@ -44,8 +45,8 @@ function eprsBill(TestCase $test): Billing
     ]);
     $billing = Billing::factory()->create([
         'invoice_no' => 'INV-2026-000123', 'branch_id' => $test->branch->id, 'patient_master_id' => $patient->id,
-        'payment_method' => PaymentMethod::Online, 'payment_status' => PaymentStatus::AwaitingPayment,
         'billed_at' => '2026-12-02 10:15:00', 'subtotal_amount' => 140000, 'discount_amount' => 35000, 'amount' => 105000,
+        'paid_amount' => 20000, 'payment_status' => 'due',
     ]);
     BillingItem::factory()->create([
         'billing_id' => $billing->id,
@@ -67,16 +68,6 @@ function eprsBill(TestCase $test): Billing
 }
 
 /**
- * An online bill of 500 taka registered with EPRS, waiting for payment, in the cashier's branch.
- */
-function registeredOnlineBill(TestCase $test, PaymentStatus $status = PaymentStatus::AwaitingPayment): Billing
-{
-    return Billing::factory()->awaitingOnlinePayment()->create([
-        'branch_id' => $test->branch->id, 'subtotal_amount' => 50000, 'amount' => 50000, 'payment_status' => $status,
-    ]);
-}
-
-/**
  * An EPRS status answer for a 500 taka bill, unpaid with an open link unless overridden.
  *
  * @param  array<string, mixed>  $overrides
@@ -92,7 +83,7 @@ function eprsStatus(string $invoiceNo, array $overrides = []): array
     ]];
 }
 
-it('registers the bill with EPRS in a signed request and texts the link it returns', function () {
+it('registers the bill with EPRS in a signed request, charging its due, and returns the link', function () {
     $this->freezeTime();
     $billing = eprsBill($this);
     $url = 'http://eprs.test/i/9b2f6c1e-4d3a-4f8b-a1c2-7e5d9f0b3a64';
@@ -101,11 +92,13 @@ it('registers the bill with EPRS in a signed request and texts the link it retur
         'link_status' => 'active', 'link_disabled_reason' => null, 'link_expires_at' => '2026-12-03T10:15:02+06:00',
         'payment_status' => 'unpaid',
     ]], 201)]);
-    $this->mock(SmsSender::class)->shouldReceive('send')->once()->with('01712345678', "Invoice INV-2026-000123: please pay Tk 1,050.00 online at {$url}")->andReturn(new SmsReceipt('sms_net_bd', '1234'));
 
-    app(SendPaymentLink::class)->handle(null, $billing);
+    $link = app(PaymentGateway::class)->requestPayment(app(OnlinePaymentRequestBuilder::class)->build($billing));
 
-    expect($billing->refresh()->gateway_reference)->toBe('9b2f6c1e-4d3a-4f8b-a1c2-7e5d9f0b3a64');
+    expect($link)
+        ->reference->toBe('9b2f6c1e-4d3a-4f8b-a1c2-7e5d9f0b3a64')
+        ->url->toBe($url)
+        ->status->toBe(PaymentLinkStatus::Active);
     Http::assertSent(fn (Request $request): bool => $request->method() === 'POST'
         && $request->url() === 'http://eprs.test/api/v1/invoices'
         && $request->header('Content-Type') === ['application/json']
@@ -131,136 +124,77 @@ it('registers the bill with EPRS in a signed request and texts the link it retur
             'discount_label' => 'General Patient 25%',
             'rounding_amount' => 0,
             'total_amount' => 105000,
-            'payable_amount' => 105000,
+            'payable_amount' => 85000,
             'discount_pending_approval' => false,
         ]);
 });
 
-it('sends EPRS the same bill on Resend Link, even after the patient had a birthday', function () {
+it('sends EPRS the same bill again, even after the patient had a birthday', function () {
     $this->travelTo(now()->parse('2026-12-02 10:20:00'));
     $billing = eprsBill($this);
     Http::fake(['eprs.test/api/v1/invoices' => Http::response(['data' => [
         'id' => 'UUID-1', 'payment_url' => 'http://eprs.test/i/UUID-1', 'link_status' => 'active',
     ]])]);
-    $this->mock(SmsSender::class)->shouldReceive('send')->twice()->andReturn(new SmsReceipt('sms_net_bd'));
-    app(SendPaymentLink::class)->handle(null, $billing);
+    $gateway = app(PaymentGateway::class);
+    $gateway->requestPayment(app(OnlinePaymentRequestBuilder::class)->build($billing));
     $this->travelTo(now()->parse('2027-06-02 10:20:00'));
 
-    app(SendPaymentLink::class)->handle($this->cashier, $billing);
+    $gateway->requestPayment(app(OnlinePaymentRequestBuilder::class)->build($billing->refresh()));
 
     [[$first], [$resent]] = Http::recorded()->all();
     expect($resent->body())->toBe($first->body());
 });
 
-it('records what EPRS reports on Refresh', function (PaymentStatus $before, int $httpStatus, array $answer, string $after) {
-    $billing = registeredOnlineBill($this, $before);
-    Http::fake(["eprs.test/api/v1/invoices/{$billing->invoice_no}/verify" => Http::response(
-        $httpStatus === 404 ? ['message' => 'Not found.', 'code' => 'INVOICE_NOT_FOUND'] : eprsStatus($billing->invoice_no, $answer),
+it('reads what EPRS reports for a bill', function (int $httpStatus, array $answer, array $expected) {
+    Http::fake(['eprs.test/api/v1/invoices/INV-1/verify' => Http::response(
+        $httpStatus === 404 ? ['message' => 'Not found.', 'code' => 'INVOICE_NOT_FOUND'] : eprsStatus('INV-1', $answer),
         $httpStatus,
     )]);
 
-    signInToBranch($this, $this->cashier, $this->branch)
-        ->postJson("/api/billing/invoices/{$billing->id}/payment/refresh")
-        ->assertOk()
-        ->assertJsonPath('data.payment_status', $after);
+    $payment = app(PaymentGateway::class)->verifyPayment('INV-1');
+
+    expect([$payment->paidAmount, $payment->transactionNo, $payment->linkStatus, $payment->inProgress, $payment->isPaid])
+        ->toBe($expected);
 })->with([
-    'paid' => [PaymentStatus::AwaitingPayment, 200, ['payment_status' => 'paid', 'link_status' => 'disabled', 'paid_amount' => 50000, 'gateway_trx_id' => 'FAKETRX1'], 'paid'],
-    'paid, less than the link amount' => [PaymentStatus::AwaitingPayment, 200, ['payment_status' => 'paid', 'link_status' => 'disabled', 'paid_amount' => 30000, 'gateway_trx_id' => 'FAKETRX1'], 'due'],
-    'link reopened, patient at the checkout' => [PaymentStatus::LinkExpired, 200, ['payment_status' => 'payment_initiated'], 'awaiting_payment'],
-    'link expired unpaid' => [PaymentStatus::AwaitingPayment, 200, ['link_status' => 'expired'], 'link_expired'],
-    'link expired while a payment is confirming' => [PaymentStatus::AwaitingPayment, 200, ['payment_status' => 'pending', 'link_status' => 'expired'], 'awaiting_payment'],
-    'bill unknown to EPRS' => [PaymentStatus::AwaitingPayment, 404, [], 'link_expired'],
+    'paid' => [200, ['payment_status' => 'paid', 'link_status' => 'disabled', 'paid_amount' => 50000, 'gateway_trx_id' => 'FAKETRX1'], [50000, 'FAKETRX1', PaymentLinkStatus::Disabled, false, true]],
+    'patient at the checkout' => [200, ['payment_status' => 'payment_initiated'], [0, null, PaymentLinkStatus::Active, true, false]],
+    'link expired unpaid' => [200, ['link_status' => 'expired'], [0, null, PaymentLinkStatus::Expired, false, false]],
+    'bill unknown to EPRS' => [404, [], [0, null, PaymentLinkStatus::Unregistered, false, false]],
 ]);
 
-it('records the transaction number of a paid bill', function () {
-    $billing = registeredOnlineBill($this);
-    Http::fake(["eprs.test/api/v1/invoices/{$billing->invoice_no}/verify" => Http::response(eprsStatus($billing->invoice_no, [
-        'payment_status' => 'paid', 'link_status' => 'disabled', 'paid_amount' => 50000, 'gateway_trx_id' => 'FAKETRX1',
-    ]))]);
+it('tells a passing EPRS failure from a refusal', function (Closure $answer, string $exception) {
+    Http::fake(['eprs.test/api/v1/invoices/INV-1/verify' => $answer]);
 
-    signInToBranch($this, $this->cashier, $this->branch)->postJson("/api/billing/invoices/{$billing->id}/payment/refresh")->assertOk();
-
-    expect($billing->refresh())
-        ->paid_amount->toBe(50000)
-        ->gateway_transaction_no->toBe('FAKETRX1');
-});
-
-it('tells a passing EPRS failure from a refusal', function (Closure $answer, string $code) {
-    $billing = registeredOnlineBill($this);
-    Http::fake(["eprs.test/api/v1/invoices/{$billing->invoice_no}/verify" => $answer]);
-
-    signInToBranch($this, $this->cashier, $this->branch)
-        ->postJson("/api/billing/invoices/{$billing->id}/payment/refresh")
-        ->assertJsonPath('code', $code);
-
-    expect($billing->refresh()->payment_status)->toBe(PaymentStatus::AwaitingPayment);
+    expect(fn () => app(PaymentGateway::class)->verifyPayment('INV-1'))->toThrow($exception);
 })->with([
-    'no answer' => [fn () => Http::failedConnection(), 'PAYMENT_GATEWAY_UNAVAILABLE'],
-    'gateway down' => [fn () => Http::response(['message' => 'Down.', 'code' => 'GATEWAY_UNAVAILABLE'], 503), 'PAYMENT_GATEWAY_UNAVAILABLE'],
-    'rate limited' => [fn () => Http::response(['message' => 'Slow down.', 'code' => 'TOO_MANY_REQUESTS'], 429), 'PAYMENT_GATEWAY_UNAVAILABLE'],
-    'patient paying' => [fn () => Http::response(['message' => 'Busy.', 'code' => 'PAYMENT_IN_PROGRESS'], 409), 'ONLINE_PAYMENT_IN_PROGRESS'],
-    'bad signature' => [fn () => Http::response(['message' => 'Invalid.', 'code' => 'INVALID_SIGNATURE'], 401), 'PAYMENT_GATEWAY_REJECTED'],
+    'no answer' => [fn () => Http::failedConnection(), PaymentGatewayUnavailable::class],
+    'gateway down' => [fn () => Http::response(['message' => 'Down.', 'code' => 'GATEWAY_UNAVAILABLE'], 503), PaymentGatewayUnavailable::class],
+    'rate limited' => [fn () => Http::response(['message' => 'Slow down.', 'code' => 'TOO_MANY_REQUESTS'], 429), PaymentGatewayUnavailable::class],
+    'patient paying' => [fn () => Http::response(['message' => 'Busy.', 'code' => 'PAYMENT_IN_PROGRESS'], 409), OnlinePaymentInProgress::class],
+    'bad signature' => [fn () => Http::response(['message' => 'Invalid.', 'code' => 'INVALID_SIGNATURE'], 401), PaymentGatewayRejected::class],
 ]);
 
-/**
- * An EPRS answer listing paid invoices of 500 taka.
- *
- * @param  list<string>  $invoiceNos
- * @return array{data: list<array<string, mixed>>, meta: array{has_more: bool}}
- */
-function eprsPaymentUpdates(array $invoiceNos, bool $hasMore = false): array
-{
-    return [
-        'data' => array_map(fn (string $invoiceNo): array => eprsStatus($invoiceNo, [
-            'payment_status' => 'paid', 'link_status' => 'disabled', 'paid_amount' => 50000, 'gateway_trx_id' => "TRX-{$invoiceNo}",
-        ])['data'], $invoiceNos),
-        'meta' => ['has_more' => $hasMore],
-    ];
-}
-
-it('records the payments EPRS reports and confirms each one handled, page after page', function () {
-    $paid = registeredOnlineBill($this);
-    $paidOnRefresh = registeredOnlineBill($this);
-    $paidOnRefresh->update(['paid_amount' => 50000, 'payment_status' => PaymentStatus::Paid]);
-    $nextPage = registeredOnlineBill($this);
-    Http::fake([
-        'eprs.test/api/v1/invoices/payment-updates' => Http::sequence()
-            ->push(eprsPaymentUpdates([$paid->invoice_no, $paidOnRefresh->invoice_no, 'INV-UNKNOWN'], hasMore: true))
-            ->push(eprsPaymentUpdates([$nextPage->invoice_no])),
-        'eprs.test/api/v1/invoices/payment-updates/confirm' => Http::response(['data' => ['confirmed' => 1]]),
-    ]);
-
-    $this->artisan('billing:sync-online-payments')->assertSuccessful();
-
-    expect($paid->refresh())->payment_status->toBe(PaymentStatus::Paid)->gateway_transaction_no->toBe("TRX-{$paid->invoice_no}")
-        ->and($nextPage->refresh()->payment_status)->toBe(PaymentStatus::Paid);
-    $confirmed = Http::recorded(fn (Request $request): bool => str_ends_with($request->url(), '/confirm'))
-        ->map(fn (array $exchange): array => $exchange[0]->data()['invoice_nos'])
-        ->values()
-        ->all();
-    expect($confirmed)->toBe([[$paid->invoice_no, $paidOnRefresh->invoice_no, 'INV-UNKNOWN'], [$nextPage->invoice_no]]);
-});
-
-it('leaves a payment unconfirmed while its bill is busy with Refresh or Resend Link', function () {
-    $busy = registeredOnlineBill($this);
-    Cache::lock("lock:billing:{$busy->id}:gateway", 60)->get();
-    Http::fake(['eprs.test/api/v1/invoices/payment-updates' => Http::response(eprsPaymentUpdates([$busy->invoice_no], hasMore: true))]);
+it('leaves the payments EPRS reports unconfirmed, as nothing records them yet', function () {
+    Http::fake(['eprs.test/api/v1/invoices/payment-updates' => Http::response([
+        'data' => [eprsStatus('INV-1', ['payment_status' => 'paid', 'link_status' => 'disabled', 'paid_amount' => 50000])['data']],
+        'meta' => ['has_more' => false],
+    ])]);
 
     $this->artisan('billing:sync-online-payments')->assertSuccessful();
 
     Http::assertSentCount(1);
-    expect($busy->refresh()->payment_status)->toBe(PaymentStatus::AwaitingPayment);
+    Http::assertNotSent(fn (Request $request): bool => str_ends_with($request->url(), '/confirm'));
 });
 
-it('completes a cash bill without ever calling EPRS', function () {
+it('saves a bill without ever calling EPRS', function () {
     Http::fake();
-    $sms = $this->mock(SmsSender::class);
-    $sms->shouldNotReceive('send');
 
     signInToBranch($this, $this->cashier, $this->branch)->postJson('/api/billing/invoices', [
         'idempotency_key' => (string) Str::uuid(),
         'documents' => [billDocument()],
-        'payment_method' => 'cash',
+        'payment_method' => 'other',
+        'payment_provider' => 'bkash',
+        'transaction_id' => 'BK123456',
         'patient_type' => 'general',
         'patient' => ['name' => 'Rahim Uddin', 'age_years' => 40, 'phone' => '01711000000'],
         'items' => [['test_item_id' => TestItem::factory()->create(['rate' => 50000])->id]],
@@ -270,5 +204,4 @@ it('completes a cash bill without ever calling EPRS', function () {
     ])->assertCreated()->assertJsonPath('data.payment_status', 'paid');
 
     Http::assertNothingSent();
-    expect(Billing::sole()->gateway_reference)->toBeNull();
 });

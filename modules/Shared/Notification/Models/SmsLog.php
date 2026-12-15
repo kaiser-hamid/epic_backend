@@ -12,7 +12,7 @@ use Modules\Shared\Notification\Enums\SmsStatus;
 
 /**
  * Every SMS the ERP sends, one row per message, written before it is queued and updated by the `SendSms` job only.
- * `purpose` holds a module-prefixed enum value (e.g. `sh.billing.payment_link`); `subject_type` a morph alias of the
+ * `purpose` holds a module-prefixed enum value (e.g. `sh.billing.invoice_confirmation`); `subject_type` a morph alias of the
  * record the SMS is about, with `subject_label` its human-facing number (e.g. the invoice no) kept as a snapshot so
  * the log never joins another module's tables.
  */

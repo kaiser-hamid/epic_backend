@@ -22,6 +22,7 @@ use Modules\Shared\Billing\Enums\BillingStatus;
 use Modules\Shared\Billing\Enums\InvoiceAction;
 use Modules\Shared\Billing\Enums\PatientType;
 use Modules\Shared\Billing\Enums\PaymentMethod;
+use Modules\Shared\Billing\Enums\PaymentProvider;
 use Modules\Shared\Billing\Enums\PaymentStatus;
 use Modules\Shared\Billing\Policies\BillingPolicy;
 use Modules\Shared\Branch\Models\Branch;
@@ -33,8 +34,8 @@ use Modules\Shared\TestCatalog\Enums\TestType;
 #[Fillable([
     'invoice_no', 'idempotency_key', 'patient_master_id', 'branch_id', 'patient_type', 'hn_card_no', 'remarks',
     'discount_reference_type', 'discount_reference_id',
-    'subtotal_amount', 'discount_amount', 'amount', 'paid_amount', 'online_payable_amount', 'payment_method', 'payment_status',
-    'gateway_reference', 'gateway_transaction_no', 'status', 'cancelled_at', 'cancelled_by', 'cancellation_reason',
+    'subtotal_amount', 'discount_amount', 'amount', 'paid_amount', 'payment_method', 'payment_status',
+    'status', 'cancelled_at', 'cancelled_by', 'cancellation_reason',
     'billed_at', 'delivery_at', 'created_by',
 ])]
 #[UseFactory(BillingFactory::class)]
@@ -110,40 +111,18 @@ final class Billing extends Model
     }
 
     /**
-     * What the online bill's payment link charges: the paid amount the cashier typed (the rest is due or a pending
-     * discount). 0 on a cash bill.
+     * The lowest payable a discount may leave: the paid amount raised to the next 10 taka, as payables are floored to
+     * 10 taka (a larger approved discount never makes a refund).
      */
-    public function linkAmount(): int
+    public function paidPayable(): int
     {
-        if ($this->payment_method !== PaymentMethod::Online) {
-            return 0;
-        }
-
-        return $this->online_payable_amount ?? $this->amount;
-    }
-
-    /**
-     * What the patient has paid or is being charged on the payment link: the payable may not drop below it (a
-     * larger approved discount never makes a refund).
-     */
-    public function committedAmount(): int
-    {
-        return max($this->paid_amount, $this->linkAmount());
-    }
-
-    /**
-     * The lowest payable a discount may leave: `committedAmount()` raised to the next 10 taka, as payables are floored
-     * to 10 taka.
-     */
-    public function committedPayable(): int
-    {
-        return intdiv($this->committedAmount() + self::PAYABLE_STEP - 1, self::PAYABLE_STEP) * self::PAYABLE_STEP;
+        return intdiv($this->paid_amount + self::PAYABLE_STEP - 1, self::PAYABLE_STEP) * self::PAYABLE_STEP;
     }
 
     /**
      * For deciding a pending discount: `base_amount`, the amount of the lines the requested discount reached (a
      * typed % is a share of it), and `max_amount`, the largest discount allowed: never past those lines, and never
-     * so large that the payable (floored to 10 taka) drops below `committedAmount()`. Needs `items` loaded.
+     * so large that the payable (floored to 10 taka) drops below the paid amount. Needs `items` loaded.
      *
      * @return array{base_amount: int, max_amount: int}
      */
@@ -153,9 +132,9 @@ final class Billing extends Model
         $base = $this->activeItems()->sum(
             fn (BillingItem $item): int => $item->added_in_change_id === null && $item->discount_amount - $item->rounding_discount_amount > 0 ? $item->amount : 0,
         );
-        $committed = $this->committedPayable();
+        $paid = $this->paidPayable();
 
-        return ['base_amount' => $base, 'max_amount' => max(0, min($base, $this->subtotal_amount - $committed))];
+        return ['base_amount' => $base, 'max_amount' => max(0, min($base, $this->subtotal_amount - $paid))];
     }
 
     /**
@@ -172,40 +151,17 @@ final class Billing extends Model
         $own = $lines->filter(fn (BillingItem $item): bool => $item->added_in_change_id === $changeId);
         $base = $own->sum(fn (BillingItem $item): int => $share($item) > 0 ? $item->amount : 0);
         $others = $lines->reject(fn (BillingItem $item): bool => $item->added_in_change_id === $changeId)->sum($share);
-        $committed = $this->committedPayable();
+        $paid = $this->paidPayable();
 
-        return ['base_amount' => $base, 'max_amount' => max(0, min($base, $this->subtotal_amount - $others - $committed))];
+        return ['base_amount' => $base, 'max_amount' => max(0, min($base, $this->subtotal_amount - $others - $paid))];
     }
 
     /**
-     * Cash bills print with or without a due; online bills only once the gateway reported the link amount paid.
-     */
-    public function isPrintable(): bool
-    {
-        return $this->payment_method === PaymentMethod::Cash || $this->paid_amount >= $this->linkAmount();
-    }
-
-    /**
-     * An online bill still waiting for (part of) its link amount: its link may be (re)sent and its payment asked.
-     */
-    public function awaitsOnlinePayment(): bool
-    {
-        return $this->status === BillingStatus::Active
-            && $this->payment_method === PaymentMethod::Online
-            && $this->paid_amount < $this->linkAmount();
-    }
-
-    /**
-     * The payment status from what is paid: an online bill still waiting for its link amount keeps its link status;
-     * otherwise `Paid` when nothing is owed, else `Due`.
+     * The payment status from what is paid: `Paid` when nothing is owed, else `Due`.
      */
     public function settledPaymentStatus(): PaymentStatus
     {
-        if ($this->awaitsOnlinePayment()) {
-            return $this->payment_status;
-        }
-
-        return $this->paid_amount >= $this->amount ? PaymentStatus::Paid : PaymentStatus::Due;
+        return PaymentStatus::for($this->amount, $this->paid_amount);
     }
 
     /**
@@ -300,13 +256,7 @@ final class Billing extends Model
             return [];
         }
 
-        $actions = match ($this->payment_status) {
-            PaymentStatus::Paid, PaymentStatus::Due => [InvoiceAction::Print],
-            PaymentStatus::AwaitingPayment, PaymentStatus::PartiallyPaid, PaymentStatus::LinkExpired => [
-                InvoiceAction::Refresh,
-                InvoiceAction::ResendLink,
-            ],
-        };
+        $actions = [InvoiceAction::Print];
 
         return $this->isCancellable() ? [...$actions, InvoiceAction::Cancel] : $actions;
     }
@@ -414,7 +364,7 @@ final class Billing extends Model
      * Adds a row to the payment ledger. The caller raises `paid_amount` by the same amount (lowers it for a refund) in
      * the same transaction.
      *
-     * @param  array{remarks?: ?string, gateway_transaction_no?: ?string, idempotency_key?: ?string}  $details
+     * @param  array{remarks?: ?string, provider?: ?PaymentProvider, transaction_id?: ?string, idempotency_key?: ?string}  $details
      */
     public function recordPayment(
         BillingPaymentKind $kind,

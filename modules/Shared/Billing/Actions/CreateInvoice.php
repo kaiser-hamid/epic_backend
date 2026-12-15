@@ -27,7 +27,7 @@ use Modules\Shared\Billing\Enums\DiscountApprovalStatus;
 use Modules\Shared\Billing\Enums\PatientType;
 use Modules\Shared\Billing\Enums\PaymentMethod;
 use Modules\Shared\Billing\Enums\PaymentStatus;
-use Modules\Shared\Billing\Events\OnlineInvoiceIssued;
+use Modules\Shared\Billing\Events\InvoiceIssued;
 use Modules\Shared\Billing\Exceptions\CollectionItemMissing;
 use Modules\Shared\Billing\Exceptions\CollectionItemsMismatch;
 use Modules\Shared\Billing\Exceptions\DiscountPolicyNotAllowed;
@@ -82,10 +82,10 @@ use Throwable;
  *   validates its own fields first and opens its record from the saved bill, given all of that test type's lines,
  *   in the same transaction: the bill and the record exist together or not at all.
  * - Resubmitting the same `idempotency_key` returns the bill already saved, so a double click or a retry never
- *   creates a second bill (or a second case, or a second payment link).
- * - A cash bill records what was paid at the counter (`Paid` or `Due`). An online bill takes nothing there: its
- *   payment link charges the paid amount typed (`online_payable_amount`; the rest stays due) and, once saved, is
- *   texted to the patient in the background.
+ *   creates a second bill (or a second case, or a second SMS).
+ * - What was paid is recorded as the bill's first payment (`Paid` or `Due`), in cash or by Other Payment, which must
+ *   pay something and names its provider and transaction id.
+ * - Once saved, the patient is texted a confirmation of the bill in the background.
  * - The prescription photos (Capture Prescription, 1 to 5) are written to the `files` disk in the bill's transaction,
  *   once the bill has its number (their folder is named after it), recorded in `sh_files` and linked to the bill
  *   in `sh_billing_documents` in the order taken. If the bill is not saved, every photo already written is deleted
@@ -200,8 +200,8 @@ final class CreateInvoice
             throw new PaidAmountExceedsPayable;
         }
 
-        if ($data->paymentMethod === PaymentMethod::Online) {
-            $this->ensurePayableOnline($data);
+        if ($data->paymentMethod === PaymentMethod::Other && $data->paidAmount === 0) {
+            throw ValidationException::withMessages(['paid_amount' => 'Enter the amount paid by Other Payment.']);
         }
 
         if ($data->paidAmount < $priced->totals->amount && ! $data->patientType->allowsDue()) {
@@ -280,7 +280,6 @@ final class CreateInvoice
             : $this->registerPatient->handle($actor, $data->patient);
 
         $totals = $priced->totals;
-        $isOnline = $data->paymentMethod === PaymentMethod::Online;
 
         $billing = Billing::create([
             'invoice_no' => $data->invoiceNo ?? $this->invoiceNumber->next($branch),
@@ -295,10 +294,9 @@ final class CreateInvoice
             'subtotal_amount' => $totals->subtotalAmount,
             'discount_amount' => $totals->discountAmount,
             'amount' => $totals->amount,
-            'paid_amount' => $isOnline ? 0 : $data->paidAmount,
-            'online_payable_amount' => $isOnline ? $data->paidAmount : null,
+            'paid_amount' => $data->paidAmount,
             'payment_method' => $data->paymentMethod,
-            'payment_status' => PaymentStatus::initial($data->paymentMethod, $totals->amount, $isOnline ? 0 : $data->paidAmount),
+            'payment_status' => PaymentStatus::for($totals->amount, $data->paidAmount),
             'status' => BillingStatus::Active,
             'billed_at' => $priced->billedAt,
             'delivery_at' => $priced->deliveryAt,
@@ -306,7 +304,10 @@ final class CreateInvoice
         ]);
 
         if ($billing->paid_amount > 0) {
-            $billing->recordPayment(BillingPaymentKind::Initial, PaymentMethod::Cash, $billing->paid_amount, $actor);
+            $billing->recordPayment(BillingPaymentKind::Initial, $data->paymentMethod, $billing->paid_amount, $actor, [
+                'provider' => $data->paymentProvider,
+                'transaction_id' => $data->transactionId,
+            ]);
         }
 
         $lines = array_map(fn (PricedLine $line): array => [
@@ -353,8 +354,10 @@ final class CreateInvoice
         $this->auditLogger->record(AuditAction::InvoiceCreated, $billing, newValues: [
             ...$billing->only([
                 'invoice_no', 'patient_master_id', 'patient_type', 'hn_card_no', 'remarks', 'subtotal_amount', 'discount_amount',
-                'amount', 'paid_amount', 'online_payable_amount', 'payment_method', 'payment_status', 'delivery_at',
+                'amount', 'paid_amount', 'payment_method', 'payment_status', 'delivery_at',
             ]),
+            'payment_provider' => $data->paymentProvider,
+            'transaction_id' => $data->transactionId,
             'discount_policy' => $discount === null ? null : [
                 'id' => $policy->id,
                 'name' => $policy->name,
@@ -379,9 +382,7 @@ final class CreateInvoice
             $handler->issued($actor, $this->issued($billing, $patient, $testTypeLines), $details[$testType->value]);
         }
 
-        if ($billing->awaitsOnlinePayment()) {
-            OnlineInvoiceIssued::dispatch($billing->id);
-        }
+        InvoiceIssued::dispatch($billing->id);
 
         return $billing;
     }
@@ -455,31 +456,6 @@ final class CreateInvoice
         $patient = PatientMaster::query()->findOrFail($data->patientId);
 
         return $this->infantRule->applies($patient->age_years, $patient->date_of_birth, $today);
-    }
-
-    /**
-     * An online bill is paid only through its link, which charges the paid amount typed (the rest stays due), and
-     * the link needs the patient's phone.
-     *
-     * @throws ValidationException
-     */
-    private function ensurePayableOnline(CreateInvoiceData $data): void
-    {
-        if ($data->paidAmount === 0) {
-            throw ValidationException::withMessages([
-                'paid_amount' => 'Enter the amount the patient pays through the online payment link.',
-            ]);
-        }
-
-        $phone = $data->patient === null
-            ? PatientMaster::query()->whereKey($data->patientId)->value('phone')
-            : $data->patient->phone;
-
-        if (blank($phone)) {
-            throw ValidationException::withMessages([
-                'payment_method' => 'Online payment texts a payment link to the patient; enter the patient\'s phone number.',
-            ]);
-        }
     }
 
     /**

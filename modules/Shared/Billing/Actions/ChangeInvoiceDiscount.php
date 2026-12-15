@@ -17,7 +17,6 @@ use Modules\Shared\Billing\Exceptions\DiscountExceedsDue;
 use Modules\Shared\Billing\Exceptions\InvoiceDiscountPending;
 use Modules\Shared\Billing\Exceptions\InvoiceHasNoDue;
 use Modules\Shared\Billing\Exceptions\InvoiceIsCancelled;
-use Modules\Shared\Billing\Exceptions\OnlinePaymentPending;
 use Modules\Shared\Billing\Models\Billing;
 use Modules\Shared\Billing\Models\BillingChange;
 use Modules\Shared\Billing\Models\BillingDiscount;
@@ -37,8 +36,7 @@ use Modules\Shared\Support\Exceptions\RequestInProgress;
  * - It closes the bill's pending Exam Add discounts as approved, as requested (their lines keep General Patient's
  *   rates, and take their share of the extra discount): they leave the Exam Add approvals list.
  * - Refused: a cancelled bill (`INVOICE_CANCELLED`), a bill whose own policy discount still waits for approval
- *   (`APPROVAL_PENDING`: decided on Discount approvals first), an online bill still waiting for its link payment
- *   (`ONLINE_PAYMENT_PENDING`).
+ *   (`APPROVAL_PENDING`: decided on Discount approvals first).
  *
  * Runs under the bill's gateway lock and row locks; writes one `discount_changed` row to the bill's history (the extra
  * discount and the amounts before and after) and one audit entry. Resubmitting the same `idempotency_key` returns the
@@ -60,7 +58,6 @@ final class ChangeInvoiceDiscount
     /**
      * @throws InvoiceIsCancelled
      * @throws InvoiceDiscountPending
-     * @throws OnlinePaymentPending
      * @throws InvoiceHasNoDue
      * @throws DiscountExceedsDue
      * @throws IdempotencyKeyMismatch
@@ -89,7 +86,6 @@ final class ChangeInvoiceDiscount
      *
      * @throws InvoiceIsCancelled
      * @throws InvoiceDiscountPending
-     * @throws OnlinePaymentPending
      * @throws InvoiceHasNoDue
      * @throws DiscountExceedsDue
      */
@@ -114,10 +110,6 @@ final class ChangeInvoiceDiscount
 
         if ($discount?->isPending() ?? false) {
             throw new InvoiceDiscountPending;
-        }
-
-        if ($billing->awaitsOnlinePayment()) {
-            throw new OnlinePaymentPending;
         }
 
         $billing->setRelation('items', $billing->items()->orderBy('id')->lockForUpdate()->get());

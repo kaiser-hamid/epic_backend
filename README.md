@@ -463,7 +463,7 @@ php artisan schedule:work    # scheduler
 
 | Queue | Used for | Priority |
 |---|---|---|
-| `payments` | Payment gateway calls: texting an online bill's payment link | Highest |
+| `payments` | Payment gateway calls (reserved for online due payments; nothing queues here yet) | Highest |
 | `sms` | SMS notifications | High |
 | `documents` | PDF generation, WhatsApp documents | High |
 | `search` | Scout search-index updates (Meilisearch) | Normal |

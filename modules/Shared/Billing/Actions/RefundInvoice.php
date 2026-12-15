@@ -25,7 +25,7 @@ use Modules\Shared\Support\Exceptions\RequestInProgress;
  * in cash at the counter, with an optional reason. The amount sent is what the screen showed and must be exactly the
  * refund due (it changed meanwhile otherwise), so a bill is never refunded twice; a bill owing nothing back is refused. The refund is a `refund` row of the payment ledger
  * (the reason is its remarks) and the bill's paid amount drops by it; audited. It never cancels anything itself,
- * and the payment gateway is never asked, also for money paid online (cash at the counter, decided in `plan.md`).
+ * and the money goes back in cash at the counter, however it was paid (decided in `plan.md`).
  *
  * Resubmitting the same `idempotency_key` returns the bill without paying the money back again.
  */

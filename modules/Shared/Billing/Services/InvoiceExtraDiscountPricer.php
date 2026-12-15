@@ -23,7 +23,7 @@ use Modules\Shared\Billing\Models\BillingItem;
  *   again and the new cut-off, if any, is shared as rounding, so nothing the bill already gave is taken back.
  * - It is given only while the bill has a due: on a bill with nothing due the extra discount can't change
  *   (`INVOICE_HAS_NO_DUE`; keeping it as it is still approves pending Exam Adds).
- * - The payable never drops below what was paid or is charged on the payment link (`DISCOUNT_EXCEEDS_DUE`, with the
+ * - The payable never drops below what was paid (`DISCOUNT_EXCEEDS_DUE`, with the
  *   largest extra discount allowed): a new extra discount is at most the due.
  */
 final class InvoiceExtraDiscountPricer
@@ -56,7 +56,7 @@ final class InvoiceExtraDiscountPricer
 
         $base = array_sum($weights);
         $keptPayable = array_sum(array_map(fn (BillingItem $item, int $keep): int => $item->amount - $keep, $items, $kept));
-        $max = max(0, min(array_sum($caps), $keptPayable - $billing->committedPayable()));
+        $max = max(0, min(array_sum($caps), $keptPayable - $billing->paidPayable()));
         $extra = $amount ?? $this->calculator->percentOf($base, (int) $rateBp);
         $previousExtra = array_sum(array_map(fn (BillingItem $item): int => $item->extra_discount_amount, $items));
 

@@ -5,8 +5,8 @@ namespace Modules\Shared\Billing\Exceptions;
 use Modules\Shared\Support\Exceptions\DomainException;
 
 /**
- * An approved discount may grow by at most the bill's due: the payable never drops below what was paid or is charged
- * on the payment link (no refunds), and the discount never past the lines it covers. `max_amount` is the largest
+ * An approved discount may grow by at most the bill's due: the payable never drops below what was paid (no refunds),
+ * and the discount never past the lines it covers. `max_amount` is the largest
  * discount allowed, in paisa.
  */
 final class DiscountExceedsDue extends DomainException

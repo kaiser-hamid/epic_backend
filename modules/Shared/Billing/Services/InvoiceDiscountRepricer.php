@@ -25,7 +25,7 @@ use Modules\Shared\Billing\Models\BillingItem;
  *   (`ProportionalDiscountAllocator`), so lines the policy left at 0 stay at 0. Lines an Exam Add put on the bill are
  *   kept as they are; the bill's own lines take the cut that floors the whole bill to 10 taka (`InvoiceCalculator`).
  * - It may be smaller or larger than requested. Larger by at most the due: the new payable never drops below what was
- *   paid or is charged on the payment link (`Billing::committedAmount()`), and the discount never past the lines it
+ *   paid (`paid_amount`), and the discount never past the lines it
  *   covers (`DiscountExceedsDue`, with the largest amount allowed).
  * - What is no longer discounted becomes due: the payment status follows (`Billing::settledPaymentStatus()`).
  * - Runs under row locks in one transaction and is audited with the old and new amounts, line by line.
@@ -63,7 +63,7 @@ final class InvoiceDiscountRepricer
             $totals = $this->calculator->withPolicyDiscounts(BillAmounts::lineInputs($own), $allocated, $others->amount);
             $bill = $others->plus($totals);
 
-            if (array_sum($allocated) < $approvedAmount || $bill->amount < $billing->committedAmount()) {
+            if (array_sum($allocated) < $approvedAmount || $bill->amount < $billing->paid_amount) {
                 throw new DiscountExceedsDue($billing->setRelation('items', collect($items))->discountLimits()['max_amount']);
             }
 

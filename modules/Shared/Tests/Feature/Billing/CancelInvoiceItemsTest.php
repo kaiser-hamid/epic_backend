@@ -111,7 +111,7 @@ it('lowers the due first, so a bill not paid in full owes nothing back', functio
         ->assertJsonPath('data.payment_status', 'due');
 });
 
-it('refuses a cancelled bill, a pending discount, an online bill awaiting its link, and leaving no exam', function () {
+it('refuses a cancelled bill, a pending discount, and leaving no exam', function () {
     [$cancelled, $line] = billOfThreeExams($this, 92000);
     $cancelled->update(['status' => BillingStatus::Cancelled, 'cancelled_at' => now()]);
     cancelItems($this, $cancelled, [$line->id])->assertConflict()->assertJsonPath('code', 'INVOICE_CANCELLED');
@@ -119,10 +119,6 @@ it('refuses a cancelled bill, a pending discount, an online bill awaiting its li
     [$pending, $line] = billOfThreeExams($this, 50000);
     $pending->discount()->update(['approval_status' => DiscountApprovalStatus::Pending]);
     cancelItems($this, $pending, [$line->id])->assertConflict()->assertJsonPath('code', 'APPROVAL_PENDING');
-
-    [$online, $line] = billOfThreeExams($this, 0);
-    $online->update(['payment_method' => PaymentMethod::Online, 'payment_status' => PaymentStatus::AwaitingPayment, 'online_payable_amount' => 92000]);
-    cancelItems($this, $online, [$line->id])->assertConflict()->assertJsonPath('code', 'ONLINE_PAYMENT_PENDING');
 
     [$whole, $examA, $examB, $examC] = billOfThreeExams($this, 92000);
     cancelItems($this, $whole, [$examA->id, $examB->id, $examC->id])->assertUnprocessable()->assertJsonPath('code', 'USE_ORDER_CANCEL');

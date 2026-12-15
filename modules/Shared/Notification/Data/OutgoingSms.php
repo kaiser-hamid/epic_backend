@@ -7,8 +7,8 @@ use Illuminate\Database\Eloquent\Model;
 
 /**
  * One SMS to send and log. `branchId` is the branch it is sent for (whose staff see it in the SMS log). `purpose` is a
- * module-owned backed enum with a module-prefixed value (e.g. `sh.billing.payment_link`). `subject` is the record the
- * SMS is about, with `subjectLabel` its human-facing number (e.g. the invoice no) shown in the log.
+ * module-owned backed enum with a module-prefixed value (e.g. `sh.billing.invoice_confirmation`). `subject` is the
+ * record the SMS is about, with `subjectLabel` its human-facing number (e.g. the invoice no) shown in the log.
  */
 final readonly class OutgoingSms
 {

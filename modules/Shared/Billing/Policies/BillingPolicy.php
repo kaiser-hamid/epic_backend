@@ -177,12 +177,4 @@ final class BillingPolicy
 
         return false;
     }
-
-    /**
-     * Follow up an online bill's payment (refresh it, resend its link): the counter staff who bill.
-     */
-    public function collectPayment(User $user, Billing $billing): bool
-    {
-        return $this->accessChecker->allowsOnRecord($user, SharedPermission::BillingCreate, $billing->branch_id);
-    }
 }

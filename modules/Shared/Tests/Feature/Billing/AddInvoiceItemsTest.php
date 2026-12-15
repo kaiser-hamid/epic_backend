@@ -11,6 +11,7 @@ use Modules\Shared\Billing\Enums\DiscountApproval;
 use Modules\Shared\Billing\Enums\DiscountApprovalStatus;
 use Modules\Shared\Billing\Enums\PatientType;
 use Modules\Shared\Billing\Enums\PaymentMethod;
+use Modules\Shared\Billing\Enums\PaymentProvider;
 use Modules\Shared\Billing\Enums\PaymentStatus;
 use Modules\Shared\Billing\Models\Billing;
 use Modules\Shared\Billing\Models\BillingChange;
@@ -66,13 +67,15 @@ function billOfOneExam(TestCase $test, int $paid, array $discount = []): array
 
 /**
  * @param  list<array{test_item_id: int, quantity?: int}>  $items
+ * @param  array<string, mixed>  $payment  the payment method and its details; cash when empty
  */
-function addItems(TestCase $test, Billing $billing, array $items, int $paid = 0, ?User $user = null, ?string $key = null): TestResponse
+function addItems(TestCase $test, Billing $billing, array $items, int $paid = 0, ?User $user = null, ?string $key = null, array $payment = []): TestResponse
 {
     return signInToBranch($test, $user ?? $test->cashier, $test->branch)->postJson("/api/billing/invoices/{$billing->id}/items", [
         'idempotency_key' => $key ?? (string) Str::uuid(),
         'items' => $items,
         'paid_amount' => $paid,
+        ...$payment,
     ]);
 }
 
@@ -259,6 +262,26 @@ it('takes at most the new due, the whole of it where no due is allowed, and refu
     addItems($this, $billing, [['test_item_id' => $exam->id]])->assertConflict()->assertJsonPath('code', 'INVOICE_CANCELLED');
 
     expect(BillingChange::query()->count())->toBe(0);
+});
+
+it('takes the added exams\' payment by Other Payment, more than 0 with its provider and transaction id', function () {
+    [$billing] = billOfOneExam($this, 45000);
+    $exam = TestItem::factory()->create(['rate' => 30000]);
+    $other = ['payment_method' => 'other', 'payment_provider' => 'card', 'transaction_id' => 'CRD-5521'];
+
+    addItems($this, $billing, [['test_item_id' => $exam->id]], paid: 10000, payment: ['payment_method' => 'other'])
+        ->assertUnprocessable()->assertJsonValidationErrors(['payment_provider', 'transaction_id']);
+    addItems($this, $billing, [['test_item_id' => $exam->id]], payment: $other)
+        ->assertUnprocessable()->assertJsonValidationErrors(['paid_amount']);
+    expect(BillingChange::query()->count())->toBe(0);
+
+    addItems($this, $billing, [['test_item_id' => $exam->id]], paid: 10000, payment: $other)->assertOk();
+
+    expect(BillingPayment::query()->where('kind', BillingPaymentKind::DueCollection)->sole())
+        ->method->toBe(PaymentMethod::Other)
+        ->provider->toBe(PaymentProvider::Card)
+        ->transaction_id->toBe('CRD-5521')
+        ->amount->toBe(10000);
 });
 
 it('needs the Exam Add permission to add, and the approve permission to list and decide', function () {

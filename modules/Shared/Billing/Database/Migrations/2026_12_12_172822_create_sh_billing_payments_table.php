@@ -8,12 +8,13 @@ use Illuminate\Support\Facades\Schema;
 return new class extends Migration
 {
     /**
-     * Every amount received on a bill or paid back, one row each (the payment ledger): the cash taken when it was
-     * saved or the online link payment reported by the gateway (`initial`), each due collected later
+     * Every amount received on a bill or paid back, one row each (the payment ledger): what was paid when it was
+     * saved (`initial`), each due collected later
      * (`due_collection`), and each refund paid at the counter (`refund`). The bill's `paid_amount` is always what was
      * received minus what was refunded, kept in the same transaction. `kind` is
-     * `BillingPaymentKind`, `method` is `PaymentMethod`; amounts are integer paisa, never 0. `received_by` is null
-     * for a payment the minute sync recorded. `idempotency_key` is the form's key of a counter collection, so a
+     * `BillingPaymentKind`, `method` is `PaymentMethod`; amounts are integer paisa, never 0. An Other Payment names its
+     * `provider` (`PaymentProvider`) and the provider's `transaction_id`; both are null on cash. `received_by` is null
+     * for a payment no user took (none yet). `idempotency_key` is the form's key of a counter collection, so a
      * resubmit never takes the money twice. Rows are never updated or deleted.
      */
     public function up(): void
@@ -25,7 +26,8 @@ return new class extends Migration
             $table->string('kind');
             $table->string('method');
             $table->unsignedBigInteger('amount');
-            $table->string('gateway_transaction_no', 100)->nullable();
+            $table->string('provider', 30)->nullable();
+            $table->string('transaction_id', 100)->nullable();
             $table->string('remarks', 500)->nullable();
             $table->foreignId('received_by')->nullable()->constrained('users');
             $table->timestampTz('received_at');

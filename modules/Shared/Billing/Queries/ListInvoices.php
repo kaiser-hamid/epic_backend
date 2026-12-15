@@ -17,7 +17,7 @@ use Spatie\QueryBuilder\QueryBuilder;
 /**
  * Invoices of the session's branch only. Filters: `filter[invoice_no]`, `filter[patient_id]`, `filter[status]`,
  * `filter[test_type]` (`lab`, `imaging`, `blood_bank`…: bills with at least one line of it), `filter[patient_type]`,
- * `filter[payment_status]` (`PaymentStatus`, e.g. `awaiting_payment` to find online bills not yet paid),
+ * `filter[payment_status]` (`PaymentStatus`: `paid`, `due`),
  * `filter[billed_from]` / `filter[billed_to]` (Y-m-d, inclusive), `filter[search]` (patient name, phone,
  * patient no), `filter[has_due]=1` (an active bill not fully paid), `filter[has_refund_due]=1` (money owed back:
  * everything paid on a cancelled bill, or paid past the payable). Sorts: `billed_at` (default newest first), `invoice_no`. Include: `items.testItem`.

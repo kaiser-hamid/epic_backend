@@ -20,15 +20,14 @@ use Modules\Shared\TestCatalog\Enums\TestType;
  * `patient_type` with its field (`hn_card_no`, null when the type does not use it). `discount` is the policy the
  * bill applied (`BillingDiscountResource`: rates, member, approval), or null; while it waits for approval (sent with
  * `items`), `discount_limits` gives `base_amount` (a % is a share of it) and `max_amount` (the largest discount
- * allowed) for the approve dialog. `paid_amount` was paid (at the counter
- * or online) and `due_amount` = `amount` − `paid_amount` (never below 0; 0 on a cancelled bill); `refund_due_amount` is
- * what the patient is owed back (all that was paid on a cancelled bill, less what was refunded); `refunded_amount` (with
- * `payments`) is what Refund Only paid back; `online_payable_amount` is what an online bill's payment
- * link charges (null on cash bills). `remarks` is the cashier's note. `delivery_at` is null only on bills saved
+ * allowed) for the approve dialog. `paid_amount` was paid and `due_amount` = `amount` − `paid_amount` (never below 0;
+ * 0 on a cancelled bill); `refund_due_amount` is what the patient is owed back (all that was paid on a cancelled bill,
+ * less what was refunded); `refunded_amount` (with `payments`) is what Refund Only paid back. `remarks` is the
+ * cashier's note. `delivery_at` is null only on bills saved
  * before it existed. `document_urls` (single bill only) are the public URLs of the prescription photos in the order
  * they were taken, built from the `files` disk's config; empty on bills saved before Capture Prescription.
- * `payment_method` (`cash`, `online`) and `payment_status` (`PaymentStatus`); `gateway_transaction_no` once an
- * online payment arrived. `allowed_actions` (`InvoiceAction` values) are the buttons the bill form shows; approve and
+ * `payment_method` (`cash`, `other`: its provider and transaction id are on the payment) and `payment_status`
+ * (`paid`, `due`). `allowed_actions` (`InvoiceAction` values) are the buttons the bill form shows; approve and
  * reject the discount only to staff who may decide it.
  * `cancellation` (when, why and by whom; `cancelled_by` only on the single bill) is null unless the bill was cancelled.
  * `extra_discount_amount` (with `items`) is the extra discount given on top of the policy (Post Order Discount), part of
@@ -88,13 +87,11 @@ final class InvoiceResource extends JsonResource
             'extra_discount_amount' => $this->whenLoaded('items', fn (): int => $this->extraDiscountAmount()),
             'amount' => $this->amount,
             'paid_amount' => $this->paid_amount,
-            'online_payable_amount' => $this->online_payable_amount,
             'due_amount' => $this->dueAmount(),
             'refund_due_amount' => $this->refundDueAmount(),
             'refunded_amount' => $this->whenLoaded('payments', fn (): int => $this->refundedAmount()),
             'payment_method' => $this->payment_method->value,
             'payment_status' => $this->payment_status->value,
-            'gateway_transaction_no' => $this->gateway_transaction_no,
             'allowed_actions' => array_map(fn (InvoiceAction $action): string => $action->value, [
                 ...$this->allowedActions(),
                 ...$this->discountActions($request),
