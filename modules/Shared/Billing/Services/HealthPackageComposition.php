@@ -8,12 +8,14 @@ use Modules\Shared\Billing\Data\HealthPackageItemData;
 use Modules\Shared\Billing\Data\HealthPackageTotals;
 use Modules\Shared\Billing\Exceptions\CollectionItemMissing;
 use Modules\Shared\Billing\Exceptions\CollectionItemsMismatch;
+use Modules\Shared\Billing\Models\CorporateCheckupGroup;
 use Modules\Shared\Billing\Models\HealthPackage;
 use Modules\Shared\TestCatalog\Enums\TestItemKind;
 use Modules\Shared\TestCatalog\Models\TestItem;
 
 /**
- * Checks a health package form and writes its items. A package is:
+ * Checks a health package form and writes its items; a corporate checkup exam group is composed the same way (its
+ * items, price and status go through `checkLines()` and `saveItems()`). A package is:
  *
  * - named uniquely (case ignored);
  * - one or more exams (`exam` items: no service, urgent delivery item or Blood Bank charge), each once;
@@ -60,41 +62,59 @@ final class HealthPackageComposition
     public function check(?HealthPackage $package, HealthPackageData $data): array
     {
         $lines = $this->lines($data->items);
+
+        $this->checkLines($lines, $data->isActive, $data->packagePrice, ['name' => $this->nameError($package, $data->name)]);
+
+        return $lines;
+    }
+
+    /**
+     * The rules on a package's (or exam group's) items and price, every rule but its name's: the form's other field
+     * errors (`$otherErrors`, null when none) are reported with the items' in one validation error.
+     *
+     * @param  list<array{item: TestItem, quantity: int}>  $lines
+     * @param  array<string, string|null>  $otherErrors
+     *
+     * @throws ValidationException
+     * @throws CollectionItemsMismatch
+     * @throws CollectionItemMissing
+     */
+    public function checkLines(array $lines, bool $isActive, int $packagePrice, array $otherErrors = []): void
+    {
         $errors = array_filter([
-            'name' => $this->nameError($package, $data->name),
+            ...$otherErrors,
             ...$this->itemErrors($lines),
-            ...($data->isActive ? $this->inactiveItemErrors($lines) : []),
+            ...($isActive ? $this->inactiveItemErrors($lines) : []),
         ]);
 
         if ($errors !== []) {
             throw ValidationException::withMessages($errors);
         }
 
-        if (! $data->isActive) {
-            return $lines;
+        if (! $isActive) {
+            return;
         }
 
         if (! $this->collectionItems->matches($lines, forInfant: false)) {
             throw new CollectionItemsMismatch;
         }
 
-        $totals = HealthPackageTotals::of($lines, $data->packagePrice);
+        $totals = HealthPackageTotals::of($lines, $packagePrice);
 
         if ($totals->isPricedAboveTotal()) {
             throw ValidationException::withMessages([
-                'package_price' => sprintf('The package price can be at most %s tk, what its items cost today.', number_format($totals->totalAmount / 100, 2)),
+                'package_price' => sprintf('The price can be at most %s tk, what its items cost today.', number_format($totals->totalAmount / 100, 2)),
             ]);
         }
-
-        return $lines;
     }
 
     /**
-     * Makes `$lines` the package's items, in order: items no longer on the form are taken off, the rest updated.
+     * Makes `$lines` the package's (or exam group's) items, in order: items no longer on the form are taken off, the
+     * rest updated.
      *
      * @param  list<array{item: TestItem, quantity: int}>  $lines
      */
-    public function saveItems(HealthPackage $package, array $lines): void
+    public function saveItems(HealthPackage|CorporateCheckupGroup $package, array $lines): void
     {
         $package->items()->whereNotIn('test_item_id', array_map(fn (array $line): int => $line['item']->id, $lines))->delete();
 
@@ -115,7 +135,7 @@ final class HealthPackageComposition
 
         foreach ($lines as $index => ['item' => $item]) {
             if (! $item->is_active) {
-                $errors["items.{$index}.test_item_id"] = "{$item->name} is inactive in the catalog; take it out or save the package inactive.";
+                $errors["items.{$index}.test_item_id"] = "{$item->name} is inactive in the catalog; take it out or save it inactive.";
             }
         }
 
@@ -148,7 +168,7 @@ final class HealthPackageComposition
             }
 
             if ($item->kind !== TestItemKind::Exam) {
-                $errors["items.{$index}.test_item_id"] = "{$item->name} is not an exam; a package holds exams only.";
+                $errors["items.{$index}.test_item_id"] = "{$item->name} is not an exam; only exams can be added.";
 
                 continue;
             }
@@ -156,7 +176,7 @@ final class HealthPackageComposition
             $hasExam = true;
 
             if ($quantity !== 1) {
-                $errors["items.{$index}.quantity"] = "{$item->name} is in the package once.";
+                $errors["items.{$index}.quantity"] = "{$item->name} can be added once.";
             }
         }
 

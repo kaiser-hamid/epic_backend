@@ -96,15 +96,15 @@ it('refuses a price above what the items cost today, a service, a repeated exam 
     $service = TestItem::factory()->service()->create();
 
     healthPackages($this, 'POST', payload: healthPackagePayload($this, ['name' => 'Basic Checkup', 'package_price' => 155_100]))
-        ->assertJsonValidationErrors(['package_price' => 'The package price can be at most 1,550.00 tk, what its items cost today.']);
+        ->assertJsonValidationErrors(['package_price' => 'The price can be at most 1,550.00 tk, what its items cost today.']);
 
     healthPackages($this, 'POST', payload: healthPackagePayload($this, [
         'name' => 'executive checkup ',
         'items' => [['test_item_id' => $service->id], ['test_item_id' => $this->xray->id, 'quantity' => 2]],
     ]))->assertJsonValidationErrors([
         'name' => 'Another package already has this name.',
-        'items.0.test_item_id' => "{$service->name} is not an exam; a package holds exams only.",
-        'items.1.quantity' => "{$this->xray->name} is in the package once.",
+        'items.0.test_item_id' => "{$service->name} is not an exam; only exams can be added.",
+        'items.1.quantity' => "{$this->xray->name} can be added once.",
     ]);
 });
 

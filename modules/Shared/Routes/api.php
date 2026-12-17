@@ -8,6 +8,10 @@ use Modules\Shared\Auth\Http\Controllers\SessionController;
 use Modules\Shared\Auth\Http\Controllers\StaffController;
 use Modules\Shared\Auth\Http\Controllers\UserAccountController;
 use Modules\Shared\Auth\Http\Controllers\UserController;
+use Modules\Shared\Billing\Http\Controllers\CorporateCheckupCompanyController;
+use Modules\Shared\Billing\Http\Controllers\CorporateCheckupGroupController;
+use Modules\Shared\Billing\Http\Controllers\CorporateCheckupInvoiceController;
+use Modules\Shared\Billing\Http\Controllers\CorporateEmployeeController;
 use Modules\Shared\Billing\Http\Controllers\DiscountPolicyController;
 use Modules\Shared\Billing\Http\Controllers\DiscountReferenceController;
 use Modules\Shared\Billing\Http\Controllers\DiscountReferenceListController;
@@ -135,6 +139,10 @@ Route::prefix('billing')->name('billing.')->middleware(['erp.auth', 'erp.passwor
     Route::post('invoices/collection-items', [InvoiceController::class, 'collectionItems'])->middleware(['can:sh.billing.create', 'throttle:billing-quote'])->name('invoices.collection-items');
     Route::get('health-package-invoices/packages', [HealthPackageInvoiceController::class, 'packages'])->middleware('can:sh.billing.create')->name('health-package-invoices.packages');
     Route::post('health-package-invoices', [HealthPackageInvoiceController::class, 'store'])->middleware(['can:sh.billing.create', 'throttle:billing-create'])->name('health-package-invoices.store');
+    Route::get('corporate-checkup-invoices/companies', [CorporateCheckupInvoiceController::class, 'companies'])->middleware('can:sh.billing.create')->name('corporate-checkup-invoices.companies');
+    Route::get('corporate-checkup-invoices/employees', [CorporateCheckupInvoiceController::class, 'employees'])->middleware('can:sh.billing.create')->name('corporate-checkup-invoices.employees');
+    Route::get('corporate-checkup-invoices/employees/{employee}', [CorporateCheckupInvoiceController::class, 'employee'])->middleware('can:sh.billing.create')->name('corporate-checkup-invoices.employees.show');
+    Route::post('corporate-checkup-invoices', [CorporateCheckupInvoiceController::class, 'store'])->middleware(['can:sh.billing.create', 'throttle:billing-create'])->name('corporate-checkup-invoices.store');
     Route::get('patient-types', [PatientTypeController::class, 'index'])->middleware('can:sh.billing.create')->name('patient-types.index');
     Route::get('discount-references/lookup', [DiscountReferenceController::class, 'lookup'])->middleware('can:sh.billing.create')->name('discount-references.lookup');
     Route::get('discount-approvals', [InvoiceDiscountController::class, 'index'])->can('viewDiscountApprovals', Billing::class)->name('discount-approvals.index');
@@ -177,6 +185,30 @@ Route::prefix('billing')->name('billing.')->middleware(['erp.auth', 'erp.passwor
     Route::post('health-packages/collection-items', [HealthPackageController::class, 'collectionItems'])->middleware(['can:sh.health_package.manage', 'throttle:billing-quote'])->name('health-packages.collection-items');
     Route::get('health-packages/{healthPackage}', [HealthPackageController::class, 'show'])->middleware('can:sh.health_package.view')->name('health-packages.show');
     Route::put('health-packages/{healthPackage}', [HealthPackageController::class, 'update'])->middleware(['can:sh.health_package.manage', 'throttle:health-package-write'])->name('health-packages.update');
+
+    // Marketing > Corporate Checkups: corporates engaged for the pre-health checkup ({checkupCompany}: scope
+    // pre_health_checkup or both), their exam groups and employees, for every branch. The group form's live totals
+    // and Add Vacuette, and every write, need the manage permission.
+    Route::get('corporate-checkups', [CorporateCheckupCompanyController::class, 'index'])->middleware('can:sh.corporate_checkup.view')->name('corporate-checkups.index');
+    Route::post('corporate-checkups', [CorporateCheckupCompanyController::class, 'store'])->middleware(['can:sh.corporate_checkup.manage', 'throttle:corporate-checkup-write'])->name('corporate-checkups.store');
+    Route::post('corporate-checkups/groups/quote', [CorporateCheckupGroupController::class, 'quote'])->middleware(['can:sh.corporate_checkup.manage', 'throttle:billing-quote'])->name('corporate-checkups.groups.quote');
+    Route::post('corporate-checkups/groups/collection-items', [CorporateCheckupGroupController::class, 'collectionItems'])->middleware(['can:sh.corporate_checkup.manage', 'throttle:billing-quote'])->name('corporate-checkups.groups.collection-items');
+    Route::prefix('corporate-checkups/{checkupCompany}')->name('corporate-checkups.')->whereNumber('checkupCompany')->scopeBindings()->group(function (): void {
+        Route::get('/', [CorporateCheckupCompanyController::class, 'show'])->middleware('can:sh.corporate_checkup.view')->name('show');
+        Route::put('/', [CorporateCheckupCompanyController::class, 'update'])->middleware(['can:sh.corporate_checkup.manage', 'throttle:corporate-checkup-write'])->name('update');
+
+        Route::get('groups', [CorporateCheckupGroupController::class, 'index'])->middleware('can:sh.corporate_checkup.view')->name('groups.index');
+        Route::post('groups', [CorporateCheckupGroupController::class, 'store'])->middleware(['can:sh.corporate_checkup.manage', 'throttle:corporate-checkup-write'])->name('groups.store');
+        Route::get('groups/{group}', [CorporateCheckupGroupController::class, 'show'])->middleware('can:sh.corporate_checkup.view')->name('groups.show');
+        Route::put('groups/{group}', [CorporateCheckupGroupController::class, 'update'])->middleware(['can:sh.corporate_checkup.manage', 'throttle:corporate-checkup-write'])->name('groups.update');
+
+        Route::get('employees', [CorporateEmployeeController::class, 'index'])->middleware('can:sh.corporate_checkup.view')->name('employees.index');
+        Route::post('employees', [CorporateEmployeeController::class, 'store'])->middleware(['can:sh.corporate_checkup.manage', 'throttle:corporate-checkup-write'])->name('employees.store');
+        Route::get('employees/template', [CorporateEmployeeController::class, 'template'])->middleware('can:sh.corporate_checkup.manage')->name('employees.template');
+        Route::post('employees/import', [CorporateEmployeeController::class, 'import'])->middleware(['can:sh.corporate_checkup.manage', 'throttle:corporate-employee-import'])->name('employees.import');
+        Route::put('employees/{employee}', [CorporateEmployeeController::class, 'update'])->middleware(['can:sh.corporate_checkup.manage', 'throttle:corporate-checkup-write'])->name('employees.update');
+        Route::delete('employees/{employee}', [CorporateEmployeeController::class, 'destroy'])->middleware(['can:sh.corporate_checkup.manage', 'throttle:corporate-checkup-write'])->name('employees.destroy');
+    });
 });
 
 /*

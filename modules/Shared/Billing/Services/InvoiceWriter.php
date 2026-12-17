@@ -36,8 +36,8 @@ use Spatie\LaravelData\Data;
 use Throwable;
 
 /**
- * Saves a priced bill, whichever form made it (`CreateInvoice`, `CreateHealthPackageInvoice`), once the form's own
- * rules have passed:
+ * Saves a priced bill, whichever form made it (`CreateInvoice`, `CreateHealthPackageInvoice`,
+ * `CreateCorporateCheckupInvoice`), once the form's own rules have passed:
  *
  * - For each test type with a `process` line on the bill whose module has a handler (Blood Bank), that handler
  *   validates its own fields (`test_type_details`) first and opens its record from the saved bill, given all of that
@@ -243,7 +243,8 @@ final class InvoiceWriter
 
         $this->auditLogger->record(AuditAction::InvoiceCreated, $billing, newValues: [
             ...$billing->only([
-                'invoice_no', 'patient_master_id', 'patient_type', 'health_package_id', 'health_package_name', 'hn_card_no',
+                'invoice_no', 'patient_master_id', 'patient_type', 'health_package_id', 'health_package_name',
+                'corporate_employee_id', 'corporate_id', 'corporate_name', 'corporate_checkup_group_id', 'hn_card_no',
                 'remarks', 'subtotal_amount', 'discount_amount', 'amount', 'paid_amount', 'payment_method', 'payment_status',
                 'delivery_at',
             ]),

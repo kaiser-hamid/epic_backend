@@ -9,6 +9,7 @@ use Modules\Shared\Auth\Models\User;
 use Modules\Shared\Billing\Data\CollectDueData;
 use Modules\Shared\Billing\Enums\BillingPaymentKind;
 use Modules\Shared\Billing\Enums\BillingStatus;
+use Modules\Shared\Billing\Exceptions\CorporateCheckupDueLocked;
 use Modules\Shared\Billing\Exceptions\IdempotencyKeyReused;
 use Modules\Shared\Billing\Exceptions\InvoiceIsCancelled;
 use Modules\Shared\Billing\Exceptions\PaymentExceedsDue;
@@ -21,7 +22,8 @@ use Modules\Shared\Support\Exceptions\RequestInProgress;
 
 /**
  * Due Collection: takes all or part of a bill's due, in cash at the counter or by Other Payment (with its provider and
- * transaction id). The amount is at least 1 paisa and at most the due; a cancelled bill takes nothing. The payment is
+ * transaction id). The amount is at least 1 paisa and at most the due; a cancelled bill takes nothing, nor does a
+ * corporate checkup bill, whose due the company settles (`CORPORATE_CHECKUP_DUE_LOCKED`). The payment is
  * a `due_collection` row of the payment ledger, the bill's paid amount rises by it and its payment status follows;
  * audited.
  *
@@ -39,6 +41,7 @@ final class CollectInvoiceDue
 
     /**
      * @throws InvoiceIsCancelled
+     * @throws CorporateCheckupDueLocked
      * @throws PaymentExceedsDue
      * @throws IdempotencyKeyReused
      * @throws IdempotencyKeyMismatch
@@ -59,6 +62,7 @@ final class CollectInvoiceDue
 
     /**
      * @throws InvoiceIsCancelled
+     * @throws CorporateCheckupDueLocked
      * @throws PaymentExceedsDue
      * @throws IdempotencyKeyReused
      */
@@ -73,6 +77,8 @@ final class CollectInvoiceDue
         if ($billing->status === BillingStatus::Cancelled) {
             throw new InvoiceIsCancelled;
         }
+
+        $billing->ensureDueCollectable();
 
         if ($data->amount > $billing->dueAmount()) {
             throw new PaymentExceedsDue(max(0, $billing->dueAmount()));

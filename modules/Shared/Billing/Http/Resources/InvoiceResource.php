@@ -76,6 +76,11 @@ final class InvoiceResource extends JsonResource
                 'id' => $this->health_package_id,
                 'name' => $this->health_package_name,
             ],
+            'corporate_checkup' => $this->corporate_employee_id === null ? null : [
+                'corporate_id' => $this->corporate_id,
+                'corporate_name' => $this->corporate_name,
+                'corporate_employee_id' => $this->corporate_employee_id,
+            ],
             'hn_card_no' => $this->hn_card_no,
             'remarks' => $this->remarks,
             'document_urls' => $this->whenLoaded('documents', fn (): array => $this->documents

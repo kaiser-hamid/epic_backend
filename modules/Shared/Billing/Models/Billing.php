@@ -27,6 +27,8 @@ use Modules\Shared\Billing\Enums\PatientType;
 use Modules\Shared\Billing\Enums\PaymentMethod;
 use Modules\Shared\Billing\Enums\PaymentProvider;
 use Modules\Shared\Billing\Enums\PaymentStatus;
+use Modules\Shared\Billing\Exceptions\CorporateCheckupBillLocked;
+use Modules\Shared\Billing\Exceptions\CorporateCheckupDueLocked;
 use Modules\Shared\Billing\Exceptions\HealthPackageBillLocked;
 use Modules\Shared\Billing\Policies\BillingPolicy;
 use Modules\Shared\Branch\Models\Branch;
@@ -37,7 +39,8 @@ use Modules\Shared\TestCatalog\Enums\TestType;
 #[Table('sh_billing')]
 #[Fillable([
     'invoice_no', 'idempotency_key', 'patient_master_id', 'branch_id', 'patient_type', 'health_package_id',
-    'health_package_name', 'hn_card_no', 'remarks',
+    'health_package_name', 'corporate_employee_id', 'corporate_id', 'corporate_name', 'corporate_checkup_group_id',
+    'hn_card_no', 'remarks',
     'discount_reference_type', 'discount_reference_id',
     'subtotal_amount', 'discount_amount', 'amount', 'paid_amount', 'payment_method', 'payment_status',
     'status', 'cancelled_at', 'cancelled_by', 'cancellation_reason',
@@ -249,12 +252,41 @@ final class Billing extends Model
     }
 
     /**
-     * @throws HealthPackageBillLocked
+     * A Corp. Pre-health Entry bill (an employee's checkup for `corporate_name`): its lines and price are locked
+     * (`CorporateCheckupBillLocked`) and its due is the company's (`CorporateCheckupDueLocked`).
      */
-    public function ensureNotHealthPackageBill(): void
+    public function isCorporateCheckupBill(): bool
+    {
+        return $this->corporate_employee_id !== null;
+    }
+
+    /**
+     * Exam Cancel, Post Exam Add and Post Order Discount change a bill's lines or price: a health package or corporate
+     * checkup bill refuses them.
+     *
+     * @throws HealthPackageBillLocked
+     * @throws CorporateCheckupBillLocked
+     */
+    public function ensureLinesUnlocked(): void
     {
         if ($this->isHealthPackageBill()) {
             throw new HealthPackageBillLocked;
+        }
+
+        if ($this->isCorporateCheckupBill()) {
+            throw new CorporateCheckupBillLocked;
+        }
+    }
+
+    /**
+     * Due Collection: a corporate checkup bill's due is settled by the company, never at the counter.
+     *
+     * @throws CorporateCheckupDueLocked
+     */
+    public function ensureDueCollectable(): void
+    {
+        if ($this->isCorporateCheckupBill()) {
+            throw new CorporateCheckupDueLocked;
         }
     }
 

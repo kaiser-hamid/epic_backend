@@ -16,6 +16,7 @@
         "laravel/tinker": "^3.0",
         "meilisearch/meilisearch-php": "^1.17",
         "mpdf/mpdf": "^8.3",
+        "openspout/openspout": "^5.16",
         "spatie/laravel-data": "^4.23",
         "spatie/laravel-query-builder": "^7.3"
     },

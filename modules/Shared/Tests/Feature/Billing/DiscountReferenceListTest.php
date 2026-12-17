@@ -34,12 +34,13 @@ function marketing(mixed $test, string $method, string $path, array $payload = [
 
 it('adds an entry with the list\'s next code and audits it', function () {
     marketing($this, 'POST', 'corporates', [
-        'name' => 'Sample Steels Ltd.', 'address' => 'Agrabad, Chattogram', 'phone' => '031-711000', 'is_active' => true,
+        'name' => 'Sample Steels Ltd.', 'address' => 'Agrabad, Chattogram', 'phone' => '031-711000', 'scope' => 'both', 'is_active' => true,
     ])->assertCreated()->assertJsonPath('data', [
         'id' => Corporate::sole()->id,
         'code' => 'COR0001',
         'name' => 'Sample Steels Ltd.',
         'kind' => null,
+        'scope' => ['value' => 'both', 'label' => 'Both'],
         'address' => 'Agrabad, Chattogram',
         'phone' => '031-711000',
         'is_active' => true,
@@ -49,7 +50,7 @@ it('adds an entry with the list\'s next code and audits it', function () {
     ]);
 
     expect(AuditLog::where('action', AuditAction::DiscountReferenceCreated)->sole()->new_values)
-        ->toMatchArray(['code' => 'COR0001', 'name' => 'Sample Steels Ltd.', 'is_active' => true]);
+        ->toMatchArray(['code' => 'COR0001', 'name' => 'Sample Steels Ltd.', 'scope' => 'both', 'is_active' => true]);
 });
 
 it('requires the name and status, and refuses a malformed phone', function () {

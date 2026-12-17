@@ -191,6 +191,8 @@ final class InvoicePrintBuilder
             ), withPrice: true),
             // A Health Package Entry bill names the package it sold.
             'health_package' => $billing->health_package_name,
+            // A Corp. Pre-health Entry bill names the company the checkup is for.
+            'corporate' => $billing->corporate_name,
             'item_total' => $this->taka($billing->subtotal_amount),
             'discount' => $this->taka($billing->discount_amount),
             'payable' => $this->taka($billing->amount),

@@ -4,11 +4,12 @@ namespace Modules\Shared\Billing\Services;
 
 use Illuminate\Validation\ValidationException;
 use Modules\Shared\Billing\Data\DiscountReferenceData;
+use Modules\Shared\Billing\Enums\CorporateScope;
 use Modules\Shared\Billing\Enums\DiscountReferenceType;
 
 /**
  * The editable columns of a Config > Marketing list entry (everything but the generated code), checked against its
- * list: `kind` one of the list's kinds, or absent when the list has none.
+ * list: `kind` one of the list's kinds, or absent when the list has none; `scope` given on the corporates list only.
  */
 final class DiscountReferenceAttributes
 {
@@ -26,6 +27,7 @@ final class DiscountReferenceAttributes
             'is_active' => $data->isActive,
         ];
 
+        $columns = [...$columns, ...$this->scope($list, $data)];
         $kindEnum = $list->kindEnum();
 
         if ($kindEnum === null) {
@@ -45,5 +47,27 @@ final class DiscountReferenceAttributes
         }
 
         return ['kind' => $kind, ...$columns];
+    }
+
+    /**
+     * @return array{scope?: CorporateScope}
+     *
+     * @throws ValidationException
+     */
+    private function scope(DiscountReferenceType $list, DiscountReferenceData $data): array
+    {
+        if ($list !== DiscountReferenceType::Corporate) {
+            if ($data->scope !== null) {
+                throw ValidationException::withMessages(['scope' => "{$list->label()} have no scope."]);
+            }
+
+            return [];
+        }
+
+        if ($data->scope === null) {
+            throw ValidationException::withMessages(['scope' => 'Choose what the corporate is engaged for.']);
+        }
+
+        return ['scope' => $data->scope];
     }
 }

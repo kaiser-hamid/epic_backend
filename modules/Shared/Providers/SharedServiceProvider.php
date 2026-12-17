@@ -304,12 +304,15 @@ final class SharedServiceProvider extends ServiceProvider
     /**
      * Config > Marketing routes: `{discountReferenceList}` is the list from its slug (`DiscountReferenceType::slug()`),
      * `{discountReference}` an entry of that list by id, with whether a bill names it. An unknown list or entry, or a
-     * deleted one, is a 404.
+     * deleted one, is a 404. Marketing > Corporate Checkups: `{checkupCompany}` is a corporate engaged for the
+     * pre-health checkup, else a 404.
      */
     private function bootDiscountReferenceBindings(): void
     {
         Route::bind('discountReferenceList', fn (string $slug): DiscountReferenceType => DiscountReferenceType::fromSlug($slug)
             ?? throw new NotFoundHttpException);
+
+        Route::bind('checkupCompany', fn (string $id): Corporate => Corporate::query()->offeringCheckup()->whereKey((int) $id)->firstOrFail());
 
         Route::bind('discountReference', function (string $id, RouteDefinition $route): Model {
             $list = DiscountReferenceType::fromSlug((string) $route->originalParameter('discountReferenceList'))
@@ -375,6 +378,10 @@ final class SharedServiceProvider extends ServiceProvider
         RateLimiter::for('billing-refund', fn (Request $request): Limit => Limit::perMinute(30)->by((string) $request->user()?->getAuthIdentifier()));
 
         RateLimiter::for('discount-policy-write', fn (Request $request): Limit => Limit::perMinute(30)->by((string) $request->user()?->getAuthIdentifier()));
+
+        RateLimiter::for('corporate-checkup-write', fn (Request $request): Limit => Limit::perMinute(60)->by((string) $request->user()?->getAuthIdentifier()));
+
+        RateLimiter::for('corporate-employee-import', fn (Request $request): Limit => Limit::perMinute(10)->by((string) $request->user()?->getAuthIdentifier()));
 
         RateLimiter::for('health-package-write', fn (Request $request): Limit => Limit::perMinute(30)->by((string) $request->user()?->getAuthIdentifier()));
 

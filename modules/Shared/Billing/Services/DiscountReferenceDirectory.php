@@ -17,7 +17,8 @@ use Modules\Shared\Billing\Models\Vendor;
 /**
  * The records a discount can be given for, by `DiscountReferenceType`: active staff accounts with an employee id
  * (`users`, the employee id as the code, as for the marketing employee), and the active entries of the Config >
- * Marketing lists (corporates, labs, vendors, sister concerns, directors & shareholders, special doctors & wards).
+ * Marketing lists (corporates engaged for the discount, labs, vendors, sister concerns, directors & shareholders,
+ * special doctors & wards).
  */
 final class DiscountReferenceDirectory
 {
@@ -63,6 +64,10 @@ final class DiscountReferenceDirectory
     {
         if ($type === DiscountReferenceType::Staff) {
             return User::query()->where('is_active', true)->whereNotNull('employee_id');
+        }
+
+        if ($type === DiscountReferenceType::Corporate) {
+            return Corporate::query()->where('is_active', true)->offeringDiscount();
         }
 
         return $type->listModelClass()::query()->where('is_active', true);

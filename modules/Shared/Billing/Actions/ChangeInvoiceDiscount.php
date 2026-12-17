@@ -13,6 +13,7 @@ use Modules\Shared\Billing\Data\PricedExtraDiscount;
 use Modules\Shared\Billing\Enums\BillingStatus;
 use Modules\Shared\Billing\Enums\DiscountApprovalStatus;
 use Modules\Shared\Billing\Enums\InvoiceChangeKind;
+use Modules\Shared\Billing\Exceptions\CorporateCheckupBillLocked;
 use Modules\Shared\Billing\Exceptions\DiscountExceedsDue;
 use Modules\Shared\Billing\Exceptions\HealthPackageBillLocked;
 use Modules\Shared\Billing\Exceptions\InvoiceDiscountPending;
@@ -59,6 +60,7 @@ final class ChangeInvoiceDiscount
     /**
      * @throws InvoiceIsCancelled
      * @throws HealthPackageBillLocked
+     * @throws CorporateCheckupBillLocked
      * @throws InvoiceDiscountPending
      * @throws InvoiceHasNoDue
      * @throws DiscountExceedsDue
@@ -88,6 +90,7 @@ final class ChangeInvoiceDiscount
      *
      * @throws InvoiceIsCancelled
      * @throws HealthPackageBillLocked
+     * @throws CorporateCheckupBillLocked
      * @throws InvoiceDiscountPending
      * @throws InvoiceHasNoDue
      * @throws DiscountExceedsDue
@@ -111,7 +114,7 @@ final class ChangeInvoiceDiscount
             throw new InvoiceIsCancelled;
         }
 
-        $billing->ensureNotHealthPackageBill();
+        $billing->ensureLinesUnlocked();
 
         if ($discount?->isPending() ?? false) {
             throw new InvoiceDiscountPending;

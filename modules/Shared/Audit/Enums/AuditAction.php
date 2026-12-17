@@ -49,6 +49,14 @@ enum AuditAction: string
     case DiscountReferenceDeleted = 'discount_reference.deleted';
     case HealthPackageCreated = 'health_package.created';
     case HealthPackageUpdated = 'health_package.updated';
+    /** Marketing > Corporate Checkups: a company's exam group added or edited. */
+    case CorporateCheckupGroupCreated = 'corporate_checkup_group.created';
+    case CorporateCheckupGroupUpdated = 'corporate_checkup_group.updated';
+    /** Marketing > Corporate Checkups: a company's employee added, edited, deleted or imported from a sheet. */
+    case CorporateEmployeeCreated = 'corporate_employee.created';
+    case CorporateEmployeeUpdated = 'corporate_employee.updated';
+    case CorporateEmployeeDeleted = 'corporate_employee.deleted';
+    case CorporateEmployeesImported = 'corporate_employee.imported';
     /** Marketing > Discount Policies: a policy's rates or status changed. */
     case DiscountPolicyUpdated = 'discount_policy.updated';
     case TestItemCreated = 'test_item.created';

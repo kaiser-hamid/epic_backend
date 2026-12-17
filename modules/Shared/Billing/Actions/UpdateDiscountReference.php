@@ -19,7 +19,8 @@ use Modules\Shared\Billing\Services\DiscountReferenceAttributes;
 
 /**
  * Edits an entry of a Config > Marketing list, its status included: a deactivated entry can no longer be picked on a
- * bill. The code never changes. Bills already saved keep the code and name they were billed with.
+ * bill. The code never changes. Bills already saved keep the code and name they were billed with. A corporate with
+ * checkup groups or employees keeps offering the pre-health checkup (its scope can't drop it).
  */
 final class UpdateDiscountReference
 {
@@ -38,6 +39,7 @@ final class UpdateDiscountReference
     ): Corporate|Lab|Vendor|SisterConcern|DirectorShareholder|SpecialDoctorWard {
         return DB::transaction(function () use ($list, $record, $data): Corporate|Lab|Vendor|SisterConcern|DirectorShareholder|SpecialDoctorWard {
             $record->fill($this->attributes->columns($list, $data));
+            $this->ensureCheckupKept($record);
             $changes = $record->getDirty();
 
             if ($changes !== []) {
@@ -48,5 +50,21 @@ final class UpdateDiscountReference
 
             return $record;
         });
+    }
+
+    /**
+     * @throws ValidationException
+     */
+    private function ensureCheckupKept(Corporate|Lab|Vendor|SisterConcern|DirectorShareholder|SpecialDoctorWard $record): void
+    {
+        if (! $record instanceof Corporate || ! $record->isDirty('scope') || $record->scope->offersCheckup()) {
+            return;
+        }
+
+        if ($record->hasCheckupRecords()) {
+            throw ValidationException::withMessages([
+                'scope' => 'This corporate has checkup groups or employees, so it must keep the pre-health checkup.',
+            ]);
+        }
     }
 }

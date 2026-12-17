@@ -15,7 +15,7 @@ use Modules\Shared\Billing\Models\Vendor;
 
 /**
  * Soft-deletes an entry of a Config > Marketing list that no bill names; its code stays taken. An entry on a bill is
- * kept for the discount reports and can only be deactivated.
+ * kept for the discount reports and can only be deactivated, as is a corporate with checkup groups or employees.
  */
 final class DeleteDiscountReference
 {
@@ -29,6 +29,10 @@ final class DeleteDiscountReference
         DB::transaction(function () use ($record): void {
             if ($record->discountedBills()->exists()) {
                 throw new DiscountReferenceInUse;
+            }
+
+            if ($record instanceof Corporate && $record->hasCheckupRecords()) {
+                throw new DiscountReferenceInUse('This corporate has checkup groups or employees and cannot be deleted. Deactivate it instead.');
             }
 
             $record->delete();

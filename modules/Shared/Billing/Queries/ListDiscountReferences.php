@@ -17,7 +17,7 @@ use Spatie\QueryBuilder\QueryBuilder;
 
 /**
  * One Config > Marketing list, deleted entries left out. Filters: `filter[search]` (code, name or phone),
- * `filter[is_active]` (`true` / `false`), `filter[kind]` on the lists with kinds. Sorts: `code`, `name` (default).
+ * `filter[is_active]` (`true` / `false`), `filter[kind]` on the lists with kinds, `filter[scope]` on the corporates. Sorts: `code`, `name` (default).
  * Each entry says whether a bill names it (`is_used`). `per_page` up to 100.
  */
 final class ListDiscountReferences
@@ -37,6 +37,10 @@ final class ListDiscountReferences
 
         if ($list->kindEnum() !== null) {
             $filters[] = AllowedFilter::exact('kind');
+        }
+
+        if ($list === DiscountReferenceType::Corporate) {
+            $filters[] = AllowedFilter::exact('scope');
         }
 
         return QueryBuilder::for($list->listModelClass(), $request)

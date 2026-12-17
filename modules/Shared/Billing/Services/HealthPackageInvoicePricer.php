@@ -9,16 +9,20 @@ use Modules\Shared\Billing\Data\PricedInvoice;
 use Modules\Shared\Billing\Enums\DeliveryStatus;
 use Modules\Shared\Billing\Enums\PatientType;
 use Modules\Shared\Billing\Exceptions\HealthPackageNotBillable;
+use Modules\Shared\Billing\Models\CorporateCheckupGroup;
+use Modules\Shared\Billing\Models\CorporateCheckupGroupItem;
 use Modules\Shared\Billing\Models\HealthPackage;
 use Modules\Shared\Billing\Models\HealthPackageItem;
 use Modules\Shared\TestCatalog\Models\TestItem;
 
 /**
- * Prices a Health Package Entry bill from its package: the package's exams, then its needle and tubes, as they were
+ * Prices a Health Package Entry bill from its package (`price()`), and a Corp. Pre-health Entry bill from the
+ * employee's exam group the same way (`priceGroup()`): the package's exams, then its needle and tubes, as they were
  * saved with it (whatever the patient's age), each at today's catalog rate. The patient pays the package price exactly
  * (no floor to 10 taka); the rest of the total is the discount, shared by the exam lines in proportion to their
  * amounts (`ProportionalDiscountAllocator`), while needles and tubes keep their full rate. No discount policy, item
- * discount or Discount Not Allowed applies. The bill's patient type is the internal Health Package.
+ * discount or Discount Not Allowed applies. The bill's patient type is the internal Health Package (Corporate
+ * Checkup for a group).
  *
  * Every exam line is ready the package's delivery hours after billing, which is also the bill's delivery time unless
  * the cashier picked another; no line is urgent.
@@ -43,18 +47,65 @@ final class HealthPackageInvoicePricer
     {
         $package->loadMissing(['items.testItem.department']);
 
-        if (! $package->is_active) {
-            throw new HealthPackageNotBillable("{$package->name} is inactive.");
+        return $this->priceItems(
+            $package->name,
+            $package->is_active,
+            $package->items->all(),
+            $package->package_price,
+            $package->delivery_hours,
+            PatientType::HealthPackage,
+            $deliveryAt,
+        );
+    }
+
+    /**
+     * A corporate checkup exam group, priced like a package.
+     *
+     * @param  CarbonImmutable|null  $deliveryAt  the bill's delivery time the cashier picked, if any
+     *
+     * @throws HealthPackageNotBillable
+     */
+    public function priceGroup(CorporateCheckupGroup $group, ?CarbonImmutable $deliveryAt = null): PricedInvoice
+    {
+        $group->loadMissing(['items.testItem.department']);
+
+        return $this->priceItems(
+            $group->name,
+            $group->is_active && ! $group->trashed(),
+            $group->items->all(),
+            $group->package_price,
+            $group->delivery_hours,
+            PatientType::CorporateCheckup,
+            $deliveryAt,
+        );
+    }
+
+    /**
+     * @param  list<HealthPackageItem|CorporateCheckupGroupItem>  $items
+     *
+     * @throws HealthPackageNotBillable
+     */
+    private function priceItems(
+        string $name,
+        bool $isActive,
+        array $items,
+        int $price,
+        int $deliveryHours,
+        PatientType $patientType,
+        ?CarbonImmutable $deliveryAt,
+    ): PricedInvoice {
+        if (! $isActive) {
+            throw new HealthPackageNotBillable("{$name} is inactive.");
         }
 
         $billedAt = now()->toImmutable();
-        $examsDeliveryAt = $billedAt->addHours($package->delivery_hours);
+        $examsDeliveryAt = $billedAt->addHours($deliveryHours);
 
         $testItems = [];
         $lines = [];
         $deliveries = [];
 
-        foreach ($package->items as $packageItem) {
+        foreach ($items as $packageItem) {
             $testItem = $this->billableItem($packageItem);
             $isExam = $testItem->kind->isExam();
 
@@ -75,9 +126,9 @@ final class HealthPackageInvoicePricer
 
         return new PricedInvoice(
             testItems: $testItems,
-            patientType: PatientType::HealthPackage,
+            patientType: $patientType,
             discountPolicy: null,
-            totals: $this->calculator->exact($lines, $this->discounts($package, $lines)),
+            totals: $this->calculator->exact($lines, $this->discounts($name, $price, $lines)),
             deliveries: $deliveries,
             billedAt: $billedAt,
             defaultDeliveryAt: $examsDeliveryAt,
@@ -89,19 +140,19 @@ final class HealthPackageInvoicePricer
     /**
      * @throws HealthPackageNotBillable
      */
-    private function billableItem(HealthPackageItem $packageItem): TestItem
+    private function billableItem(HealthPackageItem|CorporateCheckupGroupItem $packageItem): TestItem
     {
         $testItem = $packageItem->testItem;
 
         if (! $testItem->is_active || $testItem->trashed()) {
-            throw new HealthPackageNotBillable("{$testItem->name} is no longer active in the catalog, so this package can't be billed until it is updated.");
+            throw new HealthPackageNotBillable("{$testItem->name} is no longer active in the catalog, so this can't be billed until it is updated.");
         }
 
         return $testItem;
     }
 
     /**
-     * Each line's share of the package discount (total today − price): the exams' in proportion to their amounts,
+     * Each line's share of the discount (total today − price): the exams' in proportion to their amounts,
      * the needles' and tubes' none.
      *
      * @param  list<BillLineInput>  $lines
@@ -109,15 +160,15 @@ final class HealthPackageInvoicePricer
      *
      * @throws HealthPackageNotBillable
      */
-    private function discounts(HealthPackage $package, array $lines): array
+    private function discounts(string $name, int $price, array $lines): array
     {
         $total = array_sum(array_map(fn (BillLineInput $line): int => $line->amount(), $lines));
-        $discount = $total - $package->package_price;
+        $discount = $total - $price;
 
         if ($discount < 0) {
             throw new HealthPackageNotBillable(sprintf(
                 '%s costs %s tk today, less than its price; it can\'t be billed until its price is updated.',
-                $package->name,
+                $name,
                 number_format($total / 100, 2),
             ));
         }
@@ -126,7 +177,7 @@ final class HealthPackageInvoicePricer
         $shares = $this->allocator->allocate($discount, $examAmounts, $examAmounts);
 
         if (array_sum($shares) < $discount) {
-            throw new HealthPackageNotBillable("{$package->name} is priced below its needles and tubes; it can't be billed until its price is updated.");
+            throw new HealthPackageNotBillable("{$name} is priced below its needles and tubes; it can't be billed until its price is updated.");
         }
 
         return $shares;

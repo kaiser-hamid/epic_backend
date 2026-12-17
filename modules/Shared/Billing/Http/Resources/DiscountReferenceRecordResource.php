@@ -13,6 +13,7 @@ use Modules\Shared\Billing\Models\Vendor;
 
 /**
  * An entry of a Config > Marketing list. `kind` is `{value, label}` on the lists with kinds and null on the others;
+ * `scope` (`{value, label}`, what a corporate is engaged for) on the corporates list only;
  * `is_used` says whether a bill names it (it can then only be deactivated, not deleted).
  *
  * @property Corporate|Lab|Vendor|SisterConcern|DirectorShareholder|SpecialDoctorWard $resource
@@ -32,6 +33,7 @@ final class DiscountReferenceRecordResource extends JsonResource
             'code' => $record->code,
             'name' => $record->name,
             'kind' => $kind === null ? null : ['value' => $kind->value, 'label' => $kind->label()],
+            'scope' => $record instanceof Corporate ? ['value' => $record->scope->value, 'label' => $record->scope->label()] : null,
             'address' => $record->address,
             'phone' => $record->phone,
             'is_active' => $record->is_active,

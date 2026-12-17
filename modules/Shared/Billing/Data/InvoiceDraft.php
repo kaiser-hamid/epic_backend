@@ -8,10 +8,11 @@ use Modules\Shared\Billing\Enums\PaymentProvider;
 use Modules\Shared\Patient\Data\RegisterPatientData;
 
 /**
- * What a bill form sent that `InvoiceWriter` saves as it is, whichever form made the bill (the general bill or Health
- * Package Entry): the patient (a returning one or one to register), the referral, the payment, the remarks, the
- * prescription photos, and `billingFields`, the form's own `sh_billing` columns (the patient type's `hn_card_no`, a
- * package bill's `health_package_id` and `health_package_name`). The money comes from the priced bill, never from here.
+ * What a bill form sent that `InvoiceWriter` saves as it is, whichever form made the bill (the general bill, Health
+ * Package Entry or Corp. Pre-health Entry): the patient (a returning one or one to register), the referral, the
+ * payment, the remarks, the prescription photos, and `billingFields`, the form's own `sh_billing` columns (the patient type's `hn_card_no`, a
+ * package bill's `health_package_id` and `health_package_name`, a corporate checkup bill's employee, company and
+ * group). The money comes from the priced bill, never from here.
  */
 final readonly class InvoiceDraft
 {

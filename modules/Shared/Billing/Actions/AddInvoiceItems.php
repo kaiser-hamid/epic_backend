@@ -20,6 +20,7 @@ use Modules\Shared\Billing\Enums\DiscountApprovalStatus;
 use Modules\Shared\Billing\Enums\InvoiceChangeKind;
 use Modules\Shared\Billing\Enums\PaymentMethod;
 use Modules\Shared\Billing\Exceptions\CollectionItemsMismatch;
+use Modules\Shared\Billing\Exceptions\CorporateCheckupBillLocked;
 use Modules\Shared\Billing\Exceptions\DueNotAllowed;
 use Modules\Shared\Billing\Exceptions\HealthPackageBillLocked;
 use Modules\Shared\Billing\Exceptions\InvoiceIsCancelled;
@@ -71,6 +72,7 @@ final class AddInvoiceItems
     /**
      * @throws InvoiceIsCancelled
      * @throws HealthPackageBillLocked
+     * @throws CorporateCheckupBillLocked
      * @throws UrgentDeliveryMismatch
      * @throws CollectionItemsMismatch
      * @throws PaymentExceedsDue
@@ -102,6 +104,7 @@ final class AddInvoiceItems
      *
      * @throws InvoiceIsCancelled
      * @throws HealthPackageBillLocked
+     * @throws CorporateCheckupBillLocked
      * @throws UrgentDeliveryMismatch
      * @throws CollectionItemsMismatch
      * @throws PaymentExceedsDue
@@ -127,7 +130,7 @@ final class AddInvoiceItems
             throw new InvoiceIsCancelled;
         }
 
-        $billing->ensureNotHealthPackageBill();
+        $billing->ensureLinesUnlocked();
 
         $billing->setRelation('discount', $discount);
         $billing->setRelation('items', $billing->items()->orderBy('id')->lockForUpdate()->get()

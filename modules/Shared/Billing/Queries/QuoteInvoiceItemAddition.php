@@ -5,6 +5,7 @@ namespace Modules\Shared\Billing\Queries;
 use Illuminate\Validation\ValidationException;
 use Modules\Shared\Billing\Data\AddedItemsData;
 use Modules\Shared\Billing\Data\PricedItemAddition;
+use Modules\Shared\Billing\Exceptions\CorporateCheckupBillLocked;
 use Modules\Shared\Billing\Exceptions\HealthPackageBillLocked;
 use Modules\Shared\Billing\Models\Billing;
 use Modules\Shared\Billing\Services\InvoiceItemAdditionPricer;
@@ -19,10 +20,11 @@ final class QuoteInvoiceItemAddition
     /**
      * @throws ValidationException
      * @throws HealthPackageBillLocked
+     * @throws CorporateCheckupBillLocked
      */
     public function get(Billing $billing, AddedItemsData $data): PricedItemAddition
     {
-        $billing->ensureNotHealthPackageBill();
+        $billing->ensureLinesUnlocked();
 
         $billing->load(['discount', 'items' => fn ($query) => $query->orderBy('id'), 'items.testItem' => fn ($query) => $query->withTrashed()]);
 

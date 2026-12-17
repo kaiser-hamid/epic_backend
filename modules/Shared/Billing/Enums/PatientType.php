@@ -12,8 +12,9 @@ namespace Modules\Shared\Billing\Enums;
  * concern, director or shareholder, special doctor or ward); patients of the other types (Doctors) show an ID card
  * the cashier checks by hand.
  *
- * `HealthPackage` is internal: the backend gives it to every Health Package Entry bill (`CreateHealthPackageInvoice`);
- * it is never listed, picked or accepted on the general bill form, and has no row in `sh_patient_types` and no policy.
+ * `HealthPackage` and `CorporateCheckup` are internal: the backend gives them to every Health Package Entry bill
+ * (`CreateHealthPackageInvoice`) and every Corp. Pre-health Entry bill (`CreateCorporateCheckupInvoice`); they are
+ * never listed, picked or accepted on the general bill form, and have no row in `sh_patient_types` and no policy.
  */
 enum PatientType: string
 {
@@ -29,6 +30,7 @@ enum PatientType: string
     case SpecialDoctor = 'special_doctor';
     case HospitalStaff = 'hospital_staff';
     case HealthPackage = 'health_package';
+    case CorporateCheckup = 'corporate_checkup';
 
     public function label(): string
     {
@@ -45,6 +47,7 @@ enum PatientType: string
             self::SpecialDoctor => 'Special Doctor & Medical Ward',
             self::HospitalStaff => 'Hospital Staff',
             self::HealthPackage => 'Health Package',
+            self::CorporateCheckup => 'Corporate Pre-Health Checkup',
         };
     }
 
@@ -53,7 +56,7 @@ enum PatientType: string
      */
     public function isInternal(): bool
     {
-        return $this === self::HealthPackage;
+        return $this === self::HealthPackage || $this === self::CorporateCheckup;
     }
 
     /**
@@ -77,7 +80,8 @@ enum PatientType: string
     }
 
     /**
-     * Whether the bill may be saved with part of the payable unpaid. Corporate employees pay in full.
+     * Whether the bill may be saved with part of the payable unpaid. Corporate employees pay in full; a corporate
+     * checkup bill is left all due for the company.
      */
     public function allowsDue(): bool
     {

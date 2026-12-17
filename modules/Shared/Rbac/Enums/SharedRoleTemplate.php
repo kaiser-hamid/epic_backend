@@ -26,7 +26,7 @@ enum SharedRoleTemplate: string implements RoleTemplateDefinition
             self::BillingViewer => 'View the branch\'s bills',
             self::UserAdmin => 'Create and manage staff accounts',
             self::PermissionAdmin => 'Assign branch permissions and manage role templates',
-            self::Marketing => 'Keep the discount reference lists under Config > Marketing',
+            self::Marketing => 'Keep the discount reference lists, discount policies and corporate pre-health checkups under Marketing',
             self::CatalogAdmin => 'Keep the test items and departments under Diagnostic System > Configuration',
         };
     }
@@ -59,6 +59,7 @@ enum SharedRoleTemplate: string implements RoleTemplateDefinition
             self::Marketing => [
                 SharedPermission::DiscountReferenceView, SharedPermission::DiscountReferenceManage,
                 SharedPermission::DiscountPolicyView, SharedPermission::DiscountPolicyManage,
+                SharedPermission::CorporateCheckupView, SharedPermission::CorporateCheckupManage,
             ],
             self::CatalogAdmin => [
                 SharedPermission::TestItemView, SharedPermission::TestItemCreate, SharedPermission::TestItemUpdate,
