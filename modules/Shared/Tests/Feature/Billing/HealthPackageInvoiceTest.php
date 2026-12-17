@@ -132,16 +132,14 @@ it('keeps Health Package off the general bill form', function () {
     expect(array_column($types, 'value'))->toContain('general')->not->toContain('health_package');
 });
 
-it('offers the active packages for the patient\'s gender and the configured default doctor', function () {
+it('offers the active packages for the patient\'s gender', function () {
     executiveCheckup($this);
     executiveCheckup($this, ['name' => 'Well Woman', 'gender' => HealthPackageGender::Female]);
     executiveCheckup($this, ['name' => 'Retired', 'is_active' => false]);
-    config(['billing.health_package.default_doctor_code' => $this->doctor->code]);
     $client = signInToBranch($this, $this->cashier, $this->branch);
 
     expect(array_column($client->getJson('/api/billing/health-package-invoices/packages?gender=male')->assertOk()->json('data'), 'name'))
         ->toBe(['Executive Checkup'])
         ->and(array_column($client->getJson('/api/billing/health-package-invoices/packages')->json('data'), 'name'))
         ->toBe(['Executive Checkup', 'Well Woman']);
-    $client->getJson('/api/billing/health-package-invoices/defaults')->assertOk()->assertJsonPath('data.doctor.id', $this->doctor->id);
 });

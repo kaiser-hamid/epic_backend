@@ -79,7 +79,7 @@ The Health Package Entry form will be a simplified version of the existing New I
 
 ### 4.1 Doctor Reference
 
-- A default doctor reference will be configured in the backend configuration.
+- The doctor reference starts as Self; the cashier may pick a referring doctor instead.
 - The doctor reference will be automatically populated when opening the Health Package Entry form.
 - Cash Executives will still be able to change the doctor reference manually if required.
 
@@ -173,7 +173,7 @@ This information should be associated with the generated invoice so that the org
 4. Individual examination discount rules and no-discount policies must not affect package pricing.
 5. Only active packages should be available for selection during billing.
 6. The backend must assign the internal patient type as Health Package automatically.
-7. The configured default doctor reference must be populated automatically but remain editable.
+7. The doctor reference must start as Self but remain editable.
 8. Examination items must be editable after package selection.
 9. Needles and vacuettes must be populated automatically from the saved package configuration.
 10. Delivery time must be calculated from the package configuration but remain editable.

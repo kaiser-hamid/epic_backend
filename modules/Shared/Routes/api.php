@@ -134,7 +134,6 @@ Route::prefix('billing')->name('billing.')->middleware(['erp.auth', 'erp.passwor
     Route::post('invoices/quote', [InvoiceController::class, 'quote'])->middleware(['can:sh.billing.create', 'throttle:billing-quote'])->name('invoices.quote');
     Route::post('invoices/collection-items', [InvoiceController::class, 'collectionItems'])->middleware(['can:sh.billing.create', 'throttle:billing-quote'])->name('invoices.collection-items');
     Route::get('health-package-invoices/packages', [HealthPackageInvoiceController::class, 'packages'])->middleware('can:sh.billing.create')->name('health-package-invoices.packages');
-    Route::get('health-package-invoices/defaults', [HealthPackageInvoiceController::class, 'defaults'])->middleware('can:sh.billing.create')->name('health-package-invoices.defaults');
     Route::post('health-package-invoices', [HealthPackageInvoiceController::class, 'store'])->middleware(['can:sh.billing.create', 'throttle:billing-create'])->name('health-package-invoices.store');
     Route::get('patient-types', [PatientTypeController::class, 'index'])->middleware('can:sh.billing.create')->name('patient-types.index');
     Route::get('discount-references/lookup', [DiscountReferenceController::class, 'lookup'])->middleware('can:sh.billing.create')->name('discount-references.lookup');
