@@ -2,7 +2,6 @@
 
 namespace Modules\Shared\Billing\Services;
 
-use Carbon\CarbonImmutable;
 use DateTimeInterface;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
@@ -27,8 +26,8 @@ use Throwable;
  *
  * The first row names the columns (`COLUMNS`, case and spacing ignored, in any order, unknown ones ignored). Rows left
  * empty are skipped. Cells are read leniently and left for the employee form's rules (`CorporateEmployeeData`):
- * a phone typed as a number gets its leading 0 back, `+880` is dropped; Gender takes `M` / `F`; Blood Group `A+`;
- * Date of Birth a date cell, `YYYY-MM-DD` or `DD/MM/YYYY`. Exam Group is the group's name.
+ * a phone typed as a number gets its leading 0 back, `+880` is dropped; Gender takes `M` / `F`; Blood Group `A+`.
+ * Age is in years (the date of birth is counted from it). Exam Group is the group's name.
  */
 final class CorporateEmployeeSheet
 {
@@ -41,15 +40,14 @@ final class CorporateEmployeeSheet
         'phone' => 'Phone',
         'gender' => 'Gender',
         'age_years' => 'Age',
-        'date_of_birth' => 'Date of Birth',
         'designation' => 'Designation',
         'group' => 'Exam Group',
         'blood_group' => 'Blood Group',
         'national_id' => 'NID',
     ];
 
-    /** The columns a sheet must have (Age or Date of Birth too). */
-    private const array REQUIRED = ['employee_code', 'name', 'phone', 'gender', 'designation', 'group'];
+    /** The columns a sheet must have. */
+    private const array REQUIRED = ['employee_code', 'name', 'phone', 'gender', 'age_years', 'designation', 'group'];
 
     /**
      * The filled rows of the first sheet, each with its row number in the sheet (the heading is the first filled row).
@@ -102,7 +100,7 @@ final class CorporateEmployeeSheet
         }
 
         $writer->addRow(Row::fromValues([]));
-        $writer->addRow(Row::fromValues(['Give Age (years) or Date of Birth (YYYY-MM-DD). Phone: 11-digit mobile, e.g. 01711000000.']));
+        $writer->addRow(Row::fromValues(['Age: in years. Phone: 11-digit mobile, e.g. 01711000000.']));
         $writer->close();
 
         return $path;
@@ -187,10 +185,6 @@ final class CorporateEmployeeSheet
 
         $missing = array_diff(self::REQUIRED, $fields);
 
-        if (! in_array('age_years', $fields, true) && ! in_array('date_of_birth', $fields, true)) {
-            $missing[] = 'age_years';
-        }
-
         if ($missing !== []) {
             $headings = array_map(fn (string $field): string => self::COLUMNS[$field], $missing);
 
@@ -218,10 +212,6 @@ final class CorporateEmployeeSheet
 
     private function cell(string $field, mixed $value): ?string
     {
-        if ($field === 'date_of_birth' && $value instanceof DateTimeInterface) {
-            return $value->format('Y-m-d');
-        }
-
         $text = $this->text($value);
 
         return match (true) {
@@ -229,7 +219,6 @@ final class CorporateEmployeeSheet
             $field === 'phone' => $this->phone($text),
             $field === 'gender' => $this->gender($text),
             $field === 'blood_group' => $this->bloodGroup($text),
-            $field === 'date_of_birth' => $this->date($text),
             default => $text,
         };
     }
@@ -282,19 +271,6 @@ final class CorporateEmployeeSheet
     private function bloodGroupLabel(BloodGroup $group): string
     {
         return $group->abo().(str_ends_with($group->value, '_POS') ? '+' : '-');
-    }
-
-    private function date(string $text): string
-    {
-        foreach (['Y-m-d', 'd/m/Y', 'd-m-Y', 'd.m.Y'] as $format) {
-            $date = CarbonImmutable::createFromFormat('!'.$format, $text);
-
-            if ($date !== null && $date->format($format) === $text) {
-                return $date->format('Y-m-d');
-            }
-        }
-
-        return $text;
     }
 
     private function key(string $heading): string

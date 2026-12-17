@@ -71,7 +71,7 @@ function employeePayload(TestCase $test, array $overrides = []): array
  */
 function employeeSheet(array $rows): UploadedFile
 {
-    $lines = ['Employee ID,Name,Phone,Gender,Age,Date of Birth,Designation,Exam Group,Blood Group,NID'];
+    $lines = ['Employee ID,Name,Phone,Gender,Age,Designation,Exam Group,Blood Group,NID'];
 
     foreach ($rows as $row) {
         $lines[] = implode(',', $row);
@@ -172,9 +172,9 @@ it('imports a sheet all or nothing, reporting each row\'s problems', function ()
     CorporateEmployee::factory()->create(['corporate_checkup_group_id' => $this->groupA->id, 'employee_code' => 'E-9']);
 
     corporateCheckups($this, 'POST', "/{$this->company->id}/employees/import", ['file' => employeeSheet([
-        ['E-1', 'Karim', '1711000001', 'M', '30', '', 'Clerk', 'group a', 'B+', ''],
-        ['E-9', 'Salma', '01711000002', 'female', '', '1990-01-31', 'Manager', 'Group A', '', ''],
-        ['E-1', 'Rafiq', '017', 'x', '', '', '', 'Group Z', '', ''],
+        ['E-1', 'Karim', '1711000001', 'M', '30', 'Clerk', 'group a', 'B+', ''],
+        ['E-9', 'Salma', '01711000002', 'female', '36', 'Manager', 'Group A', '', ''],
+        ['E-1', 'Rafiq', '017', 'x', '', '', 'Group Z', '', ''],
     ])])->assertUnprocessable()->assertJsonValidationErrors([
         'rows.3.employee_code' => 'Row 3: Another employee of this company has this employee ID.',
         'rows.4.employee_code' => 'Row 4: Row 2 has the same employee ID.',
@@ -188,8 +188,8 @@ it('imports a sheet all or nothing, reporting each row\'s problems', function ()
     expect(CorporateEmployee::count())->toBe(1);
 
     corporateCheckups($this, 'POST', "/{$this->company->id}/employees/import", ['file' => employeeSheet([
-        ['E-1', 'Karim', '1711000001', 'M', '30', '', 'Clerk', 'group a', 'B+', ''],
-        ['E-2', 'Salma', '01711000002', 'female', '', '1990-01-31', 'Manager', 'Group A', '', ''],
+        ['E-1', 'Karim', '1711000001', 'M', '30', 'Clerk', 'group a', 'B+', ''],
+        ['E-2', 'Salma', '01711000002', 'female', '36', 'Manager', 'Group A', '', ''],
     ])])->assertOk()->assertJsonPath('data.imported', 2);
 
     expect(CorporateEmployee::where('employee_code', 'E-1')->sole())
