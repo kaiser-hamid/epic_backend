@@ -14,7 +14,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Modules\Shared\Auth\Models\User;
 use Modules\Shared\Billing\Database\Factories\BillingFactory;
 use Modules\Shared\Billing\Enums\BillingPaymentKind;
@@ -383,9 +386,13 @@ final class Billing extends Model
 
     /**
      * Adds a row to the payment ledger. The caller raises `paid_amount` by the same amount (lowers it for a refund) in
-     * the same transaction.
+     * the same transaction. A provider's transaction id is taken once only (unique per provider): a row with that
+     * provider and id already saved, or saved meanwhile by another counter, is refused on `transaction_id`. The insert
+     * runs in a savepoint, so after a clash the caller's transaction can still look the id up.
      *
-     * @param  array{remarks?: ?string, provider?: ?PaymentProvider, transaction_id?: ?string, idempotency_key?: ?string}  $details
+     * @param  array{remarks?: ?string, provider?: ?PaymentProvider, transaction_id?: ?string, idempotency_key?: ?string, billing_change_id?: ?int}  $details
+     *
+     * @throws ValidationException when the provider's transaction id is already on a payment
      */
     public function recordPayment(
         BillingPaymentKind $kind,
@@ -394,7 +401,7 @@ final class Billing extends Model
         ?User $receivedBy,
         array $details = [],
     ): BillingPayment {
-        return $this->payments()->create([
+        $attributes = [
             'branch_id' => $this->branch_id,
             'kind' => $kind,
             'method' => $method,
@@ -402,6 +409,34 @@ final class Billing extends Model
             'received_by' => $receivedBy?->id,
             'received_at' => now(),
             ...$details,
+        ];
+
+        $provider = $details['provider'] ?? null;
+        $transactionId = $details['transaction_id'] ?? null;
+
+        if ($provider === null || $transactionId === null) {
+            return $this->payments()->create($attributes);
+        }
+
+        if (BillingPayment::transactionIdTaken($provider, $transactionId)) {
+            throw self::transactionIdTakenError($provider);
+        }
+
+        try {
+            return DB::transaction(fn (): BillingPayment => $this->payments()->create($attributes));
+        } catch (UniqueConstraintViolationException $exception) {
+            if (BillingPayment::transactionIdTaken($provider, $transactionId)) {
+                throw self::transactionIdTakenError($provider);
+            }
+
+            throw $exception;
+        }
+    }
+
+    private static function transactionIdTakenError(PaymentProvider $provider): ValidationException
+    {
+        return ValidationException::withMessages([
+            'transaction_id' => "This transaction ID is already used for another {$provider->label()} payment.",
         ]);
     }
 

@@ -13,7 +13,9 @@ return new class extends Migration
      * (`due_collection`), and each refund paid at the counter (`refund`). The bill's `paid_amount` is always what was
      * received minus what was refunded, kept in the same transaction. `kind` is
      * `BillingPaymentKind`, `method` is `PaymentMethod`; amounts are integer paisa, never 0. An Other Payment names its
-     * `provider` (`PaymentProvider`) and the provider's `transaction_id`; both are null on cash. `received_by` is null
+     * `provider` (`PaymentProvider`) and the provider's `transaction_id`; both are null on cash. A transaction id is
+     * unique per provider (two providers may issue the same id), so one provider payment is never taken twice; cash rows
+     * (both null) never clash. `received_by` is null
      * for a payment no user took (none yet). `idempotency_key` is the form's key of a counter collection, so a
      * resubmit never takes the money twice. Rows are never updated or deleted.
      */
@@ -34,6 +36,7 @@ return new class extends Migration
             $table->string('idempotency_key')->nullable()->unique();
             $table->timestampsTz();
 
+            $table->unique(['provider', 'transaction_id']);
             $table->index('billing_id');
             $table->index(['branch_id', 'kind', 'received_at']);
         });

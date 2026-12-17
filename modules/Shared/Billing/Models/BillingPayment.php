@@ -13,7 +13,7 @@ use Modules\Shared\Billing\Enums\PaymentProvider;
 
 /**
  * One amount received on a bill (the payment ledger). The bill's `paid_amount` is the sum of its payments. An Other
- * Payment names its `provider` and the provider's `transaction_id`. Never updated or deleted.
+ * Payment names its `provider` and the provider's `transaction_id`, unique per provider. Never updated or deleted.
  */
 #[Table('sh_billing_payments')]
 #[Fillable([
@@ -34,6 +34,17 @@ final class BillingPayment extends Model
             'amount' => 'integer',
             'received_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Whether a payment already carries this provider's transaction id (ids are unique per provider, not overall).
+     * It reads the table, so a second call can answer differently once another counter has saved.
+     *
+     * @phpstan-impure
+     */
+    public static function transactionIdTaken(PaymentProvider $provider, string $transactionId): bool
+    {
+        return self::query()->where('provider', $provider)->where('transaction_id', $transactionId)->exists();
     }
 
     /**

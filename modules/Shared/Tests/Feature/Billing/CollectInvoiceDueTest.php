@@ -100,6 +100,25 @@ it('takes the due by Other Payment with its provider and transaction id, which o
         ->amount->toBe(10000);
 });
 
+it('takes a provider\'s transaction id once, though another provider may use the same id', function () {
+    $nagad = ['payment_method' => 'other', 'payment_provider' => 'nagad', 'transaction_id' => 'TX100'];
+    $key = (string) Str::uuid();
+
+    collectDue($this, $this->billing, 5000, [...$nagad, 'idempotency_key' => $key])->assertOk();
+    collectDue($this, $this->billing, 5000, [...$nagad, 'idempotency_key' => $key])->assertOk();
+
+    $otherBill = Billing::factory()->create(['branch_id' => $this->branch->id, 'amount' => 50000, 'payment_status' => PaymentStatus::Due]);
+    collectDue($this, $otherBill, 5000, $nagad)
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['transaction_id' => 'This transaction ID is already used for another Nagad payment.']);
+
+    collectDue($this, $otherBill, 5000, [...$nagad, 'payment_provider' => 'bkash'])->assertOk();
+
+    expect(BillingPayment::query()->where('transaction_id', 'TX100')->pluck('provider')->all())
+        ->toEqualCanonicalizing([PaymentProvider::Nagad, PaymentProvider::Bkash])
+        ->and($otherBill->refresh()->paid_amount)->toBe(5000);
+});
+
 it('refuses a cancelled bill', function () {
     $this->billing->update(['status' => BillingStatus::Cancelled]);
 
