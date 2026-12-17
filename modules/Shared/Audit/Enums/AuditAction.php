@@ -49,6 +49,8 @@ enum AuditAction: string
     case DiscountReferenceDeleted = 'discount_reference.deleted';
     case HealthPackageCreated = 'health_package.created';
     case HealthPackageUpdated = 'health_package.updated';
+    /** Marketing > Discount Policies: a policy's rates or status changed. */
+    case DiscountPolicyUpdated = 'discount_policy.updated';
     case TestItemCreated = 'test_item.created';
     case TestItemUpdated = 'test_item.updated';
     case DepartmentCreated = 'department.created';

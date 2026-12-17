@@ -8,6 +8,7 @@ use Modules\Shared\Auth\Http\Controllers\SessionController;
 use Modules\Shared\Auth\Http\Controllers\StaffController;
 use Modules\Shared\Auth\Http\Controllers\UserAccountController;
 use Modules\Shared\Auth\Http\Controllers\UserController;
+use Modules\Shared\Billing\Http\Controllers\DiscountPolicyController;
 use Modules\Shared\Billing\Http\Controllers\DiscountReferenceController;
 use Modules\Shared\Billing\Http\Controllers\DiscountReferenceListController;
 use Modules\Shared\Billing\Http\Controllers\HealthPackageController;
@@ -165,6 +166,10 @@ Route::prefix('billing')->name('billing.')->middleware(['erp.auth', 'erp.passwor
     Route::post('invoices/{billing}/discount/quote', [InvoiceDiscountChangeController::class, 'quote'])->middleware(['can:changeDiscount,billing', 'throttle:billing-quote'])->name('invoices.discount.quote');
     Route::put('invoices/{billing}/discount', [InvoiceDiscountChangeController::class, 'update'])->middleware(['can:changeDiscount,billing', 'throttle:billing-discount'])->name('invoices.discount.update');
     Route::post('invoices/{billing}/discount/reject', [InvoiceDiscountController::class, 'reject'])->middleware(['can:decideDiscount,billing', 'throttle:billing-discount'])->name('invoices.discount.reject');
+
+    // Marketing > Discount Policies: the discount table; a policy is edited, never added or deleted (codes are seeded).
+    Route::get('discount-policies', [DiscountPolicyController::class, 'index'])->middleware('can:sh.discount_policy.view')->name('discount-policies.index');
+    Route::put('discount-policies/{discountPolicy}', [DiscountPolicyController::class, 'update'])->middleware(['can:sh.discount_policy.manage', 'throttle:discount-policy-write'])->name('discount-policies.update');
 
     // Marketing > Health Packages: set up for every branch; the form's live totals and Add Vacuette need the manage permission.
     Route::get('health-packages', [HealthPackageController::class, 'index'])->middleware('can:sh.health_package.view')->name('health-packages.index');

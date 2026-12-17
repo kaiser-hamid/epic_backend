@@ -56,7 +56,10 @@ enum SharedRoleTemplate: string implements RoleTemplateDefinition
                 SharedPermission::UserResetPassword, SharedPermission::UserUnlock, SharedPermission::UserForceLogout,
             ],
             self::PermissionAdmin => [SharedPermission::UserView, SharedPermission::UserAssignPermissions, SharedPermission::RoleView, SharedPermission::RoleManage],
-            self::Marketing => [SharedPermission::DiscountReferenceView, SharedPermission::DiscountReferenceManage],
+            self::Marketing => [
+                SharedPermission::DiscountReferenceView, SharedPermission::DiscountReferenceManage,
+                SharedPermission::DiscountPolicyView, SharedPermission::DiscountPolicyManage,
+            ],
             self::CatalogAdmin => [
                 SharedPermission::TestItemView, SharedPermission::TestItemCreate, SharedPermission::TestItemUpdate,
                 SharedPermission::DepartmentView, SharedPermission::DepartmentCreate, SharedPermission::DepartmentUpdate,

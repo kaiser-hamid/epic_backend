@@ -42,6 +42,7 @@ use Modules\Shared\Billing\Models\BillingChange;
 use Modules\Shared\Billing\Models\BillingPayment;
 use Modules\Shared\Billing\Models\Corporate;
 use Modules\Shared\Billing\Models\DirectorShareholder;
+use Modules\Shared\Billing\Models\DiscountPolicy;
 use Modules\Shared\Billing\Models\Lab;
 use Modules\Shared\Billing\Models\SisterConcern;
 use Modules\Shared\Billing\Models\SpecialDoctorWard;
@@ -225,6 +226,7 @@ final class SharedServiceProvider extends ServiceProvider
             'sh.sister_concern' => SisterConcern::class,
             'sh.director_shareholder' => DirectorShareholder::class,
             'sh.special_doctor_ward' => SpecialDoctorWard::class,
+            'sh.discount_policy' => DiscountPolicy::class,
         ]);
 
         $permissions->register(SharedPermission::class);
@@ -371,6 +373,8 @@ final class SharedServiceProvider extends ServiceProvider
         RateLimiter::for('billing-due-collect', fn (Request $request): Limit => Limit::perMinute(30)->by((string) $request->user()?->getAuthIdentifier()));
 
         RateLimiter::for('billing-refund', fn (Request $request): Limit => Limit::perMinute(30)->by((string) $request->user()?->getAuthIdentifier()));
+
+        RateLimiter::for('discount-policy-write', fn (Request $request): Limit => Limit::perMinute(30)->by((string) $request->user()?->getAuthIdentifier()));
 
         RateLimiter::for('health-package-write', fn (Request $request): Limit => Limit::perMinute(30)->by((string) $request->user()?->getAuthIdentifier()));
 

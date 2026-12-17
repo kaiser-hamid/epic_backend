@@ -15,7 +15,7 @@ use Modules\Shared\Billing\Models\PatientTypeSetting;
  * listed last, disabled.
  *
  * The bill form loads this on every new bill, so the rows are cached for 10 minutes as plain rows. Whatever writes
- * patient types or discount policies (today only `DiscountPolicySeeder`) calls `forget()`. Pricing never reads this
+ * patient types or discount policies (`DiscountPolicySeeder`, `UpdateDiscountPolicy`) calls `forget()`. Pricing never reads this
  * cache: a bill is always priced from the live tables.
  */
 final class ListPatientTypes
