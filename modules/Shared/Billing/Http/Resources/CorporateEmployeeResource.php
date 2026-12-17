@@ -8,8 +8,8 @@ use Modules\Shared\Billing\Models\CorporateEmployee;
 
 /**
  * An employee on a company's checkup list: their details, exam group (`{id, name, is_active}`) and `checkup`, their
- * live checkup bill (`{billing_id, invoice_no, billed_at}`) or null. `is_locked`: that bill locks them (no edit or
- * delete until it is cancelled).
+ * live checkup bill (`{billing_id, invoice_no, billed_at}`) or null. `is_locked`: that bill keeps them from being
+ * deleted until it is cancelled (they can still be edited).
  *
  * @mixin CorporateEmployee
  */

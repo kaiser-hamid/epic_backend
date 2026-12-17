@@ -5,13 +5,14 @@ namespace Modules\Shared\Billing\Exceptions;
 use Modules\Shared\Support\Exceptions\DomainException;
 
 /**
- * An employee with a live checkup bill can't be edited or deleted; cancelling the bill (Order Cancel) frees them.
+ * An employee with a live checkup bill can't be deleted (they can be edited); cancelling the bill (Order Cancel) frees
+ * them.
  */
 final class CorporateEmployeeLocked extends DomainException
 {
     public function __construct()
     {
-        parent::__construct('This employee has had their checkup, so their record is locked. Cancel the checkup bill first to change it.');
+        parent::__construct('This employee has had their checkup, so they can\'t be deleted. Cancel the checkup bill first.');
     }
 
     public function errorCode(): string

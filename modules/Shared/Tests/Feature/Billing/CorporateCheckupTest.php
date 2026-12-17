@@ -151,21 +151,20 @@ it('adds an employee of the company with one of its groups, the employee ID uniq
         ->assertJsonValidationErrors(['age_years']);
 });
 
-it('locks an employee with a live checkup bill and frees them once it is cancelled', function () {
+it('lets an employee with a live checkup bill be edited but not deleted until it is cancelled', function () {
     $employee = CorporateEmployee::factory()->create(['corporate_checkup_group_id' => $this->groupA->id]);
     $bill = Billing::factory()->create(['corporate_employee_id' => $employee->id, 'branch_id' => $this->branch->id]);
 
-    corporateCheckups($this, 'PUT', "/{$this->company->id}/employees/{$employee->id}", employeePayload($this))
-        ->assertConflict()->assertJsonPath('code', 'CORPORATE_EMPLOYEE_LOCKED');
+    corporateCheckups($this, 'PUT', "/{$this->company->id}/employees/{$employee->id}", employeePayload($this))->assertOk()
+        ->assertJsonPath('data.name', 'Rahim Uddin')
+        ->assertJsonPath('data.is_locked', true);
+    expect(AuditLog::where('action', AuditAction::CorporateEmployeeUpdated)->count())->toBe(1);
     corporateCheckups($this, 'DELETE', "/{$this->company->id}/employees/{$employee->id}")
         ->assertConflict()->assertJsonPath('code', 'CORPORATE_EMPLOYEE_LOCKED');
 
     $bill->update(['status' => BillingStatus::Cancelled]);
 
-    corporateCheckups($this, 'PUT', "/{$this->company->id}/employees/{$employee->id}", employeePayload($this))->assertOk()
-        ->assertJsonPath('data.name', 'Rahim Uddin')
-        ->assertJsonPath('data.is_locked', false);
-    expect(AuditLog::where('action', AuditAction::CorporateEmployeeUpdated)->count())->toBe(1);
+    corporateCheckups($this, 'DELETE', "/{$this->company->id}/employees/{$employee->id}")->assertNoContent();
 });
 
 it('imports a sheet all or nothing, reporting each row\'s problems', function () {
