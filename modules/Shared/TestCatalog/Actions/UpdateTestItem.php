@@ -38,7 +38,7 @@ final class UpdateTestItem
                 $this->auditLogger->record(AuditAction::TestItemUpdated, $item, $original, $item->only(array_keys($changes)));
             }
 
-            return $item->load(['department', 'container']);
+            return $item->load('department');
         });
     }
 }

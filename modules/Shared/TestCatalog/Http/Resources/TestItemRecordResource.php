@@ -10,7 +10,7 @@ use Modules\Shared\TestCatalog\Models\TestItem;
  * A test item of Diagnostic System > Configuration > Exams, every field of its form. Money is integer paisa
  * (`rate`, `old_rate`); `discount_rate_bp` is basis points (null = follows the bill's discount policy; 0 exactly when
  * `discount_not_allowed`, the item never discounted). `test_type` and `opens_record` come from the department;
- * `container` is the exam's tube (`{id, code, name}` or null). Needs `department` and `container` loaded.
+ * collection and report settings are sent by Additional Settings (`ExamSettingsResource`). Needs `department` loaded.
  *
  * @mixin TestItem
  */
@@ -41,10 +41,6 @@ final class TestItemRecordResource extends JsonResource
             'gender' => $this->gender?->value,
             'urgent_min_lines' => $this->urgent_min_lines,
             'urgent_max_lines' => $this->urgent_max_lines,
-            'container' => $this->container === null ? null : ContainerOptionResource::make($this->container),
-            'collect_individually' => $this->collect_individually,
-            'needle' => $this->needle->value,
-            'collection_count' => $this->collection_count,
             'consumable_role' => $this->consumable_role?->value,
             'is_active' => $this->is_active,
             'created_at' => $this->created_at?->toIso8601String(),

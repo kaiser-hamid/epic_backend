@@ -13,11 +13,11 @@ use Spatie\LaravelData\Mappers\SnakeCaseMapper;
 
 /**
  * A consumable: a needle, tube or container (`POST` / `PUT catalog/consumables[/{id}]`), all fields every time. The
- * role is its type and gives its code prefix (`CNT`, `NDL`), so it is set on create and an update must send it
+ * role is its type and gives its code prefix (`C`, `NDL`), so it is set on create and an update must send it
  * unchanged. The rules are checked by `ConsumableAttributes`.
  *
- * - `code` (create only): left out to generate the role's next code (`CNT011`), or one of its free reserved codes
- *   (`CNT100`). Ignored on update: the code never changes.
+ * - `code` (create only): left out to generate the role's next code (`NDL011`, a container's `C0001`), or for a
+ *   needle one of its free reserved codes (`NDL100`). Ignored on update: the code never changes.
  * - `idempotency_key` (create only, required there): one UUID per Add form.
  * - `rate` is integer paisa.
  */

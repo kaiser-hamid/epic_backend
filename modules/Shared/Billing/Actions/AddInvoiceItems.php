@@ -33,6 +33,7 @@ use Modules\Shared\Billing\Queries\ShowInvoice;
 use Modules\Shared\Billing\Services\CollectionItemsResolver;
 use Modules\Shared\Billing\Services\InfantRule;
 use Modules\Shared\Billing\Services\InvoiceItemAdditionPricer;
+use Modules\Shared\Billing\Services\InvoiceLinesChangeNotifier;
 use Modules\Shared\Support\Contracts\IdempotencyGuard;
 use Modules\Shared\Support\Contracts\RecordLock;
 use Modules\Shared\Support\Exceptions\IdempotencyKeyMismatch;
@@ -64,6 +65,7 @@ final class AddInvoiceItems
         private readonly CollectionItemsResolver $collectionItems,
         private readonly InfantRule $infantRule,
         private readonly AuditLogger $auditLogger,
+        private readonly InvoiceLinesChangeNotifier $linesChangeNotifier,
         private readonly ShowInvoice $showInvoice,
         private readonly IdempotencyGuard $idempotency,
         private readonly RecordLock $recordLock,
@@ -167,6 +169,7 @@ final class AddInvoiceItems
         ]);
 
         $added = $this->saveLines($billing, $change, $priced);
+        $this->linesChangeNotifier->added($actor, $billing, $billing->items()->where('added_in_change_id', $change->id)->orderBy('id')->get());
 
         $billing->fill([
             'subtotal_amount' => $bill->subtotalAmount,

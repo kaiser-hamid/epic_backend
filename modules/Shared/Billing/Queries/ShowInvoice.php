@@ -32,7 +32,7 @@ final class ShowInvoice
         ]);
 
         return $billing->status === BillingStatus::Active
-            ? $billing->markTakenTestTypes($this->cancellationGate->takenTestTypes($billing))
+            ? $billing->markTaken($this->cancellationGate->takenTestTypes($billing), $this->cancellationGate->takenItemIds($billing))
             : $billing;
     }
 

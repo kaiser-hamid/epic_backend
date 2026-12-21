@@ -4,7 +4,6 @@ namespace Modules\Shared\TestCatalog\Data;
 
 use Modules\Shared\Patient\Enums\Gender;
 use Modules\Shared\TestCatalog\Enums\DiscountGroup;
-use Modules\Shared\TestCatalog\Enums\NeedleRequirement;
 use Modules\Shared\TestCatalog\Enums\TestItemKind;
 use Spatie\LaravelData\Attributes\MapName;
 use Spatie\LaravelData\Attributes\Validation\Between;
@@ -28,8 +27,8 @@ use Spatie\LaravelData\Mappers\SnakeCaseMapper;
  *   (1000 = 10 %; null = follows the bill's discount policy).
  * - `discount_not_allowed` and `discount_rate_bp` = 0 mean the same and are saved in step: either one saves both
  *   (Discount Not Allowed ticked, own discount 0), whatever own discount was sent with the tick.
- * - Exams only: `normal_delivery_hours`, `urgent_delivery_hours`, `gender` and the collection settings
- *   (`container_item_id`, `collect_individually`, `needle`, `collection_count`).
+ * - Exams only: `normal_delivery_hours`, `urgent_delivery_hours`, `gender`. Their collection and report settings are
+ *   saved on Additional Settings (`ExamSampleReportData`, `ExamVacuetteData`, `ExamCollectionsData`), never here.
  * - Urgent delivery items and consumables are not added or edited here (see `UrgentDeliveryItemData`,
  *   `ConsumableData`).
  */
@@ -62,11 +61,5 @@ final class TestItemData extends Data
         #[Between(1, 8_760)]
         public ?int $urgentDeliveryHours = null,
         public ?Gender $gender = null,
-        #[Exists('sh_test_items', 'id', withoutTrashed: true)]
-        public ?int $containerItemId = null,
-        public bool $collectIndividually = false,
-        public NeedleRequirement $needle = NeedleRequirement::None,
-        #[Between(1, 10)]
-        public int $collectionCount = 1,
     ) {}
 }

@@ -65,7 +65,7 @@ The system is a **modular monolith**: one Laravel application, one PostgreSQL da
 | Shared (kernel) | In progress | Auth, RBAC, Audit, Patient master, Numbering, External references, Notification, Billing (bills, patient types and discount policies, bill print) |
 | Blood Bank | In progress | Donor → donation → unit → component → request → crossmatch → issue |
 | Registration & Billing | In progress | New Bill Entry / Bill List in Shared Billing; a bill with a Blood Bank process item opens its Blood Bank case through the `InvoiceTestTypeHandler` contract. Phase plan in `modules/Shared/plan.md`. Edit / cancel and payments are planned; other bills are still in the vendor system |
-| Lab (Pathology) | Planned | Sample tracking, LIS integration, verify / authorize |
+| Lab (Pathology) | In progress | `modules/Lab`, an optional branch module (`lab`). A bill's Lab and Outsourcing exams open its lab order at billing: a LAB No per tube and a page per report, from the exams' Additional Settings (`CollectionPlanner`, the same planner that bills needles and tubes). Exam Add / Exam Cancel keep it in step through `InvoiceLinesChangeHandler`; a collected tube's exam can't be cancelled. Sample Collection (collect, split, labels) is built; Lab Receive, result entry and reports are planned. A branch without `lab` opens nothing and stays on the vendor system |
 | Radiology (Non-Lab) | Planned | ECG, X-ray, USG, CT scan reports |
 | Report Delivery | Planned | Merge lab + non-lab reports, delivery tracking |
 | Accounts | Planned | |
@@ -106,7 +106,8 @@ These are enforced by architecture tests in CI. A pull request that breaks them 
 │   │   ├── Numbering/
 │   │   ├── Patient/
 │   │   └── Support/          # Base DTOs, base exceptions, value objects, helpers
-│   └── BloodBank/
+│   ├── BloodBank/
+│   └── Lab/
 ├── resources/
 ├── routes/                   # Only global routes (health check etc.)
 ├── storage/
@@ -534,14 +535,16 @@ php artisan test              # Pest: feature, unit and architecture tests
 Module boundaries are enforced with Pest:
 
 ```php
-arch('blood bank does not use billing internals')
-    ->expect('Modules\BloodBank')
-    ->not->toUse('Modules\Billing\Models');
+arch('Shared depends on no business module')
+    ->expect('Modules\Shared')
+    ->not->toUse(['Modules\BloodBank', 'Modules\Lab']);
 
-arch('actions are final')
-    ->expect('Modules\*\Actions')
-    ->toBeFinal();
+arch('Lab does not reach into Blood Bank')
+    ->expect('Modules\Lab')
+    ->not->toUse('Modules\BloodBank');
 ```
+
+See `tests/Arch/ModuleBoundariesTest.php` (it also checks that every module's Actions are final).
 
 ### CI gates
 

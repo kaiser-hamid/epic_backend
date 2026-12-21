@@ -27,9 +27,9 @@ final class BloodBankInvoiceHandler implements InvoiceTestTypeHandler
         private readonly BranchModules $branchModules,
     ) {}
 
-    public function testType(): TestType
+    public function testTypes(): array
     {
-        return TestType::BloodBank;
+        return [TestType::BloodBank];
     }
 
     public function validateDetails(?array $details): Data
@@ -40,7 +40,7 @@ final class BloodBankInvoiceHandler implements InvoiceTestTypeHandler
     /**
      * @throws BloodBankNotRunInBranch rolls the bill back
      */
-    public function issued(User $actor, IssuedInvoice $invoice, Data $details): void
+    public function issued(User $actor, IssuedInvoice $invoice, ?Data $details): void
     {
         if (! $details instanceof InvoiceCaseDetailsData) {
             throw new LogicException('Blood Bank bill details must come from validateDetails().');

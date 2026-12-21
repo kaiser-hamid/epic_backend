@@ -9,7 +9,7 @@ use Modules\Shared\TestCatalog\Services\ExamCode;
 
 /**
  * The reserved codes no item has taken yet, for the code dropdown of the Add exam form (a department's, `BC100`…)
- * and of the Add consumable form (a role's, `CNT100`…), narrowed to those containing `search` (case ignored).
+ * and of the Add consumable form (a needle role's, `NDL100`…; containers have none, their codes are generated), narrowed to those containing `search` (case ignored).
  */
 final class ListReservedExamCodeOptions
 {
@@ -30,6 +30,10 @@ final class ListReservedExamCodeOptions
      */
     public function forConsumable(ConsumableReservedCodeOptionsData $data): array
     {
+        if ($data->consumableRole->hasMasterCode()) {
+            return [];
+        }
+
         return $this->matching($this->examCode->freeReservedCodes($data->consumableRole->codePrefix()), $data->search);
     }
 

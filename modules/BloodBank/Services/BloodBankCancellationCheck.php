@@ -4,20 +4,31 @@ namespace Modules\BloodBank\Services;
 
 use Modules\BloodBank\Models\PatientCase;
 use Modules\Shared\Billing\Contracts\InvoiceCancellationCheck;
+use Modules\Shared\Billing\Models\BillingItem;
 use Modules\Shared\TestCatalog\Enums\TestType;
 
 /**
- * Order Cancel asks Blood Bank whether a bill may still be cancelled: not once a Blood Bank case was opened from it.
+ * Order Cancel and Exam Cancel ask Blood Bank which of a bill's lines were taken: every Blood Bank line once a Blood
+ * Bank case was opened from the bill.
  */
 final class BloodBankCancellationCheck implements InvoiceCancellationCheck
 {
-    public function testType(): TestType
+    public function testTypes(): array
     {
-        return TestType::BloodBank;
+        return [TestType::BloodBank];
     }
 
-    public function allowsCancel(int $billingId): bool
+    public function takenItemIds(int $billingId): array
     {
-        return ! PatientCase::query()->where('billing_id', $billingId)->exists();
+        if (! PatientCase::query()->where('billing_id', $billingId)->exists()) {
+            return [];
+        }
+
+        return BillingItem::query()
+            ->where('billing_id', $billingId)
+            ->where('test_type', TestType::BloodBank)
+            ->orderBy('id')
+            ->pluck('id')
+            ->all();
     }
 }

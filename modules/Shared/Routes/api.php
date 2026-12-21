@@ -41,8 +41,12 @@ use Modules\Shared\Rbac\Http\Controllers\PermissionController;
 use Modules\Shared\Rbac\Http\Controllers\RoleController;
 use Modules\Shared\Rbac\Http\Controllers\UserAccessController;
 use Modules\Shared\Rbac\Http\Controllers\UserBranchPermissionController;
+use Modules\Shared\TestCatalog\Http\Controllers\CollectionTimeController;
 use Modules\Shared\TestCatalog\Http\Controllers\ConsumableController;
 use Modules\Shared\TestCatalog\Http\Controllers\DepartmentController;
+use Modules\Shared\TestCatalog\Http\Controllers\ExamSettingsController;
+use Modules\Shared\TestCatalog\Http\Controllers\ReportGroupController;
+use Modules\Shared\TestCatalog\Http\Controllers\SampleTypeController;
 use Modules\Shared\TestCatalog\Http\Controllers\TestItemCatalogController;
 use Modules\Shared\TestCatalog\Http\Controllers\TestItemController;
 use Modules\Shared\TestCatalog\Http\Controllers\UrgentDeliveryItemController;
@@ -224,8 +228,9 @@ Route::prefix('marketing')->name('marketing.')->middleware(['erp.auth', 'erp.pas
 });
 
 /*
-| Diagnostic System > Configuration: the test catalog's test items (shown as "Exams"), consumables and urgent
-| delivery items (test items too, under the test item permissions) and departments. The forms' department and
+| Diagnostic System > Configuration: the test catalog's test items (shown as "Exams") and their Additional Settings,
+| consumables and urgent delivery items (test items too, under the test item permissions), the lab setup masters
+| (sample types, collection times, report groups; under the test item permissions too) and departments. The forms' department and
 | container options need only the test item view permission; their reserved codes, the create one.
 */
 Route::prefix('catalog')->name('catalog.')->middleware(['erp.auth', 'erp.password-changed'])->group(function (): void {
@@ -234,8 +239,28 @@ Route::prefix('catalog')->name('catalog.')->middleware(['erp.auth', 'erp.passwor
     Route::get('test-items/department-options', [TestItemCatalogController::class, 'departmentOptions'])->middleware('can:sh.test_item.view')->name('test-items.department-options');
     Route::get('test-items/container-options', [TestItemCatalogController::class, 'containerOptions'])->middleware('can:sh.test_item.view')->name('test-items.container-options');
     Route::get('test-items/reserved-code-options', [TestItemCatalogController::class, 'reservedCodeOptions'])->middleware('can:sh.test_item.create')->name('test-items.reserved-code-options');
+    Route::get('test-items/sample-type-options', [TestItemCatalogController::class, 'sampleTypeOptions'])->middleware('can:sh.test_item.view')->name('test-items.sample-type-options');
+    Route::get('test-items/collection-time-options', [TestItemCatalogController::class, 'collectionTimeOptions'])->middleware('can:sh.test_item.view')->name('test-items.collection-time-options');
+    Route::get('test-items/report-group-options', [TestItemCatalogController::class, 'reportGroupOptions'])->middleware('can:sh.test_item.view')->name('test-items.report-group-options');
     Route::get('test-items/{testItem}', [TestItemCatalogController::class, 'show'])->middleware('can:sh.test_item.view')->name('test-items.show');
     Route::put('test-items/{testItem}', [TestItemCatalogController::class, 'update'])->middleware(['can:sh.test_item.update', 'throttle:catalog-write'])->name('test-items.update');
+
+    Route::get('test-items/{testItem}/settings', [ExamSettingsController::class, 'show'])->middleware('can:sh.test_item.view')->name('test-items.settings.show');
+    Route::put('test-items/{testItem}/settings/sample-report', [ExamSettingsController::class, 'updateSampleReport'])->middleware(['can:sh.test_item.update', 'throttle:catalog-write'])->name('test-items.settings.sample-report');
+    Route::put('test-items/{testItem}/settings/vacuette', [ExamSettingsController::class, 'updateVacuette'])->middleware(['can:sh.test_item.update', 'throttle:catalog-write'])->name('test-items.settings.vacuette');
+    Route::put('test-items/{testItem}/settings/collections', [ExamSettingsController::class, 'updateCollections'])->middleware(['can:sh.test_item.update', 'throttle:catalog-write'])->name('test-items.settings.collections');
+
+    Route::get('sample-types', [SampleTypeController::class, 'index'])->middleware('can:sh.test_item.view')->name('sample-types.index');
+    Route::post('sample-types', [SampleTypeController::class, 'store'])->middleware(['can:sh.test_item.create', 'throttle:catalog-write'])->name('sample-types.store');
+    Route::put('sample-types/{sampleType}', [SampleTypeController::class, 'update'])->middleware(['can:sh.test_item.update', 'throttle:catalog-write'])->name('sample-types.update');
+
+    Route::get('collection-times', [CollectionTimeController::class, 'index'])->middleware('can:sh.test_item.view')->name('collection-times.index');
+    Route::post('collection-times', [CollectionTimeController::class, 'store'])->middleware(['can:sh.test_item.create', 'throttle:catalog-write'])->name('collection-times.store');
+    Route::put('collection-times/{collectionTime}', [CollectionTimeController::class, 'update'])->middleware(['can:sh.test_item.update', 'throttle:catalog-write'])->name('collection-times.update');
+
+    Route::get('report-groups', [ReportGroupController::class, 'index'])->middleware('can:sh.test_item.view')->name('report-groups.index');
+    Route::post('report-groups', [ReportGroupController::class, 'store'])->middleware(['can:sh.test_item.create', 'throttle:catalog-write'])->name('report-groups.store');
+    Route::put('report-groups/{reportGroup}', [ReportGroupController::class, 'update'])->middleware(['can:sh.test_item.update', 'throttle:catalog-write'])->name('report-groups.update');
 
     Route::get('consumables', [ConsumableController::class, 'index'])->middleware('can:sh.test_item.view')->name('consumables.index');
     Route::post('consumables', [ConsumableController::class, 'store'])->middleware(['can:sh.test_item.create', 'throttle:catalog-write'])->name('consumables.store');

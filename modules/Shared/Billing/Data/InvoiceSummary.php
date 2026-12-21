@@ -26,6 +26,8 @@ final class InvoiceSummary extends Data
         public CarbonImmutable $billedAt,
         public bool $isSelfReferral,
         public ?string $referredBy,
+        public ?CarbonImmutable $deliveryAt = null,
+        public ?string $remarks = null,
     ) {}
 
     public static function fromModel(Billing $billing): self
@@ -40,6 +42,8 @@ final class InvoiceSummary extends Data
             billedAt: $billing->billed_at->toImmutable(),
             isSelfReferral: (bool) $billing->referral?->is_self_referral,
             referredBy: $billing->referral?->doctor?->name,
+            deliveryAt: $billing->delivery_at?->toImmutable(),
+            remarks: $billing->remarks,
         );
     }
 }

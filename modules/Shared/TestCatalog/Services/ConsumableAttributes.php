@@ -7,6 +7,7 @@ use Modules\Shared\TestCatalog\Data\ConsumableData;
 use Modules\Shared\TestCatalog\Enums\ConsumableRole;
 use Modules\Shared\TestCatalog\Enums\TestItemKind;
 use Modules\Shared\TestCatalog\Exceptions\ExamCodesExhausted;
+use Modules\Shared\TestCatalog\Exceptions\MasterCodesExhausted;
 use Modules\Shared\TestCatalog\Exceptions\ServiceChargesDepartmentMissing;
 use Modules\Shared\TestCatalog\Models\Department;
 use Modules\Shared\TestCatalog\Models\TestItem;
@@ -15,19 +16,24 @@ use Modules\Shared\TestCatalog\Models\TestItem;
  * Checks a consumable form, then fills the item (new or existing) with it. Every broken rule is reported at once:
  *
  * - A new consumable goes under Service Charges (`Department::SERVICE_CHARGES`), which must be active.
- * - Its code is the role's prefix + three digits, like an exam code (`ExamCode`): generated (`CNT011`) unless one of
- *   the role's free reserved codes is picked (`CNT100`). The code and role never change.
+ * - A needle's code is the role's prefix + three digits, like an exam code (`ExamCode`): generated (`NDL011`) unless
+ *   one of the role's free reserved codes is picked (`NDL100`). A container's is `C` + four digits (`C0001`,
+ *   `MasterCode`), generated only. The code and role never change.
  * - At most one active item holds each needle role (`needle`, `child_needle`); the database's partial unique index
  *   stays the lasting guard.
  * - It is never discounted.
  */
 final class ConsumableAttributes
 {
-    public function __construct(private readonly ExamCode $examCode) {}
+    public function __construct(
+        private readonly ExamCode $examCode,
+        private readonly MasterCode $masterCode,
+    ) {}
 
     /**
      * @throws ValidationException
      * @throws ExamCodesExhausted
+     * @throws MasterCodesExhausted
      * @throws ServiceChargesDepartmentMissing
      */
     public function fill(TestItem $item, ConsumableData $data): void
@@ -47,9 +53,7 @@ final class ConsumableAttributes
                 ->first() ?? throw new ServiceChargesDepartmentMissing;
 
             $item->fill([
-                'code' => $data->code === null
-                    ? $this->examCode->nextConsumable($data->consumableRole)
-                    : mb_strtoupper($data->code),
+                'code' => $this->code($data),
                 'kind' => TestItemKind::Consumable,
                 'consumable_role' => $data->consumableRole,
                 'department_id' => $department->id,
@@ -68,6 +72,19 @@ final class ConsumableAttributes
     }
 
     /**
+     * @throws ExamCodesExhausted
+     * @throws MasterCodesExhausted
+     */
+    private function code(ConsumableData $data): string
+    {
+        return match (true) {
+            $data->consumableRole->hasMasterCode() => $this->masterCode->nextContainer(),
+            $data->code === null => $this->examCode->nextConsumable($data->consumableRole),
+            default => mb_strtoupper($data->code),
+        };
+    }
+
+    /**
      * @return array<string, string|null>
      */
     private function identityErrors(TestItem $item, ConsumableData $data): array
@@ -81,9 +98,12 @@ final class ConsumableAttributes
         $prefix = $data->consumableRole->codePrefix();
 
         return [
-            'code' => $data->code === null || $this->examCode->isFreeReservedCode($prefix, $data->code)
-                ? null
-                : "Pick a free reserved code starting with {$prefix}.",
+            'code' => match (true) {
+                $data->code === null => null,
+                $data->consumableRole->hasMasterCode() => 'A container code is generated; leave it empty.',
+                $this->examCode->isFreeReservedCode($prefix, $data->code) => null,
+                default => "Pick a free reserved code starting with {$prefix}.",
+            },
         ];
     }
 

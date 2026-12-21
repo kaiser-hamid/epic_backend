@@ -74,7 +74,7 @@ final class CreateTestItem
 
                 $this->auditLogger->record(AuditAction::TestItemCreated, $item, newValues: $item->getAttributes());
 
-                return $item->load(['department', 'container']);
+                return $item->load('department');
             });
         } catch (UniqueConstraintViolationException $exception) {
             return $this->savedUnderKey($idempotencyKey) ?? throw $exception;
@@ -83,6 +83,6 @@ final class CreateTestItem
 
     private function savedUnderKey(string $idempotencyKey): ?TestItem
     {
-        return TestItem::query()->where('idempotency_key', $idempotencyKey)->first()?->load(['department', 'container']);
+        return TestItem::query()->where('idempotency_key', $idempotencyKey)->first()?->load('department');
     }
 }

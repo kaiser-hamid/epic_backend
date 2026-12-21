@@ -22,11 +22,14 @@ use Illuminate\Support\Facades\Schema;
  *   no upper limit). Only urgent delivery items have them.
  * - `old_rate`: the previous rate in paisa, for reference only; never priced. `vat_rate_bp`: VAT in basis points,
  *   stored only; bills don't apply VAT yet.
- * - Collection, exams only (they decide the needles and tubes a bill adds, see `CollectionItemsResolver`):
- *   `container_item_id` the tube/container item (a `consumable` with role `container`; null = none), shared on a
- *   bill by the exams of the same department and container unless `collect_individually`; `needle`
- *   (`NeedleRequirement`: none, one shared per bill, or separate); `collection_count` how many times the sample is
- *   drawn (2 for a timed test), each extra draw taking its own needle and container.
+ * - Collection, exams only (Additional Settings; they decide the needles and tubes a bill adds and the tubes Lab
+ *   labels, see `CollectionPlanner`): `container_item_id` the tube/container item (a `consumable` with role
+ *   `container`; null = none); `sample_type_id` the specimen; `collection_time_id` a later draw (null = the first
+ *   draw). Exams of a bill share a tube when collection time, department, container and sample type match, unless
+ *   `collect_individually`; `needle` (`NeedleRequirement`: none, one shared per collection time, or separate). An
+ *   exam with sample collections (`sh_test_item_collections`, a panel such as GTT) is collected as those instead.
+ * - Report, exams only: `report_type` (`ReportType`: own page, a group's shared page, or none) and `report_group_id`
+ *   (set exactly for `group`, check constraint).
  * - `consumable_role` (`ConsumableRole`), consumables only: container, needle or child needle. At most one active
  *   item per needle role.
  * - `code`: the department's numbering code + three digits (`BC001`), generated unless a reserved number
@@ -57,9 +60,12 @@ return new class extends Migration
             $table->unsignedSmallInteger('urgent_min_lines')->nullable();
             $table->unsignedSmallInteger('urgent_max_lines')->nullable();
             $table->foreignId('container_item_id')->nullable()->constrained('sh_test_items');
+            $table->foreignId('sample_type_id')->nullable()->constrained('sh_sample_types');
+            $table->foreignId('collection_time_id')->nullable()->constrained('sh_collection_times');
             $table->boolean('collect_individually')->default(false);
             $table->string('needle')->default('none');
-            $table->unsignedSmallInteger('collection_count')->default(1);
+            $table->string('report_type')->default('single');
+            $table->foreignId('report_group_id')->nullable()->constrained('sh_report_groups');
             $table->string('consumable_role')->nullable();
             $table->boolean('is_active')->default(true);
             $table->uuid('idempotency_key')->nullable()->unique();
@@ -70,6 +76,11 @@ return new class extends Migration
         DB::statement(<<<'SQL'
             alter table sh_test_items add constraint sh_test_items_discount_not_allowed_check
             check (discount_not_allowed = coalesce(discount_rate_bp = 0, false))
+            SQL);
+
+        DB::statement(<<<'SQL'
+            alter table sh_test_items add constraint sh_test_items_report_group_check
+            check ((report_group_id is not null) = (report_type = 'group'))
             SQL);
 
         DB::statement(<<<'SQL'

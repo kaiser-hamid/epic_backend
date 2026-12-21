@@ -13,6 +13,7 @@ use Modules\Shared\Billing\Exceptions\InvoiceTestTaken;
 use Modules\Shared\Billing\Models\Billing;
 use Modules\Shared\Billing\Queries\ShowInvoice;
 use Modules\Shared\Billing\Services\InvoiceCancellationGate;
+use Modules\Shared\Billing\Services\InvoiceLinesChangeNotifier;
 use Modules\Shared\Support\Contracts\RecordLock;
 use Modules\Shared\Support\Exceptions\RequestInProgress;
 
@@ -35,6 +36,7 @@ final class CancelInvoice
         private readonly ShowInvoice $showInvoice,
         private readonly RecordLock $recordLock,
         private readonly InvoiceCancellationGate $cancellationGate,
+        private readonly InvoiceLinesChangeNotifier $linesChangeNotifier,
     ) {}
 
     /**
@@ -91,6 +93,7 @@ final class CancelInvoice
             'cancelled_by' => $actor->id,
             'cancellation_reason' => $reason,
         ]);
+        $this->linesChangeNotifier->cancelled($actor, $billing->id, $billing->items()->orderBy('id')->get()->filter->isActive()->values());
 
         $billing->changes()->create([
             'branch_id' => $billing->branch_id,

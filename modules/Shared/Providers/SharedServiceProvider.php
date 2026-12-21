@@ -32,6 +32,7 @@ use Modules\Shared\Auth\Services\BranchAwareDatabaseSessionHandler;
 use Modules\Shared\Billing\Console\SyncOnlinePaymentsCommand;
 use Modules\Shared\Billing\Contracts\InvoiceCancellationCheck;
 use Modules\Shared\Billing\Contracts\InvoiceDirectory;
+use Modules\Shared\Billing\Contracts\InvoiceLinesChangeHandler;
 use Modules\Shared\Billing\Contracts\InvoiceTestTypeHandler;
 use Modules\Shared\Billing\Contracts\PaymentGateway;
 use Modules\Shared\Billing\Enums\DiscountReferenceType;
@@ -52,6 +53,7 @@ use Modules\Shared\Billing\Services\EprsPaymentGateway;
 use Modules\Shared\Billing\Services\EprsRequestSigner;
 use Modules\Shared\Billing\Services\InvoiceCancellationGate;
 use Modules\Shared\Billing\Services\InvoiceItemAdditionPricer;
+use Modules\Shared\Billing\Services\InvoiceLinesChangeNotifier;
 use Modules\Shared\Billing\Services\InvoiceWriter;
 use Modules\Shared\Branch\Contracts\BranchModules;
 use Modules\Shared\Branch\Contracts\CurrentBranch;
@@ -176,6 +178,10 @@ final class SharedServiceProvider extends ServiceProvider
         $this->app->when(InvoiceCancellationGate::class)
             ->needs('$checks')
             ->giveTagged(InvoiceCancellationCheck::TAG);
+
+        $this->app->when(InvoiceLinesChangeNotifier::class)
+            ->needs('$handlers')
+            ->giveTagged(InvoiceLinesChangeHandler::LINES_CHANGE_TAG);
 
         $this->app->when(EprsPaymentGateway::class)->needs('$baseUrl')->giveConfig('services.eprs.base_url');
         $this->app->when(EprsPaymentGateway::class)->needs('$timeout')->giveConfig('services.eprs.timeout');

@@ -11,8 +11,9 @@ use Modules\Shared\TestCatalog\Models\TestItem;
 
 /**
  * Test item codes: a prefix, then three digits. An exam's prefix is its department's two-letter numbering code
- * (`BC001`); a consumable's is its role's three letters (`CNT011`, `ConsumableRole::codePrefix()`); urgent delivery
- * items use `DC` + their rate instead (`UrgentDeliveryItemAttributes`). Generated codes take the prefix's own counter
+ * (`BC001`); a needle's is its role's three letters (`NDL011`, `ConsumableRole::codePrefix()`; containers take a
+ * four-digit `MasterCode` instead, `C0001`); urgent delivery items use `DC` + their rate instead
+ * (`UrgentDeliveryItemAttributes`). Generated codes take the prefix's own counter
  * (from 001), skipping the reserved numbers (`sh_reserve_exam_codes`, the same for every prefix) and codes already in
  * use (seeded items, counters cleared by `data:reset`). A reserved code (`BC100`) is only ever picked by hand. Call it
  * inside the caller's transaction so a rolled-back item gives its number back.

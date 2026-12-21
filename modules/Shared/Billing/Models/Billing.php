@@ -63,6 +63,9 @@ final class Billing extends Model
      */
     private ?array $takenTestTypes = null;
 
+    /** @var list<int>|null */
+    private ?array $takenItemIds = null;
+
     private ?int $addedChangeId = null;
 
     private ?int $discountChangeId = null;
@@ -219,17 +222,29 @@ final class Billing extends Model
     }
 
     /**
-     * Records the test types of the bill with a test already taken (`InvoiceCancellationGate`), so `allowedActions()`
-     * offers Cancel only while there is none and Exam Cancel knows which lines may go. Set by `ShowInvoice` on an
-     * active bill; not stored.
+     * Records the bill's lines whose test was already taken and their test types (`InvoiceCancellationGate`), so
+     * `allowedActions()` offers Cancel only while there is none and Exam Cancel knows which lines may go. Set by
+     * `ShowInvoice` on an active bill; not stored.
      *
      * @param  list<TestType>  $testTypes
+     * @param  list<int>  $itemIds
      */
-    public function markTakenTestTypes(array $testTypes): static
+    public function markTaken(array $testTypes, array $itemIds): static
     {
         $this->takenTestTypes = $testTypes;
+        $this->takenItemIds = $itemIds;
 
         return $this;
+    }
+
+    /**
+     * The lines whose test was already taken, as `ShowInvoice` found them; null when not asked.
+     *
+     * @return list<int>|null
+     */
+    public function takenItemIds(): ?array
+    {
+        return $this->takenItemIds;
     }
 
     /**

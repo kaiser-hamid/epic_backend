@@ -4,8 +4,6 @@ namespace Modules\Shared\TestCatalog\Services;
 
 use Illuminate\Validation\ValidationException;
 use Modules\Shared\TestCatalog\Data\TestItemData;
-use Modules\Shared\TestCatalog\Enums\ConsumableRole;
-use Modules\Shared\TestCatalog\Enums\NeedleRequirement;
 use Modules\Shared\TestCatalog\Enums\TestItemKind;
 use Modules\Shared\TestCatalog\Exceptions\ExamCodesExhausted;
 use Modules\Shared\TestCatalog\Models\Department;
@@ -20,8 +18,8 @@ use Modules\Shared\TestCatalog\Models\TestItem;
  * - A new item's department must be active. `department_name` is copied from it.
  * - Urgent delivery items and consumables are refused: they have their own forms (`UrgentDeliveryItemAttributes`,
  *   `ConsumableAttributes`).
- * - Only exams have delivery hours, a gender and collection settings.
- * - An exam's container is an active consumable with the `container` role.
+ * - Only exams have delivery hours and a gender. Collection and report settings are not part of this form (Additional
+ *   Settings, `ExamSettingsAttributes`).
  * - Discount Not Allowed and an own discount of 0 % are one setting: either saves both, so ticking it zeroes any own
  *   discount sent with it.
  */
@@ -40,7 +38,6 @@ final class TestItemAttributes
         $errors = [
             ...$this->identityErrors($item, $data, $department),
             ...$this->kindErrors($data),
-            ...$this->containerErrors($data),
         ];
 
         if ($errors !== []) {
@@ -64,10 +61,6 @@ final class TestItemAttributes
             'normal_delivery_hours' => $data->normalDeliveryHours,
             'urgent_delivery_hours' => $data->urgentDeliveryHours,
             'gender' => $data->gender,
-            'container_item_id' => $data->containerItemId,
-            'collect_individually' => $data->collectIndividually,
-            'needle' => $data->needle,
-            'collection_count' => $data->collectionCount,
             'is_active' => $data->isActive,
         ]);
     }
@@ -119,10 +112,6 @@ final class TestItemAttributes
                 'normal_delivery_hours' => $data->normalDeliveryHours !== null,
                 'urgent_delivery_hours' => $data->urgentDeliveryHours !== null,
                 'gender' => $data->gender !== null,
-                'container_item_id' => $data->containerItemId !== null,
-                'collect_individually' => $data->collectIndividually,
-                'needle' => $data->needle !== NeedleRequirement::None,
-                'collection_count' => $data->collectionCount !== 1,
             ];
 
             foreach (array_keys(array_filter($examOnly)) as $field) {
@@ -137,24 +126,5 @@ final class TestItemAttributes
         };
 
         return array_filter($errors);
-    }
-
-    /**
-     * @return array<string, string>
-     */
-    private function containerErrors(TestItemData $data): array
-    {
-        if ($data->containerItemId === null || ! $data->kind->isExam()) {
-            return [];
-        }
-
-        $isContainer = TestItem::query()
-            ->whereKey($data->containerItemId)
-            ->where('kind', TestItemKind::Consumable)
-            ->where('consumable_role', ConsumableRole::Container)
-            ->where('is_active', true)
-            ->exists();
-
-        return $isContainer ? [] : ['container_item_id' => 'Pick an active container.'];
     }
 }

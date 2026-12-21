@@ -146,7 +146,7 @@ final class InvoiceWriter
 
     /**
      * @param  list<InvoiceTestTypeHandler>  $handlers
-     * @param  array<string, Data>  $details  test type value => what its handler validated
+     * @param  array<int, Data|null>  $details  what each handler validated, by its position in `$handlers`
      * @param  list<StoredFile>  $written
      *
      * @throws InvoiceNoTaken
@@ -218,7 +218,7 @@ final class InvoiceWriter
             'net_amount' => $line->netAmount,
         ], $totals->lines);
 
-        $billing->items()->createMany($lines);
+        $items = $billing->items()->createMany($lines)->values();
         $billing->referral()->create($draft->referral->toArray());
 
         $policy = $priced->discountPolicy;
@@ -264,14 +264,20 @@ final class InvoiceWriter
             ),
         ]);
 
-        foreach ($handlers as $handler) {
-            $testType = $handler->testType();
+        $issuedLines = array_map(
+            fn (PricedLine $line, int $index): IssuedInvoiceLine => new IssuedInvoiceLine($items[$index]->id, $line->testItemId, $line->quantity),
+            $totals->lines,
+            array_keys($totals->lines),
+        );
+
+        foreach ($handlers as $index => $handler) {
+            $testTypes = $handler->testTypes();
             $testTypeLines = array_values(array_filter(
-                $totals->lines,
-                fn (PricedLine $line): bool => $priced->testTypeOf($line->testItemId) === $testType,
+                $issuedLines,
+                fn (IssuedInvoiceLine $line): bool => in_array($priced->testTypeOf($line->testItemId), $testTypes, true),
             ));
 
-            $handler->issued($actor, $this->issued($billing, $patient, $testTypeLines), $details[$testType->value]);
+            $handler->issued($actor, $this->issued($billing, $patient, $testTypeLines), $details[$index]);
         }
 
         InvoiceIssued::dispatch($billing->id);
@@ -327,7 +333,7 @@ final class InvoiceWriter
         $handlers = [];
 
         foreach ($this->testTypeHandlers as $handler) {
-            if (in_array($handler->testType(), $testTypes, true)) {
+            if (array_intersect(array_map(fn (TestType $testType): string => $testType->value, $handler->testTypes()), array_map(fn (TestType $testType): string => $testType->value, $testTypes)) !== []) {
                 $handlers[] = $handler;
             }
         }
@@ -337,30 +343,22 @@ final class InvoiceWriter
 
     /**
      * `test_type_details` holds the fields of the modules that open a record from the bill; each handler validates
-     * it. A bill whose record-opening items have no module handler (Lab, Imaging) takes none: empty details are
-     * ignored, filled ones refused.
+     * it. A bill whose record-opening items take none (no module handler, as for Imaging, or one that asks for none,
+     * as Lab) ignores empty details and refuses filled ones.
      *
      * @param  list<InvoiceTestTypeHandler>  $handlers
      * @param  array<string, mixed>|null  $details
-     * @return array<string, Data> test type value => validated details
+     * @return array<int, Data|null> validated details (null: the handler takes none), by its position in `$handlers`
      *
      * @throws ValidationException
      */
     private function testTypeDetails(array $handlers, ?array $details): array
     {
-        if ($handlers === []) {
-            if ($details !== null && $details !== []) {
-                throw ValidationException::withMessages(['test_type_details' => 'This bill takes no test type details.']);
-            }
-
-            return [];
-        }
-
         $validated = [];
 
-        foreach ($handlers as $handler) {
+        foreach ($handlers as $index => $handler) {
             try {
-                $validated[$handler->testType()->value] = $handler->validateDetails($details);
+                $validated[$index] = $handler->validateDetails($details);
             } catch (ValidationException $exception) {
                 throw ValidationException::withMessages(collect($exception->errors())
                     ->mapWithKeys(fn (array $messages, string $key): array => ["test_type_details.{$key}" => $messages])
@@ -368,11 +366,15 @@ final class InvoiceWriter
             }
         }
 
+        if (array_filter($validated) === [] && $details !== null && $details !== []) {
+            throw ValidationException::withMessages(['test_type_details' => 'This bill takes no test type details.']);
+        }
+
         return $validated;
     }
 
     /**
-     * @param  list<PricedLine>  $lines
+     * @param  list<IssuedInvoiceLine>  $lines
      */
     private function issued(Billing $billing, PatientMaster $patient, array $lines): IssuedInvoice
     {
@@ -384,7 +386,7 @@ final class InvoiceWriter
             patientNo: $patient->patient_no,
             amount: $billing->amount,
             billedAt: $billing->billed_at->toImmutable(),
-            lines: array_map(fn (PricedLine $line): IssuedInvoiceLine => new IssuedInvoiceLine($line->testItemId, $line->quantity), $lines),
+            lines: $lines,
         );
     }
 }

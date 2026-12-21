@@ -29,10 +29,10 @@ use Modules\Shared\Billing\Models\BillingItem;
 use Modules\Shared\Billing\Queries\ShowInvoice;
 use Modules\Shared\Billing\Services\InvoiceCalculator;
 use Modules\Shared\Billing\Services\InvoiceCancellationGate;
+use Modules\Shared\Billing\Services\InvoiceLinesChangeNotifier;
 use Modules\Shared\Billing\Services\UrgentDeliveryRule;
 use Modules\Shared\Support\Contracts\RecordLock;
 use Modules\Shared\Support\Exceptions\RequestInProgress;
-use Modules\Shared\TestCatalog\Enums\TestType;
 
 /**
  * Post Order Exam Cancel: takes some lines off an issued bill with a reason and reprices it. The Cash In-charge picks
@@ -44,20 +44,22 @@ use Modules\Shared\TestCatalog\Enums\TestType;
  * - The cancel lowers the due first; what was paid past the new payable is refund due (`Billing::refundDueAmount()`),
  *   paid out by Refund Only.
  * - Refused: a cancelled bill (`INVOICE_CANCELLED`), a pending discount, the bill's own or an Exam Add's
- *   (`APPROVAL_PENDING`), a line of a test type with a test taken
- *   (`INVOICE_TEST_TAKEN`, asked through `InvoiceCancellationGate`), leaving no test or service, only needles, tubes or
+ *   (`APPROVAL_PENDING`), a line whose test was taken (`INVOICE_TEST_TAKEN`, asked through
+ *   `InvoiceCancellationGate`: a Lab exam whose tube is collected, any line of a Blood Bank bill), leaving no test or service, only needles, tubes or
  *   the urgent delivery item (`USE_ORDER_CANCEL`), and urgent
  *   lines no longer matching the urgent delivery item (`URGENT_DELIVERY_MISMATCH`: cancel it too). A line not on the
  *   bill or already cancelled is a validation error.
  *
- * Runs under the bill's gateway lock (`billing:{id}:gateway`) and row locks; writes one `items_cancelled` row to the
- * bill's history and one audit entry.
+ * The modules whose records follow the bill's lines (Lab) take the cancelled lines off their records in the same
+ * transaction (`InvoiceLinesChangeNotifier`). Runs under the bill's gateway lock (`billing:{id}:gateway`) and row
+ * locks; writes one `items_cancelled` row to the bill's history and one audit entry.
  */
 final class CancelInvoiceItems
 {
     public function __construct(
         private readonly InvoiceCalculator $calculator,
         private readonly InvoiceCancellationGate $cancellationGate,
+        private readonly InvoiceLinesChangeNotifier $linesChangeNotifier,
         private readonly UrgentDeliveryRule $urgentDeliveryRule,
         private readonly AuditLogger $auditLogger,
         private readonly ShowInvoice $showInvoice,
@@ -115,6 +117,7 @@ final class CancelInvoiceItems
         /** @var Collection<int, BillingItem> $items */
         $items = $billing->items()->orderBy('id')->lockForUpdate()->get()
             ->load(['testItem' => fn ($query) => $query->withTrashed()]);
+        $billing->setRelation('items', $items);
         $cancelled = $this->chosenLines($items, $data->itemIds);
         $this->ensureNoTestTaken($billing, $cancelled);
 
@@ -152,6 +155,7 @@ final class CancelInvoiceItems
         ]);
         $billing->payment_status = $billing->settledPaymentStatus();
         $billing->save();
+        $this->linesChangeNotifier->cancelled($actor, $billing->id, $cancelled);
         // The policy's part: the remaining lines' extra discount (Post Order Discount) is not the policy's.
         $discount?->update(['amount' => $totals->policyDiscountAmount - $remaining->sum('extra_discount_amount')]);
 
@@ -221,21 +225,19 @@ final class CancelInvoiceItems
     }
 
     /**
+     * A chosen line whose test was taken stops the cancel. Needs the bill's `items`.
+     *
      * @param  Collection<int, BillingItem>  $cancelled
      *
      * @throws InvoiceTestTaken
      */
     private function ensureNoTestTaken(Billing $billing, Collection $cancelled): void
     {
-        $testTypes = $cancelled
-            ->map(fn (BillingItem $item): TestType => $item->test_type)
-            ->unique(fn (TestType $testType): string => $testType->value)
-            ->values()
-            ->all();
-        $taken = $this->cancellationGate->takenTestTypes($billing, $testTypes);
+        $taken = $this->cancellationGate->takenItemIds($billing);
+        $first = $cancelled->first(fn (BillingItem $item): bool => in_array($item->id, $taken, true));
 
-        if ($taken !== []) {
-            throw new InvoiceTestTaken($taken[0]);
+        if ($first !== null) {
+            throw new InvoiceTestTaken($first->test_type);
         }
     }
 

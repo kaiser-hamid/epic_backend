@@ -8,19 +8,23 @@ use Modules\Shared\TestCatalog\Actions\CreateTestItem;
 use Modules\Shared\TestCatalog\Actions\UpdateTestItem;
 use Modules\Shared\TestCatalog\Data\ReservedExamCodeOptionsData;
 use Modules\Shared\TestCatalog\Data\TestItemData;
+use Modules\Shared\TestCatalog\Http\Resources\CollectionTimeResource;
 use Modules\Shared\TestCatalog\Http\Resources\ContainerOptionResource;
 use Modules\Shared\TestCatalog\Http\Resources\DepartmentResource;
+use Modules\Shared\TestCatalog\Http\Resources\ReportGroupResource;
 use Modules\Shared\TestCatalog\Http\Resources\ReservedExamCodeOptionResource;
+use Modules\Shared\TestCatalog\Http\Resources\SampleTypeResource;
 use Modules\Shared\TestCatalog\Http\Resources\TestItemRecordResource;
 use Modules\Shared\TestCatalog\Models\TestItem;
 use Modules\Shared\TestCatalog\Queries\ListContainerOptions;
 use Modules\Shared\TestCatalog\Queries\ListDepartmentOptions;
+use Modules\Shared\TestCatalog\Queries\ListExamSettingOptions;
 use Modules\Shared\TestCatalog\Queries\ListReservedExamCodeOptions;
 use Modules\Shared\TestCatalog\Queries\ListTestItems;
 
 /**
  * Diagnostic System > Configuration > Exams: the test catalog's items (`/api/catalog/test-items`), plus the
- * department, container and reserved code options of its form.
+ * department, container, sample type, collection time, report group and reserved code options of its forms.
  */
 final class TestItemCatalogController
 {
@@ -29,6 +33,7 @@ final class TestItemCatalogController
         private readonly ListDepartmentOptions $listDepartmentOptions,
         private readonly ListContainerOptions $listContainerOptions,
         private readonly ListReservedExamCodeOptions $listReservedExamCodeOptions,
+        private readonly ListExamSettingOptions $listExamSettingOptions,
         private readonly CreateTestItem $createTestItem,
         private readonly UpdateTestItem $updateTestItem,
     ) {}
@@ -40,7 +45,7 @@ final class TestItemCatalogController
 
     public function show(TestItem $testItem): TestItemRecordResource
     {
-        return TestItemRecordResource::make($testItem->load(['department', 'container']));
+        return TestItemRecordResource::make($testItem->load('department'));
     }
 
     public function store(Request $request, TestItemData $data): TestItemRecordResource
@@ -61,6 +66,21 @@ final class TestItemCatalogController
     public function containerOptions(): AnonymousResourceCollection
     {
         return ContainerOptionResource::collection($this->listContainerOptions->get());
+    }
+
+    public function sampleTypeOptions(): AnonymousResourceCollection
+    {
+        return SampleTypeResource::collection($this->listExamSettingOptions->sampleTypes());
+    }
+
+    public function collectionTimeOptions(): AnonymousResourceCollection
+    {
+        return CollectionTimeResource::collection($this->listExamSettingOptions->collectionTimes());
+    }
+
+    public function reportGroupOptions(): AnonymousResourceCollection
+    {
+        return ReportGroupResource::collection($this->listExamSettingOptions->reportGroups());
     }
 
     public function reservedCodeOptions(ReservedExamCodeOptionsData $data): AnonymousResourceCollection

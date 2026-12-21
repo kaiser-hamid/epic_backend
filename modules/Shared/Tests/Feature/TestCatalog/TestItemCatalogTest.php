@@ -8,7 +8,6 @@ use Modules\Shared\Branch\Models\Branch;
 use Modules\Shared\Rbac\Enums\SharedPermission;
 use Modules\Shared\TestCatalog\Database\Factories\DepartmentFactory;
 use Modules\Shared\TestCatalog\Enums\ConsumableRole;
-use Modules\Shared\TestCatalog\Enums\NeedleRequirement;
 use Modules\Shared\TestCatalog\Models\Department;
 use Modules\Shared\TestCatalog\Models\ReservedExamNumber;
 use Modules\Shared\TestCatalog\Models\TestItem;
@@ -51,13 +50,10 @@ function examPayload(mixed $test, array $overrides = []): array
     ];
 }
 
-it('adds an exam with a generated code and its collection settings under the department, and audits it', function () {
-    $edta = TestItem::factory()->consumable(ConsumableRole::Container)->create(['code' => 'CNT02', 'name' => 'EDTA Tube']);
-
+it('adds an exam with a generated code under the department, and audits it', function () {
     testItemCatalog($this, 'POST', payload: examPayload($this, [
         'short_name' => 'CBC', 'old_rate' => 45000, 'discount_group' => 'pathology_regular',
         'discount_rate_bp' => 1000, 'normal_delivery_hours' => 6, 'urgent_delivery_hours' => 2, 'gender' => 'female',
-        'container_item_id' => $edta->id, 'collect_individually' => true, 'needle' => 'separate', 'collection_count' => 2,
     ]))
         ->assertCreated()
         ->assertJsonPath('data.code', 'HM001')
@@ -66,24 +62,19 @@ it('adds an exam with a generated code and its collection settings under the dep
         ->assertJsonPath('data.test_type', 'lab')
         ->assertJsonPath('data.opens_record', true)
         ->assertJsonPath('data.rate', 50000)
-        ->assertJsonPath('data.discount_rate_bp', 1000)
-        ->assertJsonPath('data.container', ['id' => $edta->id, 'code' => 'CNT02', 'name' => 'EDTA Tube'])
-        ->assertJsonPath('data.needle', 'separate')
-        ->assertJsonPath('data.collection_count', 2);
+        ->assertJsonPath('data.discount_rate_bp', 1000);
 
-    $item = TestItem::where('code', 'HM001')->sole();
-    expect($item->department_name)->toBe('Haematology')
-        ->and($item->needle)->toBe(NeedleRequirement::Separate)
+    expect(TestItem::where('code', 'HM001')->sole()->department_name)->toBe('Haematology')
         ->and(AuditLog::where('action', AuditAction::TestItemCreated)->sole()->new_values)
-        ->toMatchArray(['code' => 'HM001', 'rate' => 50000, 'container_item_id' => $edta->id]);
+        ->toMatchArray(['code' => 'HM001', 'rate' => 50000, 'short_name' => 'CBC']);
 });
 
 it('refuses settings that do not belong to the item\'s kind', function () {
     testItemCatalog($this, 'POST', payload: examPayload($this, [
-        'kind' => 'service', 'normal_delivery_hours' => 6, 'needle' => 'shared',
+        'kind' => 'service', 'normal_delivery_hours' => 6, 'gender' => 'male',
     ]))->assertUnprocessable()->assertJson(['code' => 'VALIDATION_FAILED'])->assertJsonValidationErrors([
         'normal_delivery_hours' => 'Only exams have this setting.',
-        'needle' => 'Only exams have this setting.',
+        'gender' => 'Only exams have this setting.',
     ]);
 
     testItemCatalog($this, 'POST', payload: examPayload($this, ['kind' => 'urgent_delivery', 'urgent_min_lines' => 1]))
@@ -92,16 +83,6 @@ it('refuses settings that do not belong to the item\'s kind', function () {
         ->assertJsonValidationErrors(['kind' => 'Consumables are managed under Configuration > Consumables.']);
 
     expect($this->department->testItems()->exists())->toBeFalse();
-});
-
-it('takes only an active container as an exam\'s tube', function () {
-    $needle = TestItem::factory()->consumable(ConsumableRole::Needle)->create();
-    $oldTube = TestItem::factory()->consumable(ConsumableRole::Container)->create(['is_active' => false]);
-
-    foreach ([$needle, $oldTube] as $notAContainer) {
-        testItemCatalog($this, 'POST', payload: examPayload($this, ['container_item_id' => $notAContainer->id]))
-            ->assertJsonValidationErrors(['container_item_id' => 'Pick an active container.']);
-    }
 });
 
 it('generates the department\'s next code, skipping reserved numbers and codes already taken', function () {

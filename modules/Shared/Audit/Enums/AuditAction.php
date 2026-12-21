@@ -61,6 +61,14 @@ enum AuditAction: string
     case DiscountPolicyUpdated = 'discount_policy.updated';
     case TestItemCreated = 'test_item.created';
     case TestItemUpdated = 'test_item.updated';
+    /** Diagnostic System > Configuration > Exams > Additional Settings: an exam's sample, report or collection setup. */
+    case TestItemSettingsUpdated = 'test_item.settings_updated';
+    case SampleTypeCreated = 'sample_type.created';
+    case SampleTypeUpdated = 'sample_type.updated';
+    case CollectionTimeCreated = 'collection_time.created';
+    case CollectionTimeUpdated = 'collection_time.updated';
+    case ReportGroupCreated = 'report_group.created';
+    case ReportGroupUpdated = 'report_group.updated';
     case DepartmentCreated = 'department.created';
     case DepartmentUpdated = 'department.updated';
 }

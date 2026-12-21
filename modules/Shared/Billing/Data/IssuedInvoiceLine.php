@@ -8,6 +8,7 @@ namespace Modules\Shared\Billing\Data;
 final readonly class IssuedInvoiceLine
 {
     public function __construct(
+        public int $billingItemId,
         public int $testItemId,
         public int $quantity,
     ) {}

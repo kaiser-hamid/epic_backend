@@ -18,6 +18,7 @@ parameters:
     databaseMigrationsPath:
         - database/migrations
         - modules/BloodBank/Database/Migrations
+        - modules/Lab/Database/Migrations
         - modules/Shared/Audit/Database/Migrations
         - modules/Shared/Auth/Database/Migrations
         - modules/Shared/Billing/Database/Migrations

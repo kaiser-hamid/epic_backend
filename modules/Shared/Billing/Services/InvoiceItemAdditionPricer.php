@@ -3,6 +3,7 @@
 namespace Modules\Shared\Billing\Services;
 
 use Illuminate\Validation\ValidationException;
+use Modules\Shared\Billing\Contracts\InvoiceLinesChangeHandler;
 use Modules\Shared\Billing\Contracts\InvoiceTestTypeHandler;
 use Modules\Shared\Billing\Data\BillLineInput;
 use Modules\Shared\Billing\Data\DiscountRates;
@@ -186,6 +187,9 @@ final class InvoiceItemAdditionPricer
     }
 
     /**
+     * The test types whose record is opened only with a new bill (Blood Bank); a handler whose record follows the bill's
+     * lines (`InvoiceLinesChangeHandler`, Lab) takes added lines too.
+     *
      * @return list<TestType>
      */
     private function recordTestTypes(): array
@@ -193,7 +197,9 @@ final class InvoiceItemAdditionPricer
         $testTypes = [];
 
         foreach ($this->testTypeHandlers as $handler) {
-            $testTypes[] = $handler->testType();
+            if (! $handler instanceof InvoiceLinesChangeHandler) {
+                $testTypes = [...$testTypes, ...$handler->testTypes()];
+            }
         }
 
         return $testTypes;

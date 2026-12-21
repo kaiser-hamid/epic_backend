@@ -6,8 +6,12 @@ use Illuminate\Database\Eloquent\Factories\Factory;
 use Modules\Shared\TestCatalog\Enums\ConsumableRole;
 use Modules\Shared\TestCatalog\Enums\DiscountGroup;
 use Modules\Shared\TestCatalog\Enums\NeedleRequirement;
+use Modules\Shared\TestCatalog\Enums\ReportType;
 use Modules\Shared\TestCatalog\Enums\TestItemKind;
+use Modules\Shared\TestCatalog\Models\CollectionTime;
 use Modules\Shared\TestCatalog\Models\Department;
+use Modules\Shared\TestCatalog\Models\ReportGroup;
+use Modules\Shared\TestCatalog\Models\SampleType;
 use Modules\Shared\TestCatalog\Models\TestItem;
 
 /**
@@ -110,21 +114,51 @@ final class TestItemFactory extends Factory
     }
 
     /**
-     * How the exam's sample is collected: its container (shared on a bill by the same department's exams with the
-     * same container, unless `$individually`), its needle and how many times it is drawn.
+     * How the exam's sample is collected: its container (shared on a bill by the exams with the same collection time,
+     * department, container and sample type, unless `$individually`), its needle, when it is drawn (null = the first
+     * draw) and its sample type.
      */
     public function collection(
         ?TestItem $container,
         NeedleRequirement $needle = NeedleRequirement::Shared,
         bool $individually = false,
-        int $count = 1,
+        ?CollectionTime $at = null,
+        ?SampleType $sampleType = null,
     ): self {
         return $this->state([
             'container_item_id' => $container?->id,
             'needle' => $needle,
             'collect_individually' => $individually,
-            'collection_count' => $count,
+            'collection_time_id' => $at?->id,
+            'sample_type_id' => $sampleType?->id,
         ]);
+    }
+
+    /**
+     * A panel (GTT) collected as these exams, in order: each [exam, collection time (null = the first draw), own tube].
+     *
+     * @param  list<array{0: TestItem, 1?: CollectionTime|null, 2?: bool}>  $collections
+     */
+    public function panel(array $collections): self
+    {
+        return $this->afterCreating(function (TestItem $panel) use ($collections): void {
+            foreach ($collections as $index => $collection) {
+                $panel->collections()->create([
+                    'part_item_id' => $collection[0]->id,
+                    'collection_time_id' => ($collection[1] ?? null)?->id,
+                    'own_tube' => $collection[2] ?? false,
+                    'position' => $index + 1,
+                ]);
+            }
+        });
+    }
+
+    /**
+     * Prints on the report page it shares with the bill's other exams of `$group`.
+     */
+    public function reportGroup(ReportGroup $group): self
+    {
+        return $this->state(['report_type' => ReportType::Group, 'report_group_id' => $group->id]);
     }
 
     public function discountGroup(?DiscountGroup $discountGroup): self

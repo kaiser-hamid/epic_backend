@@ -13,8 +13,8 @@ use Modules\Shared\TestCatalog\Enums\TestType;
 
 /**
  * A bill. `test_types` lists the distinct test types of its active lines (a bill may mix them; sent with `items`).
- * `taken_test_types` (single bill, active only, else null) are those with a test already taken: Cancel and Exam
- * Cancel of their lines are refused. `items` include lines Exam Cancel took off (`status` `cancelled`), totals don't.
+ * `taken_test_types` (single bill, active only, else null) are those with a test already taken, so Cancel is refused;
+ * `taken_item_ids` (the same) are the lines whose test was taken, which Exam Cancel refuses. `items` include lines Exam Cancel took off (`status` `cancelled`), totals don't.
  * Money is integer paisa: `subtotal_amount` − `discount_amount` = `amount` (payable, floored to 10 taka; the
  * cut-off is part of the line discounts). Each item says whether it is ready after the bill's `delivery_at`.
  * `patient_type` with its field (`hn_card_no`, null when the type does not use it). `health_package` (`id`, `name` as
@@ -60,6 +60,7 @@ final class InvoiceResource extends JsonResource
                 fn (TestType $testType): string => $testType->value,
                 $this->takenTestTypes(),
             ),
+            'taken_item_ids' => $this->takenItemIds(),
             'cancellation' => $this->cancelled_at === null ? null : [
                 'cancelled_at' => $this->cancelled_at->toIso8601String(),
                 'reason' => $this->cancellation_reason,

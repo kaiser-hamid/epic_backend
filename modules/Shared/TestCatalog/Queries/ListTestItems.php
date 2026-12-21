@@ -23,7 +23,7 @@ final class ListTestItems
      */
     public function get(Request $request): LengthAwarePaginator
     {
-        return QueryBuilder::for(TestItem::query()->whereNotIn('kind', [TestItemKind::UrgentDelivery, TestItemKind::Consumable])->with(['department', 'container']), $request)
+        return QueryBuilder::for(TestItem::query()->whereNotIn('kind', [TestItemKind::UrgentDelivery, TestItemKind::Consumable])->with('department'), $request)
             ->allowedFilters(
                 AllowedFilter::callback('search', fn (Builder $query, string $search) => $query->where(fn (Builder $query) => $query
                     ->whereLike('code', "%{$search}%")

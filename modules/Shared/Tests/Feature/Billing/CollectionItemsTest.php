@@ -8,7 +8,9 @@ use Modules\Shared\Branch\Models\Branch;
 use Modules\Shared\Rbac\Enums\SharedPermission;
 use Modules\Shared\TestCatalog\Enums\ConsumableRole;
 use Modules\Shared\TestCatalog\Enums\NeedleRequirement;
+use Modules\Shared\TestCatalog\Models\CollectionTime;
 use Modules\Shared\TestCatalog\Models\Department;
+use Modules\Shared\TestCatalog\Models\SampleType;
 use Modules\Shared\TestCatalog\Models\TestItem;
 use Tests\TestCase;
 
@@ -90,14 +92,50 @@ it('gives one shared needle and one container per department and tube type', fun
         ->and($response->json('data.0.kind'))->toBe('consumable');
 });
 
-it('gives a separate test its own needle and each extra draw of a timed test its own needle and container', function () {
+it('takes a needle per collection time and gives each sample collection of a panel its own tube', function () {
+    $twoHours = CollectionTime::factory()->create();
+    $blood = SampleType::factory()->create();
+    $urine = SampleType::factory()->create();
+    $fluoride = TestItem::factory()->consumable(ConsumableRole::Container)->create(['code' => 'CNT03']);
+    $urineVial = TestItem::factory()->consumable(ConsumableRole::Container)->create(['code' => 'CNT07']);
+    $hormone = Department::factory()->create();
+    $exam = fn (Department $department, TestItem $container, SampleType $sample, NeedleRequirement $needle = NeedleRequirement::Shared) => TestItem::factory()
+        ->collection($container, $needle, sampleType: $sample)
+        ->create(['department_id' => $department->id]);
+    $glucose = $exam($this->biochemistry, $fluoride, $blood);
+    $urineSugar = $exam($this->biochemistry, $urineVial, $urine, NeedleRequirement::None);
+    $gtt = TestItem::factory()->collection(null)->panel([
+        [$glucose, null, true], [$urineSugar, null, true], [$glucose, $twoHours, true], [$urineSugar, $twoHours, true],
+    ])->create(['department_id' => $this->biochemistry->id]);
+    $tsh = $exam($hormone, $this->redTube, $blood);
+    $lipid = $exam($this->biochemistry, $this->redTube, $blood);
+    $alt = $exam($this->biochemistry, $this->redTube, $blood);
+
+    $response = addVacuette($this, ['items' => billLines([$tsh, $lipid, $alt, $gtt])])->assertOk();
+
+    expect(vacuette($response))->toBe(['NDL01' => 2, 'CNT01' => 2, 'CNT03' => 2, 'CNT07' => 2]);
+});
+
+it('shares the later draw\'s needle between timed exams and gives a separate test its own', function () {
+    $twoHours = CollectionTime::factory()->create();
+    $afterGlucose = TestItem::factory()->collection($this->redTube, at: $twoHours)->create(['department_id' => $this->biochemistry->id]);
+    $afterBreakfast = TestItem::factory()->collection($this->edta, at: $twoHours)->create(['department_id' => $this->haematology->id]);
     $special = TestItem::factory()->collection($this->edta, NeedleRequirement::Separate)->create(['department_id' => $this->haematology->id]);
-    $ogtt = TestItem::factory()->collection($this->redTube, NeedleRequirement::Shared, individually: true, count: 2)
+
+    $response = addVacuette($this, ['items' => billLines([$afterGlucose, $afterBreakfast, $special])])->assertOk();
+
+    expect(vacuette($response))->toBe(['NDL01' => 2, 'CNT01' => 1, 'CNT02' => 2]);
+});
+
+it('never shares a container between different sample types', function () {
+    $sterile = TestItem::factory()->consumable(ConsumableRole::Container)->create(['code' => 'CNT05']);
+    [$urine, $sputum] = SampleType::factory()->count(2)->create();
+    $culture = fn (SampleType $sample) => TestItem::factory()->collection($sterile, NeedleRequirement::None, sampleType: $sample)
         ->create(['department_id' => $this->biochemistry->id]);
 
-    $response = addVacuette($this, ['items' => billLines([$special, $ogtt])])->assertOk();
+    $response = addVacuette($this, ['items' => billLines([$culture($urine), $culture($sputum), $culture($urine)])])->assertOk();
 
-    expect(vacuette($response))->toBe(['NDL01' => 3, 'CNT02' => 1, 'CNT01' => 2]);
+    expect(vacuette($response))->toBe(['CNT05' => 2]);
 });
 
 it('gives the butterfly needle to a patient under 1 year', function (array $patient, string $needleCode) {

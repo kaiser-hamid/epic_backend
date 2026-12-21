@@ -52,36 +52,41 @@ function consumablePayload(array $overrides = []): array
 
 it('adds a consumable under Service Charges with its type\'s next code, never discounted, and audits it', function () {
     ReservedExamNumber::create(['number' => '002']);
-    TestItem::factory()->consumable(ConsumableRole::Container)->create(['code' => 'CNT003'])->delete();
+    TestItem::factory()->consumable(ConsumableRole::Container)->create(['code' => 'C0003'])->delete();
+    TestItem::factory()->consumable(ConsumableRole::Needle)->create(['code' => 'NDL001', 'is_active' => false]);
     $code = fn (array $overrides = []) => consumableCatalog($this, 'POST', payload: consumablePayload($overrides))->assertCreated()->json('data.code');
+    $needle = ['consumable_role' => 'child_needle', 'name' => 'Butterfly Needle'];
 
-    expect([$code(), $code(), $code(['consumable_role' => 'child_needle', 'name' => 'Butterfly Needle'])])
-        ->toBe(['CNT001', 'CNT004', 'NDL001']);
+    expect([$code(), $code(), $code(), $code($needle)])->toBe(['C0001', 'C0002', 'C0004', 'NDL003']);
 
-    expect(TestItem::where('code', 'CNT001')->sole())
+    expect(TestItem::where('code', 'C0001')->sole())
         ->kind->toBe(TestItemKind::Consumable)
         ->consumable_role->toBe(ConsumableRole::Container)
         ->department_id->toBe($this->serviceCharges->id)
         ->discount_not_allowed->toBeTrue()
         ->discount_rate_bp->toBe(0)
-        ->and(AuditLog::where('action', AuditAction::TestItemCreated)->count())->toBe(3);
+        ->and(AuditLog::where('action', AuditAction::TestItemCreated)->count())->toBe(4);
 });
 
-it('takes and offers only the free reserved codes of the consumable\'s type', function () {
+it('takes and offers only the free reserved codes of a needle\'s type, and none for a container', function () {
     foreach (['100', '111'] as $number) {
         ReservedExamNumber::create(['number' => $number]);
     }
+    $needle = fn (array $overrides) => consumablePayload(['consumable_role' => 'child_needle', 'name' => 'Butterfly Needle', 'is_active' => false, ...$overrides]);
 
-    consumableCatalog($this, 'POST', payload: consumablePayload(['code' => 'cnt100']))->assertCreated()->assertJsonPath('data.code', 'CNT100');
+    consumableCatalog($this, 'POST', payload: $needle(['code' => 'ndl100']))->assertCreated()->assertJsonPath('data.code', 'NDL100');
 
-    foreach (['CNT100', 'CNT005', 'NDL111'] as $notFree) {
-        consumableCatalog($this, 'POST', payload: consumablePayload(['code' => $notFree]))
-            ->assertJsonValidationErrors(['code' => 'Pick a free reserved code starting with CNT.']);
+    foreach (['NDL100', 'NDL005', 'CNT111'] as $notFree) {
+        consumableCatalog($this, 'POST', payload: $needle(['code' => $notFree]))
+            ->assertJsonValidationErrors(['code' => 'Pick a free reserved code starting with NDL.']);
     }
 
+    consumableCatalog($this, 'POST', payload: consumablePayload(['code' => 'C0100']))
+        ->assertJsonValidationErrors(['code' => 'A container code is generated; leave it empty.']);
+
     $options = fn (string $query) => consumableCatalog($this, 'GET', "/reserved-code-options?{$query}")->assertOk()->json('data.*.code');
-    expect($options('consumable_role=container'))->toBe(['CNT111'])
-        ->and($options('consumable_role=needle'))->toBe(['NDL100', 'NDL111'])
+    expect($options('consumable_role=container'))->toBe([])
+        ->and($options('consumable_role=needle'))->toBe(['NDL111'])
         ->and($options('consumable_role=needle&search=11'))->toBe(['NDL111']);
 });
 
