@@ -30,11 +30,7 @@ final class ListReservedExamCodeOptions
      */
     public function forConsumable(ConsumableReservedCodeOptionsData $data): array
     {
-        if ($data->consumableRole->hasMasterCode()) {
-            return [];
-        }
-
-        return $this->matching($this->examCode->freeReservedCodes($data->consumableRole->codePrefix()), $data->search);
+        return $this->matching($this->examCode->freeReservedCodes($data->consumableType->codePrefix()), $data->search);
     }
 
     /**

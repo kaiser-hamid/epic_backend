@@ -22,16 +22,19 @@ use Illuminate\Support\Facades\Schema;
  *   no upper limit). Only urgent delivery items have them.
  * - `old_rate`: the previous rate in paisa, for reference only; never priced. `vat_rate_bp`: VAT in basis points,
  *   stored only; bills don't apply VAT yet.
- * - Collection, exams only (Additional Settings; they decide the needles and tubes a bill adds and the tubes Lab
- *   labels, see `CollectionPlanner`): `container_item_id` the tube/container item (a `consumable` with role
- *   `container`; null = none); `sample_type_id` the specimen; `collection_time_id` a later draw (null = the first
- *   draw). Exams of a bill share a tube when collection time, department, container and sample type match, unless
- *   `collect_individually`; `needle` (`NeedleRequirement`: none, one shared per collection time, or separate). An
- *   exam with sample collections (`sh_test_item_collections`, a panel such as GTT) is collected as those instead.
+ * - Collection, exams only (Additional Settings; they decide the needles and tubes a bill adds and the samples Lab
+ *   labels, see `CollectionPlanner`): its tubes and needles are its service items (`sh_test_item_service_items`);
+ *   `sample_type_id` the specimen; `collect_individually` (legacy Collect Vacutainer Individually) gives it its own
+ *   tube instead of sharing one with the bill's exams of the same sequence, department, tube and sample type;
+ *   `collect_needle_individually` its own needle instead of the one shared per sequence; `collection_times` (legacy
+ *   Number of Collection Time, 1 to 9) how many times it is drawn, the highest sequence (SCN) its sample collections
+ *   may use. An exam with sample collections (`sh_test_item_collections`: a panel such as GTT, or an exam drawn
+ *   later that lists itself with its sequence) is collected as those instead. `min_collection_volume` and
+ *   `collection_instructions` are shown to the phlebotomist.
  * - Report, exams only: `report_type` (`ReportType`: own page, a group's shared page, or none) and `report_group_id`
  *   (set exactly for `group`, check constraint).
- * - `consumable_role` (`ConsumableRole`), consumables only: container, needle or child needle. At most one active
- *   item per needle role.
+ * - `consumable_type` (`ConsumableType`), consumables only: tube or needle; `is_child` marks the child (butterfly)
+ *   needle, used for patients under 1 year. Several needles may be active; each exam lists its own.
  * - `code`: the department's numbering code + three digits (`BC001`), generated unless a reserved number
  *   (`sh_reserve_exam_codes`) is picked. Items added by seeders and migrations may keep older codes (`BB-ADDL-DONOR`).
  * - `idempotency_key`: the Add exam form that created the item; a resubmitted form finds it instead of adding another.
@@ -59,14 +62,16 @@ return new class extends Migration
             $table->string('gender')->nullable();
             $table->unsignedSmallInteger('urgent_min_lines')->nullable();
             $table->unsignedSmallInteger('urgent_max_lines')->nullable();
-            $table->foreignId('container_item_id')->nullable()->constrained('sh_test_items');
             $table->foreignId('sample_type_id')->nullable()->constrained('sh_sample_types');
-            $table->foreignId('collection_time_id')->nullable()->constrained('sh_collection_times');
             $table->boolean('collect_individually')->default(false);
-            $table->string('needle')->default('none');
+            $table->boolean('collect_needle_individually')->default(false);
+            $table->unsignedSmallInteger('collection_times')->default(1);
+            $table->string('min_collection_volume', 50)->nullable();
+            $table->text('collection_instructions')->nullable();
             $table->string('report_type')->default('single');
             $table->foreignId('report_group_id')->nullable()->constrained('sh_report_groups');
-            $table->string('consumable_role')->nullable();
+            $table->string('consumable_type')->nullable();
+            $table->boolean('is_child')->default(false);
             $table->boolean('is_active')->default(true);
             $table->uuid('idempotency_key')->nullable()->unique();
             $table->timestampsTz();
@@ -84,8 +89,8 @@ return new class extends Migration
             SQL);
 
         DB::statement(<<<'SQL'
-            create unique index sh_test_items_needle_role_unique on sh_test_items (consumable_role)
-            where consumable_role in ('needle', 'child_needle') and is_active and deleted_at is null
+            alter table sh_test_items add constraint sh_test_items_collection_times_check
+            check (collection_times between 1 and 9)
             SQL);
     }
 

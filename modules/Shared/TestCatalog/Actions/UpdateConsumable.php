@@ -12,8 +12,8 @@ use Modules\Shared\TestCatalog\Models\TestItem;
 use Modules\Shared\TestCatalog\Services\ConsumableAttributes;
 
 /**
- * Edits a consumable's name, rate and status (a deactivated one is no longer added to bills, or offered as an exam's
- * container). Its code and role never change. Saved bills keep the rate they were billed with.
+ * Edits a consumable's name, child flag (needles), rate and status (a deactivated one is no longer added to bills, or
+ * offered as an exam's tube). Its code and type never change. Saved bills keep the rate they were billed with.
  */
 final class UpdateConsumable
 {

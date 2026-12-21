@@ -4,26 +4,27 @@ namespace Modules\Shared\TestCatalog\Database\Seeders;
 
 use Illuminate\Database\Eloquent\Factories\Sequence;
 use Illuminate\Database\Seeder;
-use Modules\Shared\TestCatalog\Enums\ConsumableRole;
+use Modules\Shared\TestCatalog\Enums\ConsumableType;
 use Modules\Shared\TestCatalog\Enums\DiscountGroup;
-use Modules\Shared\TestCatalog\Enums\NeedleRequirement;
 use Modules\Shared\TestCatalog\Enums\ReportType;
 use Modules\Shared\TestCatalog\Enums\TestItemKind;
-use Modules\Shared\TestCatalog\Models\CollectionTime;
 use Modules\Shared\TestCatalog\Models\Department;
 use Modules\Shared\TestCatalog\Models\ReportGroup;
 use Modules\Shared\TestCatalog\Models\SampleType;
 use Modules\Shared\TestCatalog\Models\TestItem;
+use Modules\Shared\TestCatalog\Models\TestItemServiceItem;
 use Modules\Shared\TestCatalog\Services\ExamCode;
 use RuntimeException;
 
 /**
  * 485 demo Lab and Imaging test items with realistic names and rates, coded per department by `ExamCode` (`HM001`,
  * `XR012`, skipping the reserved numbers), about 1 in 30 inactive, each discounted under its department's group
- * (Pathology Regular unless listed) and delivered in its department's demo hours, with a demo container, needle,
- * sample type and report group per department (and per exam for the exceptions). The OGTT is a panel collected as
- * fasting blood sugar and urine sugar, at the first draw and 2 hours after glucose, each in its own tube. Blood Bank
- * items are the real price list in `BloodBankTestItemSeeder`. Needs `DepartmentSeeder`, `ReservedExamNumberSeeder`,
+ * (Pathology Regular unless listed) and delivered in its department's demo hours, with a demo sample type, report
+ * group and service items per department (and per exam for the exceptions): its tube, and the adult and child needles
+ * when it is drawn with one. Histopathology and cytology exams list no tube: the patient brings the sample. The OGTT
+ * is a group of exams collected as fasting blood sugar and urine sugar, at sequences 1 and 2 (2 hours after glucose),
+ * each in its own tube; Blood Sugar 2 Hours ABF is drawn at sequence 2. Blood Bank items are the real price list in
+ * `BloodBankTestItemSeeder`. Needs `DepartmentSeeder`, `ReservedExamNumberSeeder`,
  * `CollectionItemSeeder` and `ExamSetupMasterSeeder`. Skipped when Haematology already has items (fixed items added by
  * migrations, such as `BB-ADDL-DONOR`, do not count).
  */
@@ -81,43 +82,64 @@ final class TestItemSeeder extends Seeder
     ];
 
     /**
-     * Demo collection per department until the real catalog sets each exam's own: [container name, needle].
-     * Departments not listed (imaging, histopathology, cytology) take no container and no needle.
+     * Demo collection per department until the real catalog sets each exam's own: [tube name, drawn with a needle,
+     * own needle]. Departments not listed (imaging, histopathology, cytology) take no tube and no needle.
      *
-     * @var array<string, array{0: string, 1: NeedleRequirement}>
+     * @var array<string, array{0: string, 1: bool, 2: bool}>
      */
     private const array DEPARTMENT_COLLECTION = [
-        'HAEM' => [CollectionItemSeeder::EDTA_TUBE, NeedleRequirement::Shared],
-        'BIOC' => [CollectionItemSeeder::RED_TUBE, NeedleRequirement::Shared],
-        'HORM' => [CollectionItemSeeder::RED_TUBE, NeedleRequirement::Shared],
-        'IMMU' => [CollectionItemSeeder::RED_TUBE, NeedleRequirement::Shared],
-        'SERO' => [CollectionItemSeeder::RED_TUBE, NeedleRequirement::Shared],
-        'MOLB' => [CollectionItemSeeder::EDTA_TUBE, NeedleRequirement::Separate],
-        'CLIN' => [CollectionItemSeeder::STERILE_CONTAINER, NeedleRequirement::None],
-        'MICR' => [CollectionItemSeeder::STERILE_CONTAINER, NeedleRequirement::None],
+        'HAEM' => [CollectionItemSeeder::EDTA_TUBE, true, false],
+        'BIOC' => [CollectionItemSeeder::RED_TUBE, true, false],
+        'HORM' => [CollectionItemSeeder::RED_TUBE, true, false],
+        'IMMU' => [CollectionItemSeeder::RED_TUBE, true, false],
+        'SERO' => [CollectionItemSeeder::RED_TUBE, true, false],
+        'MOLB' => [CollectionItemSeeder::EDTA_TUBE, true, true],
+        'CLIN' => [CollectionItemSeeder::STERILE_CONTAINER, false, false],
+        'MICR' => [CollectionItemSeeder::STERILE_CONTAINER, false, false],
     ];
 
     /**
-     * Demo exams collected unlike their department: [container name, needle, collected individually, collection time
-     * name (null = the first draw)].
+     * Demo exams collected unlike their department: [tube name, drawn with a needle, own needle, own tube].
      *
-     * @var array<string, array{0: string, 1: NeedleRequirement, 2: bool, 3: string|null}>
+     * @var array<string, array{0: string, 1: bool, 2: bool, 3: bool}>
      */
     private const array EXAM_COLLECTION = [
-        'Prothrombin Time (PT)' => [CollectionItemSeeder::CITRATE_TUBE, NeedleRequirement::Shared, false, null],
-        'APTT' => [CollectionItemSeeder::CITRATE_TUBE, NeedleRequirement::Shared, false, null],
-        'INR' => [CollectionItemSeeder::CITRATE_TUBE, NeedleRequirement::Shared, false, null],
-        'D-Dimer' => [CollectionItemSeeder::CITRATE_TUBE, NeedleRequirement::Shared, false, null],
-        'Fibrinogen' => [CollectionItemSeeder::CITRATE_TUBE, NeedleRequirement::Shared, false, null],
-        'Fasting Blood Sugar' => [CollectionItemSeeder::FLUORIDE_TUBE, NeedleRequirement::Shared, false, null],
-        'Random Blood Sugar' => [CollectionItemSeeder::FLUORIDE_TUBE, NeedleRequirement::Shared, false, null],
-        'Blood Sugar 2 Hours ABF' => [CollectionItemSeeder::FLUORIDE_TUBE, NeedleRequirement::Shared, false, ExamSetupMasterSeeder::TWO_HOURS_BREAKFAST],
-        'Oral Glucose Tolerance Test (OGTT)' => [CollectionItemSeeder::FLUORIDE_TUBE, NeedleRequirement::Shared, true, null],
-        'HbA1c' => [CollectionItemSeeder::EDTA_TUBE, NeedleRequirement::Shared, false, null],
-        'Urine Sugar' => [CollectionItemSeeder::URINE_CONTAINER, NeedleRequirement::None, false, null],
-        'Arterial Blood Gas (ABG)' => [CollectionItemSeeder::HEPARIN_TUBE, NeedleRequirement::Separate, true, null],
-        'Blood Culture (Automated)' => [CollectionItemSeeder::STERILE_CONTAINER, NeedleRequirement::Separate, true, null],
-        'Culture & Sensitivity of Blood' => [CollectionItemSeeder::STERILE_CONTAINER, NeedleRequirement::Separate, true, null],
+        'Prothrombin Time (PT)' => [CollectionItemSeeder::CITRATE_TUBE, true, false, false],
+        'APTT' => [CollectionItemSeeder::CITRATE_TUBE, true, false, false],
+        'INR' => [CollectionItemSeeder::CITRATE_TUBE, true, false, false],
+        'D-Dimer' => [CollectionItemSeeder::CITRATE_TUBE, true, false, false],
+        'Fibrinogen' => [CollectionItemSeeder::CITRATE_TUBE, true, false, false],
+        'Fasting Blood Sugar' => [CollectionItemSeeder::FLUORIDE_TUBE, true, false, false],
+        'Random Blood Sugar' => [CollectionItemSeeder::FLUORIDE_TUBE, true, false, false],
+        'Blood Sugar 2 Hours ABF' => [CollectionItemSeeder::FLUORIDE_TUBE, true, false, false],
+        'Oral Glucose Tolerance Test (OGTT)' => [CollectionItemSeeder::FLUORIDE_TUBE, true, false, true],
+        'HbA1c' => [CollectionItemSeeder::EDTA_TUBE, true, false, false],
+        'Urine Sugar' => [CollectionItemSeeder::URINE_CONTAINER, false, false, false],
+        'Arterial Blood Gas (ABG)' => [CollectionItemSeeder::HEPARIN_TUBE, true, true, true],
+        'Blood Culture (Automated)' => [CollectionItemSeeder::STERILE_CONTAINER, true, true, true],
+        'Culture & Sensitivity of Blood' => [CollectionItemSeeder::STERILE_CONTAINER, true, true, true],
+    ];
+
+    /**
+     * What the phlebotomist is shown for some demo exams: [minimum collection volume, sample collection instructions].
+     *
+     * @var array<string, array{0: string|null, 1: string|null}>
+     */
+    private const array EXAM_NOTES = [
+        'Fasting Blood Sugar' => ['2 ml', 'Patient fasting 8 to 10 hours.'],
+        'Blood Sugar 2 Hours ABF' => ['2 ml', 'Draw 2 hours after breakfast.'],
+        'Oral Glucose Tolerance Test (OGTT)' => [null, 'Fasting sample first, then give 75 gm glucose; draw again after 2 hours.'],
+        'Lipid Profile' => ['3 ml', 'Patient fasting 10 to 12 hours.'],
+        'Histopathology (Small Biopsy)' => [null, 'Specimen comes in 10% formalin; stick the LAB No label on its container.'],
+    ];
+
+    /**
+     * Demo exams drawn after the first draw: exam name => sequence (legacy SCN).
+     *
+     * @var array<string, int>
+     */
+    private const array EXAM_SEQUENCES = [
+        'Blood Sugar 2 Hours ABF' => 2,
     ];
 
     /**
@@ -144,15 +166,16 @@ final class TestItemSeeder extends Seeder
     ];
 
     /**
-     * The OGTT's sample collections: [exam name, collection time name (null = the first draw)], each in its own tube.
+     * The OGTT's sample collections: [exam name, sequence (1 = fasting, 2 = 2 hours after glucose)], each in its own
+     * tube.
      *
-     * @var list<array{0: string, 1: string|null}>
+     * @var list<array{0: string, 1: int}>
      */
     private const array OGTT_COLLECTIONS = [
-        ['Fasting Blood Sugar', null],
-        ['Urine Sugar', null],
-        ['Fasting Blood Sugar', ExamSetupMasterSeeder::TWO_HOURS_GLUCOSE],
-        ['Urine Sugar', ExamSetupMasterSeeder::TWO_HOURS_GLUCOSE],
+        ['Fasting Blood Sugar', 1],
+        ['Urine Sugar', 1],
+        ['Fasting Blood Sugar', 2],
+        ['Urine Sugar', 2],
     ];
 
     public function run(ExamCode $examCode): void
@@ -163,16 +186,23 @@ final class TestItemSeeder extends Seeder
 
         $departments = Department::query()->get()->keyBy('code');
         $masters = [
-            'containers' => TestItem::query()
+            'tubes' => TestItem::query()
                 ->where('kind', TestItemKind::Consumable)
-                ->where('consumable_role', ConsumableRole::Container)
+                ->where('consumable_type', ConsumableType::Tube)
                 ->pluck('id', 'name')
                 ->all(),
+            'needles' => TestItem::query()
+                ->where('kind', TestItemKind::Consumable)
+                ->where('consumable_type', ConsumableType::Needle)
+                ->where('is_active', true)
+                ->orderBy('is_child')
+                ->pluck('id')
+                ->all(),
             'sampleTypes' => SampleType::query()->pluck('id', 'name')->all(),
-            'collectionTimes' => CollectionTime::query()->pluck('id', 'name')->all(),
             'reportGroups' => ReportGroup::query()->pluck('id', 'name')->all(),
         ];
         $items = [];
+        $serviceItems = [];
 
         foreach ($this->catalog() as $departmentCode => $tests) {
             $department = $departments->get($departmentCode)
@@ -182,16 +212,18 @@ final class TestItemSeeder extends Seeder
                     break 2;
                 }
 
+                $code = $examCode->next($department);
+                [$collection, $serviceItems[$code]] = $this->collection($departmentCode, $name, $masters);
                 $items[] = [
                     'department_id' => $department->id,
                     'department_name' => $department->name,
-                    'code' => $examCode->next($department),
+                    'code' => $code,
                     'discount_group' => self::DISCOUNT_GROUPS[$departmentCode] ?? DiscountGroup::PathologyRegular,
                     'normal_delivery_hours' => self::DELIVERY_HOURS[$departmentCode][0] ?? null,
                     'urgent_delivery_hours' => self::DELIVERY_HOURS[$departmentCode][1] ?? null,
                     'name' => $name,
                     'rate' => $rateInTaka * 100,
-                    ...$this->collection($departmentCode, $name, $masters),
+                    ...$collection,
                     ...$this->report($departmentCode, $masters['reportGroups']),
                 ];
             }
@@ -209,60 +241,109 @@ final class TestItemSeeder extends Seeder
             ]))
             ->create();
 
-        $this->ogttPanel($masters['collectionTimes']);
+        $this->serviceItems($serviceItems);
+        $this->ogttPanel();
+        $this->laterDraws();
     }
 
     /**
-     * Makes the OGTT a panel of its sample collections, all of them active.
+     * Lists each exam's demo tube and needles as its service items.
      *
-     * @param  array<string, int>  $collectionTimes  name => id
+     * @param  array<string, list<int>>  $serviceItems  exam code => item ids, in order
      */
-    private function ogttPanel(array $collectionTimes): void
+    private function serviceItems(array $serviceItems): void
+    {
+        $exams = TestItem::query()->whereIn('code', array_keys($serviceItems))->pluck('id', 'code');
+        $now = now();
+        $rows = [];
+
+        foreach ($serviceItems as $code => $itemIds) {
+            foreach ($itemIds as $index => $itemId) {
+                $rows[] = [
+                    'test_item_id' => $exams[$code],
+                    'service_item_id' => $itemId,
+                    'is_active' => true,
+                    'position' => $index + 1,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ];
+            }
+        }
+
+        foreach (array_chunk($rows, 500) as $chunk) {
+            TestItemServiceItem::query()->insert($chunk);
+        }
+    }
+
+    /**
+     * Makes the OGTT a group of its sample collections, all of them active, drawn at 2 collection times.
+     */
+    private function ogttPanel(): void
     {
         $names = ['Oral Glucose Tolerance Test (OGTT)', ...array_column(self::OGTT_COLLECTIONS, 0)];
         $exams = TestItem::query()->whereIn('name', $names)->get()->keyBy('name');
         $ogtt = $exams->get($names[0]) ?? throw new RuntimeException('The OGTT is missing from the demo catalog.');
 
-        foreach (self::OGTT_COLLECTIONS as $index => [$name, $collectionTime]) {
+        foreach (self::OGTT_COLLECTIONS as $index => [$name, $sequence]) {
             $part = $exams->get($name) ?? throw new RuntimeException("{$name} is missing from the demo catalog.");
             $ogtt->collections()->create([
                 'part_item_id' => $part->id,
-                'collection_time_id' => $collectionTime === null ? null : $collectionTimes[$collectionTime],
+                'sequence' => $sequence,
                 'own_tube' => true,
                 'position' => $index + 1,
             ]);
         }
 
+        $ogtt->update(['collection_times' => max(array_column(self::OGTT_COLLECTIONS, 1))]);
         TestItem::query()->whereKey($exams->modelKeys())->update(['is_active' => true]);
     }
 
     /**
-     * The exam's demo collection columns.
+     * The exams drawn after the first draw list themselves at their sequence.
+     */
+    private function laterDraws(): void
+    {
+        foreach (self::EXAM_SEQUENCES as $name => $sequence) {
+            $exam = TestItem::query()->where('name', $name)->first()
+                ?? throw new RuntimeException("{$name} is missing from the demo catalog.");
+            $exam->update(['collection_times' => $sequence]);
+            $exam->collections()->create(['part_item_id' => $exam->id, 'sequence' => $sequence, 'position' => 1]);
+        }
+    }
+
+    /**
+     * The exam's demo collection columns, and its service items: its tube, then the adult and child needles when it
+     * is drawn with one.
      *
-     * @param  array{containers: array<string, int>, sampleTypes: array<string, int>, collectionTimes: array<string, int>, reportGroups: array<string, int>}  $masters  name => id each
-     * @return array{container_item_id: int|null, needle: NeedleRequirement, collect_individually: bool, collection_time_id: int|null, sample_type_id: int|null}
+     * @param  array{tubes: array<string, int>, needles: list<int>, sampleTypes: array<string, int>, reportGroups: array<string, int>}  $masters  name => id each; needles adult first
+     * @return array{0: array{collect_individually: bool, collect_needle_individually: bool, min_collection_volume: string|null, collection_instructions: string|null, sample_type_id: int|null}, 1: list<int>}
      */
     private function collection(string $departmentCode, string $name, array $masters): array
     {
-        [$containerName, $needle, $individually, $collectionTime] = self::EXAM_COLLECTION[$name]
-            ?? [...(self::DEPARTMENT_COLLECTION[$departmentCode] ?? [null, NeedleRequirement::None]), false, null];
+        [$tubeName, $needle, $ownNeedle, $ownTube] = self::EXAM_COLLECTION[$name]
+            ?? [...(self::DEPARTMENT_COLLECTION[$departmentCode] ?? [null, false, false]), false];
         $sampleType = $this->sampleType($departmentCode, $name);
+        $tube = $tubeName === null
+            ? []
+            : [$masters['tubes'][$tubeName] ?? throw new RuntimeException("Tube {$tubeName} is missing; run CollectionItemSeeder first.")];
 
         return [
-            'container_item_id' => $containerName === null
-                ? null
-                : ($masters['containers'][$containerName] ?? throw new RuntimeException("Container {$containerName} is missing; run CollectionItemSeeder first.")),
-            'needle' => $needle,
-            'collect_individually' => $individually,
-            'collection_time_id' => $collectionTime === null ? null : $masters['collectionTimes'][$collectionTime],
-            'sample_type_id' => $sampleType === null
-                ? null
-                : ($masters['sampleTypes'][$sampleType] ?? throw new RuntimeException("Sample type {$sampleType} is missing; run ExamSetupMasterSeeder first.")),
+            [
+                'collect_individually' => $ownTube,
+                'collect_needle_individually' => $ownNeedle,
+                'min_collection_volume' => self::EXAM_NOTES[$name][0] ?? null,
+                'collection_instructions' => self::EXAM_NOTES[$name][1] ?? null,
+                'sample_type_id' => $sampleType === null
+                    ? null
+                    : ($masters['sampleTypes'][$sampleType] ?? throw new RuntimeException("Sample type {$sampleType} is missing; run ExamSetupMasterSeeder first.")),
+            ],
+            [...$tube, ...($needle ? $masters['needles'] : [])],
         ];
     }
 
     /**
-     * The sample type named in the exam's name, else Blood for the blood departments, else none.
+     * The sample type named in the exam's name, else Blood for the blood departments, Tissue for histopathology, else
+     * none.
      */
     private function sampleType(string $departmentCode, string $name): ?string
     {
@@ -272,7 +353,11 @@ final class TestItemSeeder extends Seeder
             }
         }
 
-        return in_array($departmentCode, self::BLOOD_DEPARTMENTS, true) ? ExamSetupMasterSeeder::BLOOD : null;
+        return match (true) {
+            in_array($departmentCode, self::BLOOD_DEPARTMENTS, true) => ExamSetupMasterSeeder::BLOOD,
+            $departmentCode === 'HIST' => ExamSetupMasterSeeder::TISSUE,
+            default => null,
+        };
     }
 
     /**

@@ -78,8 +78,8 @@ final class LabOrderWriter
                 'lab_no' => $this->labNumber->next($at),
                 'department_id' => $tube->departmentId,
                 'sample_type_id' => $tube->sampleTypeId,
-                'container_item_id' => $tube->containerItemId,
-                'collection_time_id' => $tube->collectionTimeId,
+                'tube_item_id' => $tube->tubeItemId,
+                'sequence' => $tube->sequence,
                 'own_tube' => $tube->ownTube,
                 'status' => LabSampleStatus::Pending,
             ]);

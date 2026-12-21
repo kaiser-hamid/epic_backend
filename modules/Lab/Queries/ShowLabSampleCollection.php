@@ -2,8 +2,6 @@
 
 namespace Modules\Lab\Queries;
 
-use Carbon\CarbonImmutable;
-use Illuminate\Database\Eloquent\Collection;
 use Modules\Lab\Data\FindSampleCollectionData;
 use Modules\Lab\Data\LabSampleCollectionView;
 use Modules\Lab\Enums\LabPrintDocumentType;
@@ -62,8 +60,7 @@ final class ShowLabSampleCollection
             'samples.tests.part',
             'samples.department',
             'samples.sampleType',
-            'samples.container',
-            'samples.collectionTime',
+            'samples.tube',
             'samples.splitFrom',
             'samples.collector',
         ]);
@@ -71,7 +68,7 @@ final class ShowLabSampleCollection
         $patient = $this->patients->summaries([$order->patient_master_id])[$order->patient_master_id] ?? null;
         $samples = $order->samples
             ->sortBy([
-                fn (LabSample $a, LabSample $b): int => ($a->collectionTime->sort_order ?? -1) <=> ($b->collectionTime->sort_order ?? -1),
+                fn (LabSample $a, LabSample $b): int => $a->sequence <=> $b->sequence,
                 fn (LabSample $a, LabSample $b): int => $a->id <=> $b->id,
             ])
             ->values();
@@ -90,28 +87,10 @@ final class ShowLabSampleCollection
             printCounts: $samples->mapWithKeys(fn (LabSample $sample): array => [
                 $sample->id => $this->printLogger->printCount(LabPrintDocumentType::SampleLabel, $sample),
             ])->all(),
-            dueAt: $this->dueAt($samples),
             labelCommands: array_replace(
                 array_fill_keys($labelSampleIds, ''),
                 $this->labelCommands->for($invoice, $patient, $printed),
             ),
         );
-    }
-
-    /**
-     * @param  Collection<int, LabSample>  $samples
-     * @return array<int, CarbonImmutable|null>
-     */
-    private function dueAt(Collection $samples): array
-    {
-        $firstDraw = $samples
-            ->filter(fn (LabSample $sample): bool => $sample->collection_time_id === null && $sample->collected_at !== null)
-            ->min('collected_at');
-
-        return $samples->mapWithKeys(fn (LabSample $sample): array => [
-            $sample->id => $firstDraw === null || $sample->collectionTime?->minutes_after === null
-                ? null
-                : $firstDraw->toImmutable()->addMinutes($sample->collectionTime->minutes_after),
-        ])->all();
     }
 }

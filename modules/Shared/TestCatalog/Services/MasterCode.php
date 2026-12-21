@@ -5,13 +5,13 @@ namespace Modules\Shared\TestCatalog\Services;
 use Modules\Shared\Numbering\Contracts\NumberGenerator;
 use Modules\Shared\TestCatalog\Exceptions\MasterCodesExhausted;
 use Modules\Shared\TestCatalog\Models\SampleType;
-use Modules\Shared\TestCatalog\Models\TestItem;
 
 /**
- * Codes of the lab setup masters, like the legacy ones (container `C1002`): one letter, then four digits from the
- * letter's own counter, skipping codes already in use (seeded rows, counters cleared by `data:reset`). `S` sample
- * types (`S0001`), `C` containers (`C0001`); `T` is kept for report templates. Never picked by hand, never changed.
- * Call it inside the caller's transaction so a rolled-back row gives its number back.
+ * Codes of the lab setup masters, like the legacy ones (`C1002`): one letter, then four digits from the letter's own
+ * counter, skipping codes already in use (seeded rows, counters cleared by `data:reset`). `S` sample types (`S0001`);
+ * `C` is kept for the lab-machine material the legacy exam calls "Container" (with the analyzer setup) and `T` for
+ * report templates. Never picked by hand, never changed. Call it inside the caller's transaction so a rolled-back row
+ * gives its number back.
  */
 final class MasterCode
 {
@@ -33,14 +33,6 @@ final class MasterCode
     public function nextSampleType(): string
     {
         return $this->generate(self::SAMPLE_TYPE, fn (string $code): bool => SampleType::query()->where('code', $code)->exists());
-    }
-
-    /**
-     * @throws MasterCodesExhausted
-     */
-    public function nextContainer(): string
-    {
-        return $this->generate(self::CONTAINER, fn (string $code): bool => TestItem::withTrashed()->where('code', $code)->exists());
     }
 
     /**

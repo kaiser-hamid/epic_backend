@@ -10,7 +10,7 @@ use Modules\Shared\Billing\Models\CorporateEmployee;
 use Modules\Shared\Branch\Models\Branch;
 use Modules\Shared\Patient\Models\PatientMaster;
 use Modules\Shared\Rbac\Enums\SharedPermission;
-use Modules\Shared\TestCatalog\Enums\ConsumableRole;
+use Modules\Shared\TestCatalog\Enums\ConsumableType;
 use Modules\Shared\TestCatalog\Models\TestItem;
 use Tests\TestCase;
 
@@ -20,9 +20,9 @@ beforeEach(function () {
     grantInBranch($this->cashier, $this->branch, SharedPermission::BillingCreate, SharedPermission::BillingCancel, SharedPermission::BillingDueCollect,
         SharedPermission::BillingItemAdd, SharedPermission::BillingItemCancel, SharedPermission::BillingDiscountChange);
 
-    $needle = TestItem::factory()->consumable(ConsumableRole::Needle)->create(['rate' => 2_000]);
-    $edta = TestItem::factory()->consumable(ConsumableRole::Container)->create(['rate' => 3_000]);
-    $this->cbc = TestItem::factory()->collection($edta)->create(['rate' => 50_000]);
+    $needle = TestItem::factory()->consumable(ConsumableType::Needle)->create(['rate' => 2_000]);
+    $edta = TestItem::factory()->consumable(ConsumableType::Tube)->create(['rate' => 3_000]);
+    $this->cbc = TestItem::factory()->collection([$edta, $needle])->create(['rate' => 50_000]);
     $this->xray = TestItem::factory()->create(['rate' => 70_000]);
 
     $this->company = Corporate::factory()->checkup()->create(['name' => 'X Corporation', 'address' => 'Motijheel, Dhaka']);

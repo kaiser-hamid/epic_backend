@@ -2,7 +2,7 @@
 
 namespace Modules\Shared\TestCatalog\Data;
 
-use Modules\Shared\TestCatalog\Enums\ConsumableRole;
+use Modules\Shared\TestCatalog\Enums\ConsumableType;
 use Spatie\LaravelData\Attributes\MapName;
 use Spatie\LaravelData\Attributes\Validation\Between;
 use Spatie\LaravelData\Attributes\Validation\Max;
@@ -12,12 +12,12 @@ use Spatie\LaravelData\Data;
 use Spatie\LaravelData\Mappers\SnakeCaseMapper;
 
 /**
- * A consumable: a needle, tube or container (`POST` / `PUT catalog/consumables[/{id}]`), all fields every time. The
- * role is its type and gives its code prefix (`C`, `NDL`), so it is set on create and an update must send it
- * unchanged. The rules are checked by `ConsumableAttributes`.
+ * A consumable: a tube or a needle (`POST` / `PUT catalog/consumables[/{id}]`), all fields every time. Its type gives
+ * its code prefix (`CNT`, `NDL`), so it is set on create and an update must send it unchanged. `is_child` marks the
+ * child (butterfly) needle; a tube is never a child one. The rules are checked by `ConsumableAttributes`.
  *
- * - `code` (create only): left out to generate the role's next code (`NDL011`, a container's `C0001`), or for a
- *   needle one of its free reserved codes (`NDL100`). Ignored on update: the code never changes.
+ * - `code` (create only): left out to generate the type's next code (`CNT003`, `NDL011`), or one of its free
+ *   reserved codes (`NDL100`). Ignored on update: the code never changes.
  * - `idempotency_key` (create only, required there): one UUID per Add form.
  * - `rate` is integer paisa.
  */
@@ -27,7 +27,8 @@ final class ConsumableData extends Data
     public function __construct(
         #[Max(255)]
         public string $name,
-        public ConsumableRole $consumableRole,
+        public ConsumableType $consumableType,
+        public bool $isChild,
         #[Between(0, 100_000_000)]
         public int $rate,
         public bool $isActive,

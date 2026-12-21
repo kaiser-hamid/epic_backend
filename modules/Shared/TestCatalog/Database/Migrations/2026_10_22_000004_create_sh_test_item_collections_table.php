@@ -5,11 +5,13 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * An exam's sample collections (legacy Extra Exam; Additional Settings > Sample Collections). An exam that lists any
- * is a panel (GTT): billing and Lab collect it as these, each a catalog exam (`part_item_id`) collected at
- * `collection_time_id` (null = the first draw), in its own tube when `own_tube` (legacy SCI), and reported together on
- * the panel's page. One level only: a part never has sample collections of its own, except that an exam may list
- * itself (to be drawn again later).
+ * An exam's sample collections (legacy Extra Exam; Additional Settings > Sample Collections). Billing and Lab collect
+ * an exam with active rows as these, each a catalog exam (`part_item_id`) collected with its tubes and needles at
+ * `sequence` (legacy SCN: 1 = the first draw, 2, 3… later draws, up to the exam's `collection_times`; exams of a bill
+ * at one sequence share a needle), in its own tube when `own_tube` (legacy SCI), and reported together on the exam's
+ * page. An exam listing other exams is a panel (GTT); an exam
+ * drawn later lists only itself, with its sequence. One level only: a panel is never part of another panel. An
+ * inactive row (`is_active` off) is kept but ignored.
  */
 return new class extends Migration
 {
@@ -19,8 +21,9 @@ return new class extends Migration
             $table->id();
             $table->foreignId('test_item_id')->constrained('sh_test_items');
             $table->foreignId('part_item_id')->constrained('sh_test_items');
-            $table->foreignId('collection_time_id')->nullable()->constrained('sh_collection_times');
+            $table->unsignedSmallInteger('sequence')->default(1);
             $table->boolean('own_tube')->default(false);
+            $table->boolean('is_active')->default(true);
             $table->unsignedSmallInteger('position');
             $table->timestampsTz();
 

@@ -7,7 +7,7 @@ use Modules\Shared\Auth\Models\User;
 use Modules\Shared\Branch\Models\Branch;
 use Modules\Shared\Rbac\Enums\SharedPermission;
 use Modules\Shared\TestCatalog\Database\Factories\DepartmentFactory;
-use Modules\Shared\TestCatalog\Enums\ConsumableRole;
+use Modules\Shared\TestCatalog\Enums\ConsumableType;
 use Modules\Shared\TestCatalog\Models\Department;
 use Modules\Shared\TestCatalog\Models\ReservedExamNumber;
 use Modules\Shared\TestCatalog\Models\TestItem;
@@ -79,7 +79,7 @@ it('refuses settings that do not belong to the item\'s kind', function () {
 
     testItemCatalog($this, 'POST', payload: examPayload($this, ['kind' => 'urgent_delivery', 'urgent_min_lines' => 1]))
         ->assertJsonValidationErrors(['kind' => 'Urgent delivery items are managed under Configuration > Urgent Delivery.']);
-    testItemCatalog($this, 'POST', payload: examPayload($this, ['kind' => 'consumable', 'consumable_role' => 'container']))
+    testItemCatalog($this, 'POST', payload: examPayload($this, ['kind' => 'consumable', 'consumable_type' => 'tube']))
         ->assertJsonValidationErrors(['kind' => 'Consumables are managed under Configuration > Consumables.']);
 
     expect($this->department->testItems()->exists())->toBeFalse();
@@ -155,7 +155,7 @@ it('lists the catalog filtered by search, test type, kind and status', function 
     TestItem::factory()->create(['code' => 'HAEM-001', 'name' => 'Blood Grouping', 'department_id' => $this->department->id]);
     TestItem::factory()->create(['code' => 'HAEM-002', 'name' => 'Bleeding Time', 'department_id' => $this->department->id, 'is_active' => false]);
     TestItem::factory()->create(['code' => 'USG-001', 'name' => 'Doppler Blood Flow', 'department_id' => DepartmentFactory::new()->imaging()]);
-    TestItem::factory()->consumable(ConsumableRole::Container)->create(['code' => 'CNT01', 'name' => 'Blood Tube']);
+    TestItem::factory()->consumable(ConsumableType::Tube)->create(['code' => 'CNT01', 'name' => 'Blood Tube']);
     $codes = fn (string $query) => testItemCatalog($this, 'GET', "?{$query}")->assertOk()->json('data.*.code');
 
     expect($codes('filter[search]=blood&sort=code'))->toBe(['HAEM-001', 'USG-001'])
@@ -165,13 +165,17 @@ it('lists the catalog filtered by search, test type, kind and status', function 
         ->and($codes("filter[department_id]={$this->department->id}&sort=-code"))->toBe(['HAEM-002', 'HAEM-001']);
 });
 
-it('offers active departments and containers to the form', function () {
+it('offers active departments to the forms, and active tubes and needles to the service item search', function () {
     DepartmentFactory::new()->create(['is_active' => false]);
-    $tube = TestItem::factory()->consumable(ConsumableRole::Container)->create();
-    TestItem::factory()->consumable(ConsumableRole::Container)->create(['is_active' => false]);
-    TestItem::factory()->consumable(ConsumableRole::Needle)->create();
+    $fluoride = TestItem::factory()->consumable(ConsumableType::Tube)->create(['code' => 'CNT003', 'name' => 'Fluoride Tube']);
+    $needle = TestItem::factory()->consumable(ConsumableType::Needle)->create(['code' => 'NDL001', 'name' => 'Vacuette Needle']);
+    TestItem::factory()->consumable(ConsumableType::Tube)->create(['code' => 'CNT001', 'name' => 'Old Fluoride Tube', 'is_active' => false]);
+    TestItem::factory()->create(['code' => 'BC003', 'name' => 'Fluoride']);
 
-    testItemCatalog($this, 'GET', '/container-options')->assertOk()->assertJsonPath('data', [['id' => $tube->id, 'code' => $tube->code, 'name' => $tube->name]]);
+    testItemCatalog($this, 'GET', '/service-item-options?search=fluor')->assertOk()->assertJsonPath('data', [[
+        'id' => $fluoride->id, 'code' => 'CNT003', 'name' => 'Fluoride Tube', 'consumable_type' => 'tube', 'is_child' => false, 'is_active' => true,
+    ]]);
+    expect(testItemCatalog($this, 'GET', '/service-item-options?search=ndl001')->json('data.*.id'))->toBe([$needle->id]);
     expect(testItemCatalog($this, 'GET', '/department-options')->json('data.*.id'))
         ->toEqualCanonicalizing(Department::where('is_active', true)->pluck('id')->all());
 });

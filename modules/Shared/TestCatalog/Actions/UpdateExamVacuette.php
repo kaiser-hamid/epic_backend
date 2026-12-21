@@ -11,12 +11,14 @@ use Modules\Shared\TestCatalog\Data\ExamSettingsView;
 use Modules\Shared\TestCatalog\Data\ExamVacuetteData;
 use Modules\Shared\TestCatalog\Exceptions\TestItemNotExam;
 use Modules\Shared\TestCatalog\Models\TestItem;
+use Modules\Shared\TestCatalog\Models\TestItemServiceItem;
 use Modules\Shared\TestCatalog\Queries\ShowExamSettings;
 use Modules\Shared\TestCatalog\Services\ExamSettingsAttributes;
 
 /**
- * Saves an exam's Additional Settings > Vacuette & Needle: its tube, needle and collection time, which decide the
- * needles and containers a new bill adds. Bills already saved keep theirs.
+ * Saves an exam's Additional Settings > Vacuette & Needle: whether it takes its own tube and needle, its number of
+ * collection times and its service items (the list sent replaces the old one; the audit log keeps it). They decide the
+ * needles and tubes a new bill adds and the LAB Nos it opens. Bills already saved keep theirs.
  */
 final class UpdateExamVacuette
 {
@@ -33,16 +35,27 @@ final class UpdateExamVacuette
     public function handle(TestItem $exam, ExamVacuetteData $data): ExamSettingsView
     {
         DB::transaction(function () use ($exam, $data): void {
-            $this->attributes->fillVacuette($exam, $data);
-            $changes = $exam->getDirty();
+            TestItem::query()->whereKey($exam->id)->lockForUpdate()->first();
 
-            if ($changes !== []) {
-                $original = Arr::only($exam->getOriginal(), array_keys($changes));
+            $serviceItems = $this->attributes->fillVacuette($exam, $data);
+            $savedItems = $exam->serviceItems()->get(['service_item_id', 'is_active', 'position'])->toArray();
+            $changes = array_keys($exam->getDirty());
+            $old = Arr::only($exam->getOriginal(), $changes);
+            $new = $exam->only($changes);
+
+            if ($savedItems !== $serviceItems) {
+                TestItemServiceItem::query()->where('test_item_id', $exam->id)->delete();
+                $exam->serviceItems()->createMany($serviceItems);
+                $old['service_items'] = $savedItems;
+                $new['service_items'] = $serviceItems;
+            }
+
+            if ($new !== []) {
                 $exam->save();
-                $this->auditLogger->record(AuditAction::TestItemSettingsUpdated, $exam, $original, $exam->only(array_keys($changes)));
+                $this->auditLogger->record(AuditAction::TestItemSettingsUpdated, $exam, $old, $new);
             }
         });
 
-        return $this->showExamSettings->get($exam);
+        return $this->showExamSettings->get($exam->unsetRelation('serviceItems')->unsetRelation('activeServiceItems'));
     }
 }

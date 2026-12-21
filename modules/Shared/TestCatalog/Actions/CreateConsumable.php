@@ -14,14 +14,13 @@ use Modules\Shared\Support\Exceptions\IdempotencyKeyMismatch;
 use Modules\Shared\Support\Exceptions\RequestInProgress;
 use Modules\Shared\TestCatalog\Data\ConsumableData;
 use Modules\Shared\TestCatalog\Exceptions\ExamCodesExhausted;
-use Modules\Shared\TestCatalog\Exceptions\MasterCodesExhausted;
 use Modules\Shared\TestCatalog\Exceptions\ServiceChargesDepartmentMissing;
 use Modules\Shared\TestCatalog\Models\TestItem;
 use Modules\Shared\TestCatalog\Services\ConsumableAttributes;
 
 /**
- * Adds a consumable, a needle, tube or container (Diagnostic System > Configuration > Consumables), under Service
- * Charges. Its code is generated from its role (`C0001`, `NDL011`) unless a needle's free reserved code was picked (see
+ * Adds a consumable, a tube or needle (Diagnostic System > Configuration > Consumables), under Service Charges. Its
+ * code is generated from its type (`CNT003`, `NDL011`) unless a free reserved code was picked (see
  * `ConsumableAttributes`). An active one can be added to bills straight away. Each Add form carries an idempotency
  * key (kept on the item): a resubmission returns the item already saved.
  */
@@ -36,7 +35,6 @@ final class CreateConsumable
     /**
      * @throws ValidationException
      * @throws ExamCodesExhausted
-     * @throws MasterCodesExhausted
      * @throws ServiceChargesDepartmentMissing
      * @throws IdempotencyKeyMismatch
      * @throws RequestInProgress
@@ -58,7 +56,6 @@ final class CreateConsumable
     /**
      * @throws ValidationException
      * @throws ExamCodesExhausted
-     * @throws MasterCodesExhausted
      * @throws ServiceChargesDepartmentMissing
      */
     private function create(ConsumableData $data, string $idempotencyKey): TestItem

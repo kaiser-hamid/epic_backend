@@ -7,31 +7,31 @@ use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Modules\Shared\TestCatalog\Actions\CreateTestItem;
 use Modules\Shared\TestCatalog\Actions\UpdateTestItem;
 use Modules\Shared\TestCatalog\Data\ReservedExamCodeOptionsData;
+use Modules\Shared\TestCatalog\Data\ServiceItemOptionsData;
 use Modules\Shared\TestCatalog\Data\TestItemData;
-use Modules\Shared\TestCatalog\Http\Resources\CollectionTimeResource;
-use Modules\Shared\TestCatalog\Http\Resources\ContainerOptionResource;
 use Modules\Shared\TestCatalog\Http\Resources\DepartmentResource;
 use Modules\Shared\TestCatalog\Http\Resources\ReportGroupResource;
 use Modules\Shared\TestCatalog\Http\Resources\ReservedExamCodeOptionResource;
 use Modules\Shared\TestCatalog\Http\Resources\SampleTypeResource;
+use Modules\Shared\TestCatalog\Http\Resources\ServiceItemOptionResource;
 use Modules\Shared\TestCatalog\Http\Resources\TestItemRecordResource;
 use Modules\Shared\TestCatalog\Models\TestItem;
-use Modules\Shared\TestCatalog\Queries\ListContainerOptions;
 use Modules\Shared\TestCatalog\Queries\ListDepartmentOptions;
 use Modules\Shared\TestCatalog\Queries\ListExamSettingOptions;
 use Modules\Shared\TestCatalog\Queries\ListReservedExamCodeOptions;
+use Modules\Shared\TestCatalog\Queries\ListServiceItemOptions;
 use Modules\Shared\TestCatalog\Queries\ListTestItems;
 
 /**
  * Diagnostic System > Configuration > Exams: the test catalog's items (`/api/catalog/test-items`), plus the
- * department, container, sample type, collection time, report group and reserved code options of its forms.
+ * department, tube, sample type, report group and reserved code options of its forms.
  */
 final class TestItemCatalogController
 {
     public function __construct(
         private readonly ListTestItems $listTestItems,
         private readonly ListDepartmentOptions $listDepartmentOptions,
-        private readonly ListContainerOptions $listContainerOptions,
+        private readonly ListServiceItemOptions $listServiceItemOptions,
         private readonly ListReservedExamCodeOptions $listReservedExamCodeOptions,
         private readonly ListExamSettingOptions $listExamSettingOptions,
         private readonly CreateTestItem $createTestItem,
@@ -63,19 +63,14 @@ final class TestItemCatalogController
         return DepartmentResource::collection($this->listDepartmentOptions->get());
     }
 
-    public function containerOptions(): AnonymousResourceCollection
+    public function serviceItemOptions(ServiceItemOptionsData $data): AnonymousResourceCollection
     {
-        return ContainerOptionResource::collection($this->listContainerOptions->get());
+        return ServiceItemOptionResource::collection($this->listServiceItemOptions->get($data));
     }
 
     public function sampleTypeOptions(): AnonymousResourceCollection
     {
         return SampleTypeResource::collection($this->listExamSettingOptions->sampleTypes());
-    }
-
-    public function collectionTimeOptions(): AnonymousResourceCollection
-    {
-        return CollectionTimeResource::collection($this->listExamSettingOptions->collectionTimes());
     }
 
     public function reportGroupOptions(): AnonymousResourceCollection

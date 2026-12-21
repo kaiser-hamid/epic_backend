@@ -6,12 +6,12 @@ use Illuminate\Validation\ValidationException;
 use Modules\Shared\TestCatalog\Data\ExamCollectionData;
 use Modules\Shared\TestCatalog\Data\ExamCollectionsData;
 use Modules\Shared\TestCatalog\Data\ExamSampleReportData;
+use Modules\Shared\TestCatalog\Data\ExamServiceItemData;
 use Modules\Shared\TestCatalog\Data\ExamVacuetteData;
-use Modules\Shared\TestCatalog\Enums\ConsumableRole;
+use Modules\Shared\TestCatalog\Enums\ConsumableType;
 use Modules\Shared\TestCatalog\Enums\ReportType;
 use Modules\Shared\TestCatalog\Enums\TestItemKind;
 use Modules\Shared\TestCatalog\Exceptions\TestItemNotExam;
-use Modules\Shared\TestCatalog\Models\CollectionTime;
 use Modules\Shared\TestCatalog\Models\ReportGroup;
 use Modules\Shared\TestCatalog\Models\SampleType;
 use Modules\Shared\TestCatalog\Models\TestItem;
@@ -19,15 +19,18 @@ use Modules\Shared\TestCatalog\Models\TestItemCollection;
 
 /**
  * Checks an exam's Additional Settings tabs. Every broken rule of a tab is reported at once, on its field. A newly
- * picked sample type, report group, container or collection time must be active; one already saved may stay after it
- * is deactivated.
+ * picked sample type, report group, tube, needle or exam must be active; one already saved may stay after it is
+ * deactivated.
  *
  * - Only exams have Additional Settings.
  * - Sample & Report: a Group Report needs a report group, and only a Group Report has one.
- * - Vacuette & Needle: the container is a consumable with the `container` role.
- * - Sample Collections: each is an exam (active when newly added), listed once per collection time. One level only:
- *   a part may not have sample collections of its own (except the exam itself, drawn again later), and an exam that
- *   is a sample collection of another panel may not become a panel.
+ * - Vacuette & Needle: each service item is a tube or needle, listed once; at most one active adult and one active
+ *   child needle, so billing knows which to add. The number of collection times can't drop below a sequence its
+ *   sample collections use.
+ * - Sample Collections: each lists an exam, once per sequence, at a sequence up to the exam's number of collection
+ *   times. One level only: a group of exams (active rows listing another exam) may not be listed by another exam, and
+ *   an exam listed by a group may not become one. An exam that lists only itself (to set its sequence) is not a
+ *   group.
  */
 final class ExamSettingsAttributes
 {
@@ -59,42 +62,81 @@ final class ExamSettingsAttributes
 
         $exam->fill([
             'sample_type_id' => $data->sampleTypeId,
+            'min_collection_volume' => $data->minCollectionVolume,
+            'collection_instructions' => $data->collectionInstructions,
             'report_type' => $data->reportType,
             'report_group_id' => $data->reportGroupId,
         ]);
     }
 
     /**
+     * Fills the exam's flags and returns its checked service items, ready to save in order.
+     *
+     * @return list<array{service_item_id: int, is_active: bool, position: int}>
+     *
      * @throws TestItemNotExam
      * @throws ValidationException
      */
-    public function fillVacuette(TestItem $exam, ExamVacuetteData $data): void
+    public function fillVacuette(TestItem $exam, ExamVacuetteData $data): array
     {
         $this->ensureExam($exam);
 
-        $errors = array_filter([
-            'container_item_id' => $data->containerItemId === null || $this->isContainer($data->containerItemId, $this->newlyPicked($data->containerItemId, $exam->container_item_id))
-                ? null
-                : 'Pick an active container.',
-            'collection_time_id' => $this->collectionTimeError($data->collectionTimeId, $exam->collection_time_id === null ? [] : [$exam->collection_time_id]),
-        ]);
+        $savedIds = $exam->serviceItems()->pluck('service_item_id')->all();
+        $items = TestItem::query()
+            ->findMany(array_map(fn (ExamServiceItemData $row): int => $row->serviceItemId, $data->serviceItems))
+            ->keyBy('id');
+        $errors = [];
+        $seen = [];
+        $activeNeedles = ['adult' => 0, 'child' => 0];
+
+        foreach ($data->serviceItems as $index => $row) {
+            $item = $items->get($row->serviceItemId);
+
+            $errors["service_items.{$index}.service_item_id"] = match (true) {
+                $item === null || $item->kind !== TestItemKind::Consumable || $item->consumable_type === null => 'Pick a tube or needle.',
+                ! $item->is_active && ! in_array($item->id, $savedIds, true) => 'Pick an active tube or needle.',
+                isset($seen[$item->id]) => 'This item is already listed.',
+                default => null,
+            };
+            $seen[$row->serviceItemId] = true;
+
+            if ($row->isActive && $item?->consumable_type === ConsumableType::Needle) {
+                $activeNeedles[$item->is_child ? 'child' : 'adult']++;
+            }
+        }
+
+        $errors['service_items'] = match (true) {
+            $activeNeedles['adult'] > 1 => 'Only one adult needle can be active.',
+            $activeNeedles['child'] > 1 => 'Only one child needle can be active.',
+            default => null,
+        };
+        $usedSequence = (int) $exam->collections()->max('sequence');
+        $errors['collection_times'] = $usedSequence > $data->collectionTimes
+            ? "Sample Collections use sequence {$usedSequence}; change them first."
+            : null;
+        $errors = array_filter($errors);
 
         if ($errors !== []) {
             throw ValidationException::withMessages($errors);
         }
 
         $exam->fill([
-            'container_item_id' => $data->containerItemId,
             'collect_individually' => $data->collectIndividually,
-            'needle' => $data->needle,
-            'collection_time_id' => $data->collectionTimeId,
+            'collect_needle_individually' => $data->collectNeedleIndividually,
+            'collection_times' => $data->collectionTimes,
         ]);
+
+        return array_map(fn (ExamServiceItemData $row, int $index): array => [
+            'service_item_id' => $row->serviceItemId,
+            'is_active' => $row->isActive,
+            'position' => $index + 1,
+        ], $data->serviceItems, array_keys($data->serviceItems));
     }
 
     /**
      * The checked sample collections, ready to save in order.
      *
-     * @return list<array{part_item_id: int, collection_time_id: int|null, own_tube: bool, position: int}>
+     * @return list<array{part_item_id: int, sequence: int, own_tube: bool, is_active: bool, position: int}>
      *
      * @throws TestItemNotExam
      * @throws ValidationException
@@ -103,31 +145,42 @@ final class ExamSettingsAttributes
     {
         $this->ensureExam($exam);
 
-        $saved = $exam->collections()->get();
-        $savedPartIds = $saved->pluck('part_item_id')->all();
-        $savedTimeIds = $saved->pluck('collection_time_id')->filter()->values()->all();
+        $savedPartIds = $exam->collections()->pluck('part_item_id')->all();
+        $collectionTimes = (int) TestItem::query()->whereKey($exam->id)->value('collection_times');
         $partIds = array_map(fn (ExamCollectionData $collection): int => $collection->partItemId, $data->collections);
         $parts = TestItem::query()->findMany($partIds)->keyBy('id');
-        $panelIds = TestItemCollection::query()->whereIn('test_item_id', $partIds)->distinct()->pluck('test_item_id')->all();
+        $groupIds = TestItemCollection::query()
+            ->whereIn('test_item_id', $partIds)
+            ->where('is_active', true)
+            ->whereColumn('part_item_id', '!=', 'test_item_id')
+            ->distinct()
+            ->pluck('test_item_id')
+            ->all();
         $errors = [];
         $seen = [];
 
         foreach ($data->collections as $index => $collection) {
             $part = $parts->get($collection->partItemId);
-            $key = "{$collection->partItemId}:{$collection->collectionTimeId}";
+            $key = "{$collection->partItemId}:{$collection->sequence}";
 
+            $errors["collections.{$index}.sequence"] = $collection->sequence > $collectionTimes
+                ? "At most {$collectionTimes}, the Number of Collection Time on Vacuette & Needle."
+                : null;
             $errors["collections.{$index}.part_item_id"] = match (true) {
                 $part === null || $part->kind !== TestItemKind::Exam => 'Pick an exam.',
                 ! $part->is_active && ! in_array($part->id, $savedPartIds, true) => 'Pick an active exam.',
-                $part->id !== $exam->id && in_array($part->id, $panelIds, true) => "{$part->code} has sample collections of its own; pick its parts instead.",
-                isset($seen[$key]) => 'This exam is already listed at this collection time.',
+                $part->id !== $exam->id && in_array($part->id, $groupIds, true) => "{$part->code} is a group of exams; pick its exams instead.",
+                isset($seen[$key]) => 'This exam is already listed at this sequence.',
                 default => null,
             };
-            $errors["collections.{$index}.collection_time_id"] = $this->collectionTimeError($collection->collectionTimeId, $savedTimeIds);
             $seen[$key] = true;
         }
 
-        $errors['collections'] = $data->collections === [] ? null : $this->partOfAnotherPanelError($exam);
+        $becomesGroup = array_any(
+            $data->collections,
+            fn (ExamCollectionData $collection): bool => $collection->isActive && $collection->partItemId !== $exam->id,
+        );
+        $errors['collections'] = $becomesGroup ? $this->listedByGroupError($exam) : null;
         $errors = array_filter($errors);
 
         if ($errors !== []) {
@@ -136,8 +189,9 @@ final class ExamSettingsAttributes
 
         return array_map(fn (ExamCollectionData $collection, int $index): array => [
             'part_item_id' => $collection->partItemId,
-            'collection_time_id' => $collection->collectionTimeId,
+            'sequence' => $collection->sequence,
             'own_tube' => $collection->ownTube,
+            'is_active' => $collection->isActive,
             'position' => $index + 1,
         ], $data->collections, array_keys($data->collections));
     }
@@ -157,37 +211,16 @@ final class ExamSettingsAttributes
         return $picked !== null && $picked !== $saved;
     }
 
-    private function isContainer(int $id, bool $mustBeActive): bool
+    private function listedByGroupError(TestItem $exam): ?string
     {
-        return TestItem::query()
-            ->whereKey($id)
-            ->where('kind', TestItemKind::Consumable)
-            ->where('consumable_role', ConsumableRole::Container)
-            ->when($mustBeActive, fn ($query) => $query->where('is_active', true))
-            ->exists();
-    }
-
-    /**
-     * @param  list<int>  $savedIds  collection times already saved on the exam, which may stay after deactivation
-     */
-    private function collectionTimeError(?int $id, array $savedIds): ?string
-    {
-        if ($id === null || in_array($id, $savedIds, true)) {
-            return null;
-        }
-
-        return CollectionTime::query()->whereKey($id)->where('is_active', true)->exists() ? null : 'Pick an active collection time.';
-    }
-
-    private function partOfAnotherPanelError(TestItem $exam): ?string
-    {
-        $panel = TestItemCollection::query()
+        $group = TestItemCollection::query()
             ->where('part_item_id', $exam->id)
             ->where('test_item_id', '!=', $exam->id)
+            ->where('is_active', true)
             ->with('panel')
             ->first()
             ?->panel;
 
-        return $panel === null ? null : "This exam is a sample collection of {$panel->code}, so it cannot have its own.";
+        return $group === null ? null : "This exam is listed by {$group->code}, so it cannot list other exams.";
     }
 }

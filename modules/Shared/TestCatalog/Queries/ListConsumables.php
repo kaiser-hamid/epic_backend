@@ -11,8 +11,9 @@ use Spatie\QueryBuilder\AllowedFilter;
 use Spatie\QueryBuilder\QueryBuilder;
 
 /**
- * The consumables: needles, tubes and containers (Diagnostic System > Configuration > Consumables), deleted ones left
- * out. Filters: `filter[search]` (code or name), `filter[consumable_role]`, `filter[is_active]` (`true` / `false`).
+ * The consumables: tubes and needles (Diagnostic System > Configuration > Consumables), deleted ones left out.
+ * Filters: `filter[search]` (code or name), `filter[consumable_type]`, `filter[is_child]` and `filter[is_active]`
+ * (`true` / `false`).
  * Sorts: `code`, `name` (default), `rate`. `per_page` up to 100.
  */
 final class ListConsumables
@@ -27,7 +28,8 @@ final class ListConsumables
                 AllowedFilter::callback('search', fn (Builder $query, string $search) => $query->where(fn (Builder $query) => $query
                     ->whereLike('code', "%{$search}%")
                     ->orWhereLike('name', "%{$search}%")))->delimiter(''),
-                AllowedFilter::exact('consumable_role'),
+                AllowedFilter::exact('consumable_type'),
+                AllowedFilter::exact('is_child'),
                 AllowedFilter::exact('is_active'),
             )
             ->allowedSorts('code', 'name', 'rate')

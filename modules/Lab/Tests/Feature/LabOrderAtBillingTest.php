@@ -13,9 +13,7 @@ use Modules\Shared\Billing\Models\Billing;
 use Modules\Shared\Branch\Models\Branch;
 use Modules\Shared\Patient\Models\PatientMaster;
 use Modules\Shared\Rbac\Enums\SharedPermission;
-use Modules\Shared\TestCatalog\Enums\ConsumableRole;
-use Modules\Shared\TestCatalog\Enums\NeedleRequirement;
-use Modules\Shared\TestCatalog\Models\CollectionTime;
+use Modules\Shared\TestCatalog\Enums\ConsumableType;
 use Modules\Shared\TestCatalog\Models\Department;
 use Modules\Shared\TestCatalog\Models\ReportGroup;
 use Modules\Shared\TestCatalog\Models\SampleType;
@@ -27,17 +25,16 @@ beforeEach(function () {
     $this->cashier = User::factory()->create();
     grantInBranch($this->cashier, $this->branch, SharedPermission::BillingView, SharedPermission::BillingCreate, SharedPermission::BillingItemAdd, SharedPermission::BillingItemCancel, SharedPermission::BillingCancel);
 
-    $this->needle = TestItem::factory()->consumable(ConsumableRole::Needle)->create();
-    $this->redTube = TestItem::factory()->consumable(ConsumableRole::Container)->create();
-    $this->fluoride = TestItem::factory()->consumable(ConsumableRole::Container)->create();
-    $this->urineVial = TestItem::factory()->consumable(ConsumableRole::Container)->create();
+    $this->needle = TestItem::factory()->consumable(ConsumableType::Needle)->create();
+    $this->redTube = TestItem::factory()->consumable(ConsumableType::Tube)->create();
+    $this->fluoride = TestItem::factory()->consumable(ConsumableType::Tube)->create();
+    $this->urineVial = TestItem::factory()->consumable(ConsumableType::Tube)->create();
     $blood = SampleType::factory()->create();
     $urine = SampleType::factory()->create();
-    $twoHours = CollectionTime::factory()->create();
     $this->biochemistryPage = ReportGroup::factory()->create(['report_header' => 'BIOCHEMISTRY REPORT']);
     $biochemistry = Department::factory()->create();
-    $exam = fn (Department $department, TestItem $tube, SampleType $sample, NeedleRequirement $needle = NeedleRequirement::Shared) => TestItem::factory()
-        ->collection($tube, $needle, sampleType: $sample)
+    $exam = fn (Department $department, TestItem $tube, SampleType $sample, bool $needle = true) => TestItem::factory()
+        ->collection($needle ? [$tube, $this->needle] : [$tube], sampleType: $sample)
         ->state(['department_id' => $department->id]);
 
     $this->tsh = $exam(Department::factory()->create(), $this->redTube, $blood)->create(['short_name' => 'TSH']);
@@ -45,9 +42,9 @@ beforeEach(function () {
     $this->alt = $exam($biochemistry, $this->redTube, $blood)->reportGroup($this->biochemistryPage)->create();
     $this->creatinine = $exam($biochemistry, $this->redTube, $blood)->reportGroup($this->biochemistryPage)->create();
     $glucose = $exam($biochemistry, $this->fluoride, $blood)->create();
-    $urineSugar = $exam($biochemistry, $this->urineVial, $urine, NeedleRequirement::None)->create();
-    $this->gtt = TestItem::factory()->collection(null)->panel([
-        [$glucose, null, true], [$urineSugar, null, true], [$glucose, $twoHours, true], [$urineSugar, $twoHours, true],
+    $urineSugar = $exam($biochemistry, $this->urineVial, $urine, needle: false)->create();
+    $this->gtt = TestItem::factory()->panel([
+        [$glucose, 1, true], [$urineSugar, 1, true], [$glucose, 2, true], [$urineSugar, 2, true],
     ])->create(['department_id' => $biochemistry->id]);
 });
 
@@ -76,7 +73,7 @@ function labBill(mixed $test, array $exams, array $vacuette): TestResponse
 
 /**
  * TSH + Lipid + ALT + GTT-2 (the second screenshot): 2 needles, a red tube for TSH and one for Lipid and ALT, and a
- * fluoride tube and urine vial at each of GTT's two times.
+ * fluoride tube and urine vial at each of GTT's two sequences.
  */
 function screenshotBill(mixed $test): Billing
 {
@@ -97,7 +94,8 @@ it('opens the bill\'s lab order with a LAB No for every tube it billed and a pag
 
     expect($order->billing_id)->toBe($billing->id)
         ->and($order->samples->pluck('lab_no')->all())->toBe(['26122100001', '26122100002', '26122100003', '26122100004', '26122100005', '26122100006'])
-        ->and($order->samples->countBy('container_item_id')->all())->toBe([$this->redTube->id => 2, $this->fluoride->id => 2, $this->urineVial->id => 2])
+        ->and($order->samples->countBy('tube_item_id')->all())->toBe([$this->redTube->id => 2, $this->fluoride->id => 2, $this->urineVial->id => 2])
+        ->and($order->samples->pluck('sequence')->all())->toBe([1, 1, 1, 1, 2, 2])
         ->and($tubeOf($this->lipid))->toBe($tubeOf($this->alt))
         ->and($tubeOf($this->tsh))->not->toBe($tubeOf($this->lipid))
         ->and($order->reports)->toHaveCount(3)
@@ -106,6 +104,24 @@ it('opens the bill\'s lab order with a LAB No for every tube it billed and a pag
         ->and($pageOf($this->gtt))->toHaveCount(1)
         ->and(LabTest::where('test_item_id', $this->gtt->id)->count())->toBe(4)
         ->and(AuditLog::where('action', LabAuditAction::OrderOpened)->sole()->new_values['lab_nos'])->toHaveCount(6);
+});
+
+it('gives each exam whose sample the patient brings its own LAB No, billing no tube', function () {
+    $histopathology = Department::factory()->create();
+    [$biopsy, $specimen] = TestItem::factory()->count(2)->collection([])->create(['department_id' => $histopathology->id]);
+
+    labBill($this, [$biopsy, $specimen], [])->assertCreated();
+
+    expect(LabSample::pluck('tube_item_id')->all())->toBe([null, null]);
+});
+
+it('gives an exam a LAB No for each tube it lists', function () {
+    $culture = TestItem::factory()->collection([$this->redTube, $this->urineVial])->create();
+
+    labBill($this, [$culture], [[$this->redTube, 1], [$this->urineVial, 1]])->assertCreated();
+
+    expect(LabSample::pluck('tube_item_id')->all())->toBe([$this->redTube->id, $this->urineVial->id])
+        ->and(LabTest::where('part_item_id', $culture->id)->pluck('lab_sample_id')->unique())->toHaveCount(2);
 });
 
 it('puts an added exam in a new tube on its group\'s page', function () {

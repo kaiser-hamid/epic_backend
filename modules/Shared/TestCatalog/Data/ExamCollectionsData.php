@@ -11,8 +11,9 @@ use Spatie\LaravelData\Mappers\SnakeCaseMapper;
 
 /**
  * Additional Settings > Sample Collections of an exam (`PUT catalog/test-items/{id}/settings/collections`): the whole
- * list, in order. Any makes the exam a panel, collected as these; an empty list makes it a single exam again.
- * Checked by `ExamSettingsAttributes`.
+ * list, in order. An exam with active rows is collected as those: listing other exams makes it a group of exams
+ * (panel, e.g. GTT), listing only itself sets its collection sequence. An empty list makes it a single exam drawn
+ * first again. Checked by `ExamSettingsAttributes`.
  */
 #[MapName(SnakeCaseMapper::class)]
 final class ExamCollectionsData extends Data

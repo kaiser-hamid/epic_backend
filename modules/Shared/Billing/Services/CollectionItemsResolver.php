@@ -3,18 +3,18 @@
 namespace Modules\Shared\Billing\Services;
 
 use Modules\Shared\Billing\Exceptions\CollectionItemMissing;
-use Modules\Shared\TestCatalog\Enums\ConsumableRole;
 use Modules\Shared\TestCatalog\Enums\TestItemKind;
 use Modules\Shared\TestCatalog\Models\TestItem;
 use Modules\Shared\TestCatalog\Services\CollectionPlanner;
 
 /**
- * The needles and containers a bill adds for its exams, counted from their collection plan (`CollectionPlanner`, lab
- * visit 2026-12-06; `docs/exam-setup/README.md` §16): one needle per collection time with a shared draw plus one per
- * separate-needle exam, and one container per planned tube. An infant under 1 year gets the butterfly needle
- * (`child_needle`) instead of the normal one.
+ * The needles and tubes a bill adds for its exams, counted from their collection plan (`CollectionPlanner`, lab
+ * visit 2026-12-06; `docs/exam-setup/README.md` §16): one needle per collection sequence with a shared draw plus one
+ * per exam that collects its needle individually, and one tube per planned sample (a sample the patient brings bills
+ * none). Each is the item the exams list in their service items: a patient under 1 year gets the listed child
+ * (butterfly) needle, or the adult one when no child needle is listed.
  *
- * The result has one entry per item, in the order needle first, then containers as their exams appear. The form adds
+ * The result has one entry per item, in the order needles first, then tubes as their exams appear. The form adds
  * them with Add Vacuette (`ResolveCollectionItems`); saving checks the bill carries exactly these (`matches`).
  */
 final class CollectionItemsResolver
@@ -30,20 +30,18 @@ final class CollectionItemsResolver
     public function resolve(array $lines, bool $forInfant): array
     {
         $plan = $this->planner->plan($lines);
-        $items = [];
 
-        if ($plan->needles > 0) {
-            $items[] = ['item' => $this->needle($forInfant), 'quantity' => $plan->needles];
-        }
-
-        return [...$items, ...$this->containers($plan->containerQuantities())];
+        return [
+            ...$this->catalogItems($plan->needleQuantities($forInfant), 'needle'),
+            ...$this->catalogItems($plan->tubeQuantities(), 'tube'),
+        ];
     }
 
     /**
-     * Whether the needle and container lines among `$lines` are exactly the ones its other lines need (same items,
-     * same quantities), in any order.
+     * Whether the needle and tube lines among `$lines` are exactly the ones its other lines need (same items, same
+     * quantities), in any order.
      *
-     * @param  list<array{item: TestItem, quantity: int}>  $lines  the bill's lines, needles and containers included
+     * @param  list<array{item: TestItem, quantity: int}>  $lines  the bill's lines, needles and tubes included
      *
      * @throws CollectionItemMissing
      */
@@ -70,28 +68,12 @@ final class CollectionItemsResolver
     }
 
     /**
-     * @throws CollectionItemMissing
-     */
-    private function needle(bool $forInfant): TestItem
-    {
-        $role = $forInfant ? ConsumableRole::ChildNeedle : ConsumableRole::Needle;
-
-        return TestItem::query()
-            ->with('department')
-            ->where('kind', TestItemKind::Consumable)
-            ->where('consumable_role', $role)
-            ->where('is_active', true)
-            ->first()
-            ?? throw new CollectionItemMissing("No active {$role->label()} item is set up in the catalog.");
-    }
-
-    /**
-     * @param  array<int, int>  $quantities  container item id => quantity, in bill order
+     * @param  array<int, int>  $quantities  consumable item id => quantity, in bill order
      * @return list<array{item: TestItem, quantity: int}>
      *
      * @throws CollectionItemMissing
      */
-    private function containers(array $quantities): array
+    private function catalogItems(array $quantities, string $what): array
     {
         if ($quantities === []) {
             return [];
@@ -108,7 +90,7 @@ final class CollectionItemsResolver
 
         foreach ($quantities as $id => $quantity) {
             $items[] = [
-                'item' => $catalog->get($id) ?? throw new CollectionItemMissing('An exam on this bill uses a container that is no longer active in the catalog.'),
+                'item' => $catalog->get($id) ?? throw new CollectionItemMissing("An exam on this bill uses a {$what} that is no longer active in the catalog."),
                 'quantity' => $quantity,
             ];
         }

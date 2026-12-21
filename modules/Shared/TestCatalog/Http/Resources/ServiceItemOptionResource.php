@@ -7,11 +7,12 @@ use Illuminate\Http\Resources\Json\JsonResource;
 use Modules\Shared\TestCatalog\Models\TestItem;
 
 /**
- * A tube or container an exam can be collected in.
+ * A tube or needle an exam is (or can be) collected with: `consumable_type` `tube` or `needle`, `is_child` the child
+ * (butterfly) needle.
  *
  * @mixin TestItem
  */
-final class ContainerOptionResource extends JsonResource
+final class ServiceItemOptionResource extends JsonResource
 {
     /**
      * @return array<string, mixed>
@@ -22,6 +23,9 @@ final class ContainerOptionResource extends JsonResource
             'id' => $this->id,
             'code' => $this->code,
             'name' => $this->name,
+            'consumable_type' => $this->consumable_type?->value,
+            'is_child' => $this->is_child,
+            'is_active' => $this->is_active,
         ];
     }
 }

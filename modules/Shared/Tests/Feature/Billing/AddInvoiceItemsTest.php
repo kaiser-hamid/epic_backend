@@ -22,7 +22,7 @@ use Modules\Shared\Billing\Models\DiscountPolicy;
 use Modules\Shared\Branch\Models\Branch;
 use Modules\Shared\Printing\Contracts\PdfRenderer;
 use Modules\Shared\Rbac\Enums\SharedPermission;
-use Modules\Shared\TestCatalog\Enums\ConsumableRole;
+use Modules\Shared\TestCatalog\Enums\ConsumableType;
 use Modules\Shared\TestCatalog\Models\TestItem;
 use Tests\TestCase;
 
@@ -81,9 +81,9 @@ function addItems(TestCase $test, Billing $billing, array $items, int $paid = 0,
 
 it('adds an exam with its vacuette at the bill\'s discount, takes part of it in cash and prints the new lines only', function () {
     [$billing, $oldExam] = billOfOneExam($this, 45000);
-    $needle = TestItem::factory()->consumable(ConsumableRole::Needle)->create(['rate' => 2000]);
-    $tube = TestItem::factory()->consumable(ConsumableRole::Container)->create(['rate' => 3000]);
-    $cbc = TestItem::factory()->collection($tube)->create(['rate' => 30000]);
+    $needle = TestItem::factory()->consumable(ConsumableType::Needle)->create(['rate' => 2000]);
+    $tube = TestItem::factory()->consumable(ConsumableType::Tube)->create(['rate' => 3000]);
+    $cbc = TestItem::factory()->collection([$tube, $needle])->create(['rate' => 30000]);
     $session = signInToBranch($this, $this->cashier, $this->branch);
 
     $session->postJson("/api/billing/invoices/{$billing->id}/items/collection-items", ['items' => [['test_item_id' => $cbc->id]]])
@@ -236,9 +236,9 @@ it('re-adds a cancelled exam, but refuses one already on the bill, a record-open
         ->assertUnprocessable()->assertJsonValidationErrors('items.0.test_item_id');
     addItems($this, $billing, [['test_item_id' => TestItem::factory()->bloodBank()->create()->id]])
         ->assertUnprocessable()->assertJsonValidationErrors('items.0.test_item_id');
-    TestItem::factory()->consumable(ConsumableRole::Needle)->create();
-    $tube = TestItem::factory()->consumable(ConsumableRole::Container)->create();
-    addItems($this, $billing, [['test_item_id' => TestItem::factory()->collection($tube)->create()->id]])
+    $needle = TestItem::factory()->consumable(ConsumableType::Needle)->create();
+    $tube = TestItem::factory()->consumable(ConsumableType::Tube)->create();
+    addItems($this, $billing, [['test_item_id' => TestItem::factory()->collection([$tube, $needle])->create()->id]])
         ->assertUnprocessable()->assertJsonPath('code', 'COLLECTION_ITEMS_MISMATCH');
 
     $oldExam->update(['status' => BillingItemStatus::Cancelled, 'cancelled_at' => now()]);

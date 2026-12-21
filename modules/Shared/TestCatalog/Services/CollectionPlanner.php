@@ -5,25 +5,28 @@ namespace Modules\Shared\TestCatalog\Services;
 use Illuminate\Database\Eloquent\Collection;
 use Modules\Shared\TestCatalog\Data\CollectionPlan;
 use Modules\Shared\TestCatalog\Data\PlannedCollection;
+use Modules\Shared\TestCatalog\Data\PlannedNeedle;
 use Modules\Shared\TestCatalog\Data\PlannedTube;
-use Modules\Shared\TestCatalog\Enums\NeedleRequirement;
+use Modules\Shared\TestCatalog\Enums\ConsumableType;
 use Modules\Shared\TestCatalog\Enums\TestItemKind;
 use Modules\Shared\TestCatalog\Models\TestItem;
 use Modules\Shared\TestCatalog\Models\TestItemCollection;
+use Modules\Shared\TestCatalog\Models\TestItemServiceItem;
 
 /**
  * How a bill's exams are collected, from their Additional Settings (`docs/exam-setup/README.md` §16). Billing counts
- * its needles and containers (`CollectionItemsResolver`) and Lab labels its tubes, from the same plan.
+ * its needles and tubes (`CollectionItemsResolver`) and Lab labels its samples (one LAB No each), from the same plan.
  *
- * A panel (an exam with sample collections, e.g. GTT) is collected as its sample collections, each at its own
- * collection time; any other exam as itself, at its own collection time (null = the first draw). Then:
+ * An exam with active sample collections (legacy Extra Exam: a panel such as GTT, or an exam drawn later that lists
+ * itself) is collected as those, each at its sequence (legacy SCN); any other exam as itself at each sequence from 1
+ * to its number of collection times. As part of a panel, an exam is drawn at the panel row's sequence, whatever its
+ * own rows say. Each collected exam takes its active service items (legacy Default Service):
  *
- * - Needles: one for each collection time at which a `shared` exam is drawn, plus one for each `separate` exam.
- * - Tubes: exams with the same collection time, department, container and sample type share one, unless collected
- *   individually (the exam's flag, the sample collection's own tube, or the panel's flag). An exam with no container
- *   set up gets a tube of its own, which bills nothing.
- * - A panel's `separate` needle and own-tube flag apply to each of its sample collections that is drawn with a needle
- *   or put in a tube.
+ * - Needles: an exam with an active needle listed is drawn with one; one is shared per sequence, unless the exam
+ *   (or its panel) collects its needle individually. The needle billed is the listed one (`PlannedNeedle`).
+ * - Tubes: one sample per active tube listed. Exams with the same sequence, department, tube and sample type share
+ *   one, unless collected individually (the exam's flag, the sample collection's own tube (SCI), or the panel's flag).
+ * - No active tube (the patient brings the sample, e.g. tissue): a LAB No of its own, which bills nothing.
  *
  * Only exam lines are planned. A line's quantity multiplies its own tubes and separate needles only.
  */
@@ -34,10 +37,14 @@ final class CollectionPlanner
      */
     public function plan(array $lines): CollectionPlan
     {
-        Collection::make(array_column($lines, 'item'))->loadMissing('collections.part');
+        Collection::make(array_column($lines, 'item'))->loadMissing([
+            'activeServiceItems.item',
+            'activeCollections.part.activeServiceItems.item',
+        ]);
 
-        $needleTimes = [];
-        $separateNeedles = 0;
+        /** @var array<int, PlannedNeedle> $sharedNeedles */
+        $sharedNeedles = [];
+        $separateNeedles = [];
         $tubes = [];
         $sharedTubes = [];
 
@@ -46,69 +53,98 @@ final class CollectionPlanner
                 continue;
             }
 
-            foreach ($this->collections($item) as [$part, $collectionTimeId, $ownTube, $needle]) {
-                if ($needle === NeedleRequirement::Shared) {
-                    $needleTimes[$collectionTimeId ?? 0] = true;
-                } elseif ($needle === NeedleRequirement::Separate) {
-                    $separateNeedles += $quantity;
+            foreach ($this->collections($item) as [$part, $sequence, $ownTube, $ownNeedle]) {
+                [$tubeItemIds, $adultNeedleId, $childNeedleId] = $this->serviceItems($part);
+
+                if ($adultNeedleId !== null || $childNeedleId !== null) {
+                    if ($ownNeedle) {
+                        array_push($separateNeedles, ...array_fill(0, $quantity, new PlannedNeedle($adultNeedleId, $childNeedleId)));
+                    } else {
+                        $shared = $sharedNeedles[$sequence] ?? null;
+                        $sharedNeedles[$sequence] = new PlannedNeedle(
+                            $shared->adultItemId ?? $adultNeedleId,
+                            $shared->childItemId ?? $childNeedleId,
+                        );
+                    }
                 }
 
                 $collection = new PlannedCollection($lineIndex, $item, $part);
-                $tube = [
-                    'containerItemId' => $part->container_item_id,
-                    'departmentId' => $part->department_id,
-                    'sampleTypeId' => $part->sample_type_id,
-                    'collectionTimeId' => $collectionTimeId,
-                ];
 
-                if ($ownTube || $part->container_item_id === null) {
-                    for ($unit = 0; $unit < ($ownTube ? $quantity : 1); $unit++) {
-                        $tubes[] = [...$tube, 'ownTube' => true, 'collections' => [$collection]];
+                foreach ($tubeItemIds === [] ? [null] : $tubeItemIds as $tubeItemId) {
+                    $tube = [
+                        'tubeItemId' => $tubeItemId,
+                        'departmentId' => $part->department_id,
+                        'sampleTypeId' => $part->sample_type_id,
+                        'sequence' => $sequence,
+                    ];
+
+                    if ($ownTube || $tubeItemId === null) {
+                        for ($unit = 0; $unit < ($ownTube ? $quantity : 1); $unit++) {
+                            $tubes[] = [...$tube, 'ownTube' => true, 'collections' => [$collection]];
+                        }
+
+                        continue;
                     }
 
-                    continue;
+                    $key = implode(':', $tube);
+
+                    if (isset($sharedTubes[$key])) {
+                        $tubes[$sharedTubes[$key]]['collections'][] = $collection;
+
+                        continue;
+                    }
+
+                    $sharedTubes[$key] = count($tubes);
+                    $tubes[] = [...$tube, 'ownTube' => false, 'collections' => [$collection]];
                 }
-
-                $key = implode(':', $tube);
-
-                if (isset($sharedTubes[$key])) {
-                    $tubes[$sharedTubes[$key]]['collections'][] = $collection;
-
-                    continue;
-                }
-
-                $sharedTubes[$key] = count($tubes);
-                $tubes[] = [...$tube, 'ownTube' => false, 'collections' => [$collection]];
             }
         }
 
         return new CollectionPlan(
-            count($needleTimes) + $separateNeedles,
+            [...array_values($sharedNeedles), ...$separateNeedles],
             array_map(fn (array $tube): PlannedTube => new PlannedTube(...$tube), $tubes),
         );
     }
 
     /**
-     * What an exam is collected as: [exam collected, collection time id, own tube, needle] each.
+     * What an exam is collected as: [exam collected, sequence, own tube, own needle] each.
      *
-     * @return list<array{0: TestItem, 1: int|null, 2: bool, 3: NeedleRequirement}>
+     * @return list<array{0: TestItem, 1: int, 2: bool, 3: bool}>
      */
     private function collections(TestItem $item): array
     {
-        if ($item->collections->isEmpty()) {
-            return [[$item, $item->collection_time_id, $item->collect_individually, $item->needle]];
+        if ($item->activeCollections->isEmpty()) {
+            return array_map(
+                fn (int $sequence): array => [$item, $sequence, $item->collect_individually, $item->collect_needle_individually],
+                range(1, max(1, $item->collection_times)),
+            );
         }
 
-        return $item->collections
+        return $item->activeCollections
             ->map(fn (TestItemCollection $collection): array => [
                 $collection->part,
-                $collection->collection_time_id,
+                $collection->sequence,
                 $collection->own_tube || $collection->part->collect_individually || $item->collect_individually,
-                $item->needle === NeedleRequirement::Separate && $collection->part->needle !== NeedleRequirement::None
-                    ? NeedleRequirement::Separate
-                    : $collection->part->needle,
+                $collection->part->collect_needle_individually || $item->collect_needle_individually,
             ])
             ->values()
             ->all();
+    }
+
+    /**
+     * The exam's active service items: [tube item ids, the listed adult needle, the listed child needle].
+     *
+     * @return array{0: list<int>, 1: int|null, 2: int|null}
+     */
+    private function serviceItems(TestItem $exam): array
+    {
+        $items = $exam->activeServiceItems->map(fn (TestItemServiceItem $row): TestItem => $row->item);
+        $needles = $items->where('consumable_type', ConsumableType::Needle);
+
+        return [
+            $items->where('consumable_type', ConsumableType::Tube)->pluck('id')->values()->all(),
+            $needles->firstWhere('is_child', false)?->id,
+            $needles->firstWhere('is_child', true)?->id,
+        ];
     }
 }

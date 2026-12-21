@@ -5,9 +5,8 @@ namespace Modules\Shared\Billing\Exceptions;
 use Modules\Shared\Support\Exceptions\DomainException;
 
 /**
- * The bill's exams need a needle or a container, but the catalog has no active item for it (no active needle or
- * butterfly needle, or the exam's container was deactivated). It's a catalog setup gap, so the bill can't be priced
- * until the item is fixed.
+ * The bill's exams need a needle or tube that is no longer active in the catalog (one their Vacuette & Needle service
+ * items list was deactivated). It's a catalog setup gap, so the bill can't be priced until the item is fixed.
  */
 final class CollectionItemMissing extends DomainException
 {

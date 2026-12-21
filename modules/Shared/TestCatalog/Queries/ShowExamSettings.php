@@ -3,16 +3,16 @@
 namespace Modules\Shared\TestCatalog\Queries;
 
 use Modules\Shared\TestCatalog\Data\ExamSettingsView;
+use Modules\Shared\TestCatalog\Data\PlannedTube;
 use Modules\Shared\TestCatalog\Enums\TestItemKind;
 use Modules\Shared\TestCatalog\Exceptions\TestItemNotExam;
 use Modules\Shared\TestCatalog\Models\TestItem;
-use Modules\Shared\TestCatalog\Models\TestItemCollection;
 use Modules\Shared\TestCatalog\Services\CollectionPlanner;
 
 /**
  * An exam's Additional Settings (Diagnostic System > Configuration > Exams): every tab, and what one order of it
- * takes by itself, from the same plan billing and Lab use (`CollectionPlanner`). A panel counts one sample collection
- * and one label per part, and its distinct collection times; any other exam one of each.
+ * takes by itself, from the same plan billing and Lab use (`CollectionPlanner`): one sample collection and one label
+ * per LAB No, the sequences it is drawn at, and the needles (for an adult) and tubes it adds.
  */
 final class ShowExamSettings
 {
@@ -30,27 +30,45 @@ final class ShowExamSettings
         $exam->load([
             'department',
             'sampleType',
-            'collectionTime',
             'reportGroup',
-            'container',
+            'serviceItems.item',
+            'activeServiceItems.item',
             'collections.part.sampleType',
-            'collections.part.container',
-            'collections.collectionTime',
+            'collections.part.activeServiceItems.item',
+            'activeCollections.part.activeServiceItems.item',
         ]);
 
         $plan = $this->planner->plan([['item' => $exam, 'quantity' => 1]]);
-        $containers = TestItem::query()->findMany(array_keys($plan->containerQuantities()))->keyBy('id');
-        $previewContainers = [];
+        $samples = count($plan->tubes);
+        $sequences = count(array_unique(array_map(fn (PlannedTube $tube): int => $tube->sequence, $plan->tubes)));
 
-        foreach ($plan->containerQuantities() as $containerId => $quantity) {
-            $previewContainers[] = ['item' => $containers->get($containerId) ?? $exam, 'quantity' => $quantity];
+        return new ExamSettingsView(
+            $exam,
+            $samples,
+            $samples,
+            $sequences,
+            $this->lines($plan->needleQuantities(false)),
+            $this->lines($plan->tubeQuantities()),
+        );
+    }
+
+    /**
+     * @param  array<int, int>  $quantities  item id => quantity
+     * @return list<array{item: TestItem, quantity: int}>
+     */
+    private function lines(array $quantities): array
+    {
+        $items = TestItem::query()->findMany(array_keys($quantities))->keyBy('id');
+        $lines = [];
+
+        foreach ($quantities as $id => $quantity) {
+            $item = $items->get($id);
+
+            if ($item !== null) {
+                $lines[] = ['item' => $item, 'quantity' => $quantity];
+            }
         }
 
-        $chunks = $exam->isPanel() ? $exam->collections->count() : 1;
-        $collectionTimes = $exam->isPanel()
-            ? $exam->collections->map(fn (TestItemCollection $collection): int => $collection->collection_time_id ?? 0)->unique()->count()
-            : 1;
-
-        return new ExamSettingsView($exam, $chunks, $chunks, $collectionTimes, $plan->needles, $previewContainers);
+        return $lines;
     }
 }

@@ -6,9 +6,7 @@ use Modules\Shared\Auth\Models\User;
 use Modules\Shared\Billing\Models\DiscountPolicy;
 use Modules\Shared\Branch\Models\Branch;
 use Modules\Shared\Rbac\Enums\SharedPermission;
-use Modules\Shared\TestCatalog\Enums\ConsumableRole;
-use Modules\Shared\TestCatalog\Enums\NeedleRequirement;
-use Modules\Shared\TestCatalog\Models\CollectionTime;
+use Modules\Shared\TestCatalog\Enums\ConsumableType;
 use Modules\Shared\TestCatalog\Models\Department;
 use Modules\Shared\TestCatalog\Models\SampleType;
 use Modules\Shared\TestCatalog\Models\TestItem;
@@ -19,16 +17,17 @@ beforeEach(function () {
     $this->cashier = User::factory()->create();
     grantInBranch($this->cashier, $this->branch, SharedPermission::BillingCreate);
 
-    $this->needle = TestItem::factory()->consumable(ConsumableRole::Needle)->create(['code' => 'NDL01', 'rate' => 2000]);
-    $this->butterfly = TestItem::factory()->consumable(ConsumableRole::ChildNeedle)->create(['code' => 'NDL02', 'rate' => 5000]);
-    $this->edta = TestItem::factory()->consumable(ConsumableRole::Container)->create(['code' => 'CNT02', 'rate' => 3000]);
-    $this->redTube = TestItem::factory()->consumable(ConsumableRole::Container)->create(['code' => 'CNT01', 'rate' => 3000]);
+    $this->needle = TestItem::factory()->consumable(ConsumableType::Needle)->create(['code' => 'NDL01', 'rate' => 2000]);
+    $this->butterfly = TestItem::factory()->consumable(ConsumableType::Needle, isChild: true)->create(['code' => 'NDL02', 'rate' => 5000]);
+    $this->edta = TestItem::factory()->consumable(ConsumableType::Tube)->create(['code' => 'CNT02', 'rate' => 3000]);
+    $this->redTube = TestItem::factory()->consumable(ConsumableType::Tube)->create(['code' => 'CNT01', 'rate' => 3000]);
+    $this->needles = [$this->needle, $this->butterfly];
     $this->haematology = Department::factory()->create();
     $this->biochemistry = Department::factory()->create();
 });
 
 /**
- * Add Vacuette: the needles and containers for the bill's lines.
+ * Add Vacuette: the needles and tubes for the bill's lines.
  *
  * @param  array<string, mixed>  $payload
  */
@@ -73,17 +72,17 @@ function saveInfantBill(TestCase $test, array $items): TestResponse
     ]);
 }
 
-it('gives one shared needle and one container per department and tube type', function () {
-    $exam = fn (Department $department, ?TestItem $container, NeedleRequirement $needle = NeedleRequirement::Shared, bool $individually = false) => TestItem::factory()
-        ->collection($container, $needle, $individually)
+it('gives one shared needle and one tube per department and tube type, and none for a sample the patient brings', function () {
+    $exam = fn (Department $department, array $serviceItems, bool $individually = false) => TestItem::factory()
+        ->collection($serviceItems, $individually)
         ->create(['department_id' => $department->id]);
     $exams = [
-        $exam($this->haematology, $this->edta),
-        $exam($this->haematology, $this->edta),
-        $exam($this->biochemistry, $this->edta),
-        $exam($this->biochemistry, $this->redTube),
-        $exam($this->biochemistry, $this->redTube, individually: true),
-        $exam($this->haematology, null, NeedleRequirement::None),
+        $exam($this->haematology, [$this->edta, ...$this->needles]),
+        $exam($this->haematology, [$this->edta, ...$this->needles]),
+        $exam($this->biochemistry, [$this->edta, ...$this->needles]),
+        $exam($this->biochemistry, [$this->redTube, ...$this->needles]),
+        $exam($this->biochemistry, [$this->redTube, ...$this->needles], individually: true),
+        $exam($this->haematology, []),
     ];
 
     $response = addVacuette($this, ['items' => billLines([...$exams, $this->needle])])->assertOk();
@@ -92,24 +91,23 @@ it('gives one shared needle and one container per department and tube type', fun
         ->and($response->json('data.0.kind'))->toBe('consumable');
 });
 
-it('takes a needle per collection time and gives each sample collection of a panel its own tube', function () {
-    $twoHours = CollectionTime::factory()->create();
+it('takes a needle per collection sequence and gives each sample collection of a panel its own tube', function () {
     $blood = SampleType::factory()->create();
     $urine = SampleType::factory()->create();
-    $fluoride = TestItem::factory()->consumable(ConsumableRole::Container)->create(['code' => 'CNT03']);
-    $urineVial = TestItem::factory()->consumable(ConsumableRole::Container)->create(['code' => 'CNT07']);
+    $fluoride = TestItem::factory()->consumable(ConsumableType::Tube)->create(['code' => 'CNT03']);
+    $urineVial = TestItem::factory()->consumable(ConsumableType::Tube)->create(['code' => 'CNT07']);
     $hormone = Department::factory()->create();
-    $exam = fn (Department $department, TestItem $container, SampleType $sample, NeedleRequirement $needle = NeedleRequirement::Shared) => TestItem::factory()
-        ->collection($container, $needle, sampleType: $sample)
+    $exam = fn (Department $department, array $serviceItems, SampleType $sample) => TestItem::factory()
+        ->collection($serviceItems, sampleType: $sample)
         ->create(['department_id' => $department->id]);
-    $glucose = $exam($this->biochemistry, $fluoride, $blood);
-    $urineSugar = $exam($this->biochemistry, $urineVial, $urine, NeedleRequirement::None);
-    $gtt = TestItem::factory()->collection(null)->panel([
-        [$glucose, null, true], [$urineSugar, null, true], [$glucose, $twoHours, true], [$urineSugar, $twoHours, true],
+    $glucose = $exam($this->biochemistry, [$fluoride, ...$this->needles], $blood);
+    $urineSugar = $exam($this->biochemistry, [$urineVial], $urine);
+    $gtt = TestItem::factory()->panel([
+        [$glucose, 1, true], [$urineSugar, 1, true], [$glucose, 2, true], [$urineSugar, 2, true],
     ])->create(['department_id' => $this->biochemistry->id]);
-    $tsh = $exam($hormone, $this->redTube, $blood);
-    $lipid = $exam($this->biochemistry, $this->redTube, $blood);
-    $alt = $exam($this->biochemistry, $this->redTube, $blood);
+    $tsh = $exam($hormone, [$this->redTube, ...$this->needles], $blood);
+    $lipid = $exam($this->biochemistry, [$this->redTube, ...$this->needles], $blood);
+    $alt = $exam($this->biochemistry, [$this->redTube, ...$this->needles], $blood);
 
     $response = addVacuette($this, ['items' => billLines([$tsh, $lipid, $alt, $gtt])])->assertOk();
 
@@ -117,20 +115,41 @@ it('takes a needle per collection time and gives each sample collection of a pan
 });
 
 it('shares the later draw\'s needle between timed exams and gives a separate test its own', function () {
-    $twoHours = CollectionTime::factory()->create();
-    $afterGlucose = TestItem::factory()->collection($this->redTube, at: $twoHours)->create(['department_id' => $this->biochemistry->id]);
-    $afterBreakfast = TestItem::factory()->collection($this->edta, at: $twoHours)->create(['department_id' => $this->haematology->id]);
-    $special = TestItem::factory()->collection($this->edta, NeedleRequirement::Separate)->create(['department_id' => $this->haematology->id]);
+    $afterGlucose = TestItem::factory()->collection([$this->redTube, ...$this->needles])->drawnAt(2)->create(['department_id' => $this->biochemistry->id]);
+    $afterBreakfast = TestItem::factory()->collection([$this->edta, ...$this->needles])->drawnAt(2)->create(['department_id' => $this->haematology->id]);
+    $special = TestItem::factory()->collection([$this->edta, ...$this->needles], ownNeedle: true)->create(['department_id' => $this->haematology->id]);
 
     $response = addVacuette($this, ['items' => billLines([$afterGlucose, $afterBreakfast, $special])])->assertOk();
 
     expect(vacuette($response))->toBe(['NDL01' => 2, 'CNT01' => 1, 'CNT02' => 2]);
 });
 
-it('never shares a container between different sample types', function () {
-    $sterile = TestItem::factory()->consumable(ConsumableRole::Container)->create(['code' => 'CNT05']);
+it('collects an exam without active sample collections at each of its collection times', function () {
+    $fasting = TestItem::factory()->collection([$this->redTube, ...$this->needles])->create(['department_id' => $this->biochemistry->id]);
+    $twice = TestItem::factory()->collection([$this->redTube, ...$this->needles])->drawnAt(2)->create(['department_id' => $this->biochemistry->id]);
+    $twice->collections()->update(['is_active' => false]);
+
+    $response = addVacuette($this, ['items' => billLines([$fasting, $twice])])->assertOk();
+
+    expect(vacuette($response))->toBe(['NDL01' => 2, 'CNT01' => 2]);
+});
+
+it('bills each listed tube and its own needle at every collection time (legacy GTT-3)', function () {
+    $fluoride = TestItem::factory()->consumable(ConsumableType::Tube)->create(['code' => 'CNT03']);
+    $urineVial = TestItem::factory()->consumable(ConsumableType::Tube)->create(['code' => 'CNT07']);
+    $gtt = TestItem::factory()
+        ->collection([$fluoride, ...$this->needles, $urineVial], individually: true, ownNeedle: true)
+        ->create(['department_id' => $this->biochemistry->id, 'collection_times' => 3]);
+
+    $response = addVacuette($this, ['items' => billLines([$gtt])])->assertOk();
+
+    expect(vacuette($response))->toBe(['NDL01' => 3, 'CNT03' => 3, 'CNT07' => 3]);
+});
+
+it('never shares a tube between different sample types', function () {
+    $sterile = TestItem::factory()->consumable(ConsumableType::Tube)->create(['code' => 'CNT05']);
     [$urine, $sputum] = SampleType::factory()->count(2)->create();
-    $culture = fn (SampleType $sample) => TestItem::factory()->collection($sterile, NeedleRequirement::None, sampleType: $sample)
+    $culture = fn (SampleType $sample) => TestItem::factory()->collection([$sterile], sampleType: $sample)
         ->create(['department_id' => $this->biochemistry->id]);
 
     $response = addVacuette($this, ['items' => billLines([$culture($urine), $culture($sputum), $culture($urine)])])->assertOk();
@@ -138,8 +157,8 @@ it('never shares a container between different sample types', function () {
     expect(vacuette($response))->toBe(['CNT05' => 2]);
 });
 
-it('gives the butterfly needle to a patient under 1 year', function (array $patient, string $needleCode) {
-    $cbc = TestItem::factory()->collection($this->edta)->create(['department_id' => $this->haematology->id]);
+it('gives the listed butterfly needle to a patient under 1 year', function (array $patient, string $needleCode) {
+    $cbc = TestItem::factory()->collection([$this->edta, ...$this->needles])->create(['department_id' => $this->haematology->id]);
 
     $response = addVacuette($this, ['items' => billLines([$cbc]), ...$patient])->assertOk();
 
@@ -150,8 +169,16 @@ it('gives the butterfly needle to a patient under 1 year', function (array $pati
     'exactly 1 year old' => [fn () => ['patient_date_of_birth' => now()->subYear()->toDateString()], 'NDL01'],
 ]);
 
-it('prices the needle and container lines on the quote without discount', function () {
-    $cbc = TestItem::factory()->collection($this->edta)->create(['department_id' => $this->haematology->id, 'rate' => 40000]);
+it('gives an infant the adult needle when the exam lists no child needle', function () {
+    $cbc = TestItem::factory()->collection([$this->edta, $this->needle])->create(['department_id' => $this->haematology->id]);
+
+    $response = addVacuette($this, ['items' => billLines([$cbc]), 'patient_age_years' => 0])->assertOk();
+
+    expect(vacuette($response))->toBe(['NDL01' => 1, 'CNT02' => 1]);
+});
+
+it('prices the needle and tube lines on the quote without discount', function () {
+    $cbc = TestItem::factory()->collection([$this->edta, ...$this->needles])->create(['department_id' => $this->haematology->id, 'rate' => 40000]);
 
     $response = signInToBranch($this, $this->cashier, $this->branch)->postJson('/api/billing/invoices/quote', [
         'patient_type' => 'general',
@@ -163,8 +190,8 @@ it('prices the needle and container lines on the quote without discount', functi
         ->and($response->json('data.subtotal_amount'))->toBe(40000 + 2 * 2000 + 3000);
 });
 
-it('saves a bill carrying the needle and containers its tests need', function () {
-    $cbc = TestItem::factory()->collection($this->edta)->create(['department_id' => $this->haematology->id]);
+it('saves a bill carrying the needle and tubes its tests need', function () {
+    $cbc = TestItem::factory()->collection([$this->edta, ...$this->needles])->create(['department_id' => $this->haematology->id]);
 
     saveInfantBill($this, [['test_item_id' => $cbc->id], ['test_item_id' => $this->edta->id], ['test_item_id' => $this->butterfly->id]])
         ->assertCreated()
@@ -172,8 +199,8 @@ it('saves a bill carrying the needle and containers its tests need', function ()
         ->assertJsonPath('data.items.2.code', 'NDL02');
 });
 
-it('refuses to save a bill whose needle and container lines differ from what its tests need', function (Closure $consumables) {
-    $cbc = TestItem::factory()->collection($this->edta)->create(['department_id' => $this->haematology->id]);
+it('refuses to save a bill whose needle and tube lines differ from what its tests need', function (Closure $consumables) {
+    $cbc = TestItem::factory()->collection([$this->edta, ...$this->needles])->create(['department_id' => $this->haematology->id]);
 
     saveInfantBill($this, [['test_item_id' => $cbc->id], ...$consumables($this)])
         ->assertUnprocessable()
@@ -183,12 +210,12 @@ it('refuses to save a bill whose needle and container lines differ from what its
 })->with([
     'none added' => [fn (TestCase $test): array => []],
     'adult needle for an infant' => [fn (TestCase $test): array => [['test_item_id' => $test->needle->id], ['test_item_id' => $test->edta->id]]],
-    'one container too many' => [fn (TestCase $test): array => [['test_item_id' => $test->butterfly->id], ['test_item_id' => $test->edta->id, 'quantity' => 2]]],
+    'one tube too many' => [fn (TestCase $test): array => [['test_item_id' => $test->butterfly->id], ['test_item_id' => $test->edta->id, 'quantity' => 2]]],
 ]);
 
-it('refuses Add Vacuette when the needle is not set up in the catalog', function () {
+it('refuses Add Vacuette when a needle the exam lists is no longer active', function () {
+    $cbc = TestItem::factory()->collection([$this->edta, ...$this->needles])->create(['department_id' => $this->haematology->id]);
     $this->needle->update(['is_active' => false]);
-    $cbc = TestItem::factory()->collection($this->edta)->create(['department_id' => $this->haematology->id]);
 
     addVacuette($this, ['items' => billLines([$cbc])])->assertConflict()->assertJson(['code' => 'COLLECTION_ITEM_MISSING']);
 });

@@ -3,7 +3,7 @@
 namespace Modules\Shared\TestCatalog\Services;
 
 use Modules\Shared\Numbering\Contracts\NumberGenerator;
-use Modules\Shared\TestCatalog\Enums\ConsumableRole;
+use Modules\Shared\TestCatalog\Enums\ConsumableType;
 use Modules\Shared\TestCatalog\Exceptions\ExamCodesExhausted;
 use Modules\Shared\TestCatalog\Models\Department;
 use Modules\Shared\TestCatalog\Models\ReservedExamNumber;
@@ -11,8 +11,8 @@ use Modules\Shared\TestCatalog\Models\TestItem;
 
 /**
  * Test item codes: a prefix, then three digits. An exam's prefix is its department's two-letter numbering code
- * (`BC001`); a needle's is its role's three letters (`NDL011`, `ConsumableRole::codePrefix()`; containers take a
- * four-digit `MasterCode` instead, `C0001`); urgent delivery items use `DC` + their rate instead
+ * (`BC001`); a tube's or needle's is its type's three letters (`CNT003`, `NDL011`, `ConsumableType::codePrefix()`);
+ * urgent delivery items use `DC` + their rate instead
  * (`UrgentDeliveryItemAttributes`). Generated codes take the prefix's own counter
  * (from 001), skipping the reserved numbers (`sh_reserve_exam_codes`, the same for every prefix) and codes already in
  * use (seeded items, counters cleared by `data:reset`). A reserved code (`BC100`) is only ever picked by hand. Call it
@@ -41,7 +41,7 @@ final class ExamCode
      */
     public static function itemPrefixes(): array
     {
-        $consumablePrefixes = array_map(fn (ConsumableRole $role): string => $role->codePrefix(), ConsumableRole::cases());
+        $consumablePrefixes = array_map(fn (ConsumableType $type): string => $type->codePrefix(), ConsumableType::cases());
 
         return array_values(array_unique([self::URGENT_DELIVERY_PREFIX, ...$consumablePrefixes]));
     }
@@ -57,11 +57,11 @@ final class ExamCode
     /**
      * @throws ExamCodesExhausted
      */
-    public function nextConsumable(ConsumableRole $role): string
+    public function nextConsumable(ConsumableType $type): string
     {
-        $prefix = $role->codePrefix();
+        $prefix = $type->codePrefix();
 
-        return $this->generate(self::CONSUMABLE_SEQUENCE, $prefix, $prefix, $role->label());
+        return $this->generate(self::CONSUMABLE_SEQUENCE, $prefix, $prefix, $type->label());
     }
 
     /**

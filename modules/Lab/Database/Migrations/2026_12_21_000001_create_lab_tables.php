@@ -28,8 +28,10 @@ return new class extends Migration
             $table->string('lab_no', 11)->unique();
             $table->foreignId('department_id')->constrained('sh_departments');
             $table->foreignId('sample_type_id')->nullable()->constrained('sh_sample_types');
-            $table->foreignId('container_item_id')->nullable()->constrained('sh_test_items');
-            $table->foreignId('collection_time_id')->nullable()->constrained('sh_collection_times');
+            // Null: no tube, the patient brought the sample and its LAB No label is stuck on it.
+            $table->foreignId('tube_item_id')->nullable()->constrained('sh_test_items');
+            // The collection sequence (1 = the first draw).
+            $table->unsignedSmallInteger('sequence')->default(1);
             $table->boolean('own_tube')->default(false);
             $table->foreignId('split_from_id')->nullable()->constrained('lab_samples');
             $table->string('status');

@@ -10,7 +10,7 @@ use Modules\Shared\Branch\Models\Branch;
 use Modules\Shared\Doctor\Models\Doctor;
 use Modules\Shared\Patient\Models\PatientMaster;
 use Modules\Shared\Rbac\Enums\SharedPermission;
-use Modules\Shared\TestCatalog\Enums\ConsumableRole;
+use Modules\Shared\TestCatalog\Enums\ConsumableType;
 use Modules\Shared\TestCatalog\Models\TestItem;
 use Tests\TestCase;
 
@@ -19,10 +19,10 @@ beforeEach(function () {
     $this->cashier = User::factory()->create();
     grantInBranch($this->cashier, $this->branch, SharedPermission::BillingCreate, SharedPermission::BillingItemAdd, SharedPermission::BillingItemCancel, SharedPermission::BillingDiscountChange);
 
-    $this->needle = TestItem::factory()->consumable(ConsumableRole::Needle)->create(['rate' => 2_000]);
-    $this->edta = TestItem::factory()->consumable(ConsumableRole::Container)->create(['rate' => 3_000]);
-    $this->cbc = TestItem::factory()->collection($this->edta)->create(['rate' => 50_000]);
-    $this->esr = TestItem::factory()->collection($this->edta)->create(['rate' => 30_000]);
+    $this->needle = TestItem::factory()->consumable(ConsumableType::Needle)->create(['rate' => 2_000]);
+    $this->edta = TestItem::factory()->consumable(ConsumableType::Tube)->create(['rate' => 3_000]);
+    $this->cbc = TestItem::factory()->collection([$this->edta, $this->needle])->create(['rate' => 50_000]);
+    $this->esr = TestItem::factory()->collection([$this->edta, $this->needle])->create(['rate' => 30_000]);
     $this->xray = TestItem::factory()->create(['rate' => 70_000]);
     $this->doctor = Doctor::factory()->create();
 });

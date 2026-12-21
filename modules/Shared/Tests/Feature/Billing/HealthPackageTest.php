@@ -8,7 +8,7 @@ use Modules\Shared\Auth\Models\User;
 use Modules\Shared\Billing\Models\HealthPackage;
 use Modules\Shared\Branch\Models\Branch;
 use Modules\Shared\Rbac\Enums\SharedPermission;
-use Modules\Shared\TestCatalog\Enums\ConsumableRole;
+use Modules\Shared\TestCatalog\Enums\ConsumableType;
 use Modules\Shared\TestCatalog\Models\Department;
 use Modules\Shared\TestCatalog\Models\TestItem;
 use Tests\TestCase;
@@ -18,11 +18,11 @@ beforeEach(function () {
     $this->marketer = User::factory()->create();
     grantInBranch($this->marketer, $this->branch, SharedPermission::HealthPackageView, SharedPermission::HealthPackageManage);
 
-    $this->needle = TestItem::factory()->consumable(ConsumableRole::Needle)->create(['code' => 'NDL01', 'rate' => 2_000]);
-    $this->edta = TestItem::factory()->consumable(ConsumableRole::Container)->create(['code' => 'CNT02', 'rate' => 3_000]);
+    $this->needle = TestItem::factory()->consumable(ConsumableType::Needle)->create(['code' => 'NDL01', 'rate' => 2_000]);
+    $this->edta = TestItem::factory()->consumable(ConsumableType::Tube)->create(['code' => 'CNT02', 'rate' => 3_000]);
     $haematology = Department::factory()->create();
-    $this->cbc = TestItem::factory()->collection($this->edta)->create(['department_id' => $haematology->id, 'rate' => 50_000]);
-    $this->esr = TestItem::factory()->collection($this->edta)->create(['department_id' => $haematology->id, 'rate' => 30_000]);
+    $this->cbc = TestItem::factory()->collection([$this->edta, $this->needle])->create(['department_id' => $haematology->id, 'rate' => 50_000]);
+    $this->esr = TestItem::factory()->collection([$this->edta, $this->needle])->create(['department_id' => $haematology->id, 'rate' => 30_000]);
     $this->xray = TestItem::factory()->create(['rate' => 70_000]);
 });
 

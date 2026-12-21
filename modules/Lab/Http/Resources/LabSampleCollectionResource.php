@@ -10,9 +10,8 @@ use Modules\Lab\Models\LabTest;
 use Modules\Shared\Patient\Data\PatientSummary;
 
 /**
- * A bill's Sample Collection screen. Each tube adds `is_urgent` (one of its exams is billed urgent), `due_at` (a later
- * tube's guide time), `label_print_count`, and `label_command`: the printer commands of a label just printed, else
- * null.
+ * A bill's Sample Collection screen. Each sample adds `is_urgent` (one of its exams is billed urgent),
+ * `label_print_count`, and `label_command`: the printer commands of a label just printed, else null.
  *
  * @property LabSampleCollectionView $resource
  */
@@ -40,7 +39,6 @@ final class LabSampleCollectionResource extends JsonResource
             'samples' => $view->samples->map(fn (LabSample $sample): array => [
                 ...LabSampleResource::make($sample)->toArray($request),
                 'is_urgent' => $sample->tests->contains(fn (LabTest $test): bool => in_array($test->billing_item_id, $view->urgentItemIds, true)),
-                'due_at' => ($view->dueAt[$sample->id] ?? null)?->toIso8601String(),
                 'label_print_count' => $view->printCounts[$sample->id] ?? 0,
                 'label_command' => ($view->labelCommands[$sample->id] ?? '') === '' ? null : $view->labelCommands[$sample->id],
             ])->all(),

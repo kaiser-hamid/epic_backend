@@ -45,8 +45,7 @@ final class ListLabSamples
                 'tests.billingItem',
                 'department',
                 'sampleType',
-                'container',
-                'collectionTime',
+                'tube',
                 'collector',
             ]);
 

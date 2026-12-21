@@ -8,11 +8,12 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * One sample collection of a panel exam (legacy Extra Exam row): the catalog exam collected (`part`), when
- * (`collection_time_id`, null = the first draw), and whether it takes its own tube (`own_tube`, legacy SCI).
+ * One sample collection of an exam (legacy Extra Exam row): the catalog exam collected (`part`), at which collection
+ * sequence (`sequence`, legacy SCN: 1 = the first draw), whether it takes its own tube (`own_tube`, legacy SCI) and
+ * whether it counts (`is_active`).
  */
 #[Table('sh_test_item_collections')]
-#[Fillable(['test_item_id', 'part_item_id', 'collection_time_id', 'own_tube', 'position'])]
+#[Fillable(['test_item_id', 'part_item_id', 'sequence', 'own_tube', 'is_active', 'position'])]
 final class TestItemCollection extends Model
 {
     /**
@@ -20,7 +21,7 @@ final class TestItemCollection extends Model
      */
     protected function casts(): array
     {
-        return ['own_tube' => 'boolean'];
+        return ['sequence' => 'integer', 'own_tube' => 'boolean', 'is_active' => 'boolean'];
     }
 
     /**
@@ -39,13 +40,5 @@ final class TestItemCollection extends Model
     public function part(): BelongsTo
     {
         return $this->belongsTo(TestItem::class, 'part_item_id')->withTrashed();
-    }
-
-    /**
-     * @return BelongsTo<CollectionTime, $this>
-     */
-    public function collectionTime(): BelongsTo
-    {
-        return $this->belongsTo(CollectionTime::class, 'collection_time_id');
     }
 }

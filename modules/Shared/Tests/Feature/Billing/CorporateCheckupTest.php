@@ -15,7 +15,7 @@ use Modules\Shared\Billing\Models\CorporateEmployee;
 use Modules\Shared\Billing\Services\DiscountReferenceDirectory;
 use Modules\Shared\Branch\Models\Branch;
 use Modules\Shared\Rbac\Enums\SharedPermission;
-use Modules\Shared\TestCatalog\Enums\ConsumableRole;
+use Modules\Shared\TestCatalog\Enums\ConsumableType;
 use Modules\Shared\TestCatalog\Models\TestItem;
 use Tests\TestCase;
 
@@ -24,9 +24,9 @@ beforeEach(function () {
     $this->marketer = User::factory()->create();
     grantInBranch($this->marketer, $this->branch, SharedPermission::CorporateCheckupView, SharedPermission::CorporateCheckupManage);
 
-    $this->needle = TestItem::factory()->consumable(ConsumableRole::Needle)->create(['rate' => 2_000]);
-    $this->edta = TestItem::factory()->consumable(ConsumableRole::Container)->create(['rate' => 3_000]);
-    $this->cbc = TestItem::factory()->collection($this->edta)->create(['rate' => 50_000]);
+    $this->needle = TestItem::factory()->consumable(ConsumableType::Needle)->create(['rate' => 2_000]);
+    $this->edta = TestItem::factory()->consumable(ConsumableType::Tube)->create(['rate' => 3_000]);
+    $this->cbc = TestItem::factory()->collection([$this->edta, $this->needle])->create(['rate' => 50_000]);
     $this->xray = TestItem::factory()->create(['rate' => 70_000]);
 
     $this->company = Corporate::factory()->checkup()->create(['name' => 'X Corporation']);

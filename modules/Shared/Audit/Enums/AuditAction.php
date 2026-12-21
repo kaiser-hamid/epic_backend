@@ -65,8 +65,6 @@ enum AuditAction: string
     case TestItemSettingsUpdated = 'test_item.settings_updated';
     case SampleTypeCreated = 'sample_type.created';
     case SampleTypeUpdated = 'sample_type.updated';
-    case CollectionTimeCreated = 'collection_time.created';
-    case CollectionTimeUpdated = 'collection_time.updated';
     case ReportGroupCreated = 'report_group.created';
     case ReportGroupUpdated = 'report_group.updated';
     case DepartmentCreated = 'department.created';

@@ -11,19 +11,19 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Modules\Lab\Enums\LabSampleStatus;
 use Modules\Lab\Policies\LabSamplePolicy;
 use Modules\Shared\Auth\Models\User;
-use Modules\Shared\TestCatalog\Models\CollectionTime;
 use Modules\Shared\TestCatalog\Models\Department;
 use Modules\Shared\TestCatalog\Models\SampleType;
 use Modules\Shared\TestCatalog\Models\TestItem;
 
 /**
- * A tube: one LAB No barcode, the exams of one department, container, sample type and collection time (or one exam
- * in its own tube), collected at once.
+ * A sample: one LAB No barcode, the exams of one department, tube, sample type and collection sequence (or one exam
+ * in its own tube), collected at once. No tube (`tube_item_id` null) when the patient brings the sample; its LAB No
+ * label is stuck on their container.
  */
 #[Table('lab_samples')]
 #[UsePolicy(LabSamplePolicy::class)]
 #[Fillable([
-    'lab_order_id', 'lab_no', 'department_id', 'sample_type_id', 'container_item_id', 'collection_time_id', 'own_tube',
+    'lab_order_id', 'lab_no', 'department_id', 'sample_type_id', 'tube_item_id', 'sequence', 'own_tube',
     'split_from_id', 'status', 'collected_at', 'collected_by', 'collection_key',
 ])]
 final class LabSample extends Model
@@ -34,6 +34,7 @@ final class LabSample extends Model
     protected function casts(): array
     {
         return [
+            'sequence' => 'integer',
             'own_tube' => 'boolean',
             'status' => LabSampleStatus::class,
             'collected_at' => 'datetime',
@@ -75,17 +76,9 @@ final class LabSample extends Model
     /**
      * @return BelongsTo<TestItem, $this>
      */
-    public function container(): BelongsTo
+    public function tube(): BelongsTo
     {
-        return $this->belongsTo(TestItem::class, 'container_item_id')->withTrashed();
-    }
-
-    /**
-     * @return BelongsTo<CollectionTime, $this>
-     */
-    public function collectionTime(): BelongsTo
-    {
-        return $this->belongsTo(CollectionTime::class);
+        return $this->belongsTo(TestItem::class, 'tube_item_id')->withTrashed();
     }
 
     /**

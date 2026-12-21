@@ -37,7 +37,7 @@ final class UpdateExamCollections
             TestItem::query()->whereKey($exam->id)->lockForUpdate()->first();
 
             $collections = $this->attributes->collections($exam, $data);
-            $saved = $exam->collections()->get(['part_item_id', 'collection_time_id', 'own_tube', 'position'])->toArray();
+            $saved = $exam->collections()->get(['part_item_id', 'sequence', 'own_tube', 'is_active', 'position'])->toArray();
 
             if ($saved !== $collections) {
                 TestItemCollection::query()->where('test_item_id', $exam->id)->delete();
@@ -46,6 +46,6 @@ final class UpdateExamCollections
             }
         });
 
-        return $this->showExamSettings->get($exam->unsetRelation('collections'));
+        return $this->showExamSettings->get($exam->unsetRelation('collections')->unsetRelation('activeCollections'));
     }
 }

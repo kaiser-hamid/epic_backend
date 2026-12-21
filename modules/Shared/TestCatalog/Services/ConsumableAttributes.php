@@ -4,10 +4,9 @@ namespace Modules\Shared\TestCatalog\Services;
 
 use Illuminate\Validation\ValidationException;
 use Modules\Shared\TestCatalog\Data\ConsumableData;
-use Modules\Shared\TestCatalog\Enums\ConsumableRole;
+use Modules\Shared\TestCatalog\Enums\ConsumableType;
 use Modules\Shared\TestCatalog\Enums\TestItemKind;
 use Modules\Shared\TestCatalog\Exceptions\ExamCodesExhausted;
-use Modules\Shared\TestCatalog\Exceptions\MasterCodesExhausted;
 use Modules\Shared\TestCatalog\Exceptions\ServiceChargesDepartmentMissing;
 use Modules\Shared\TestCatalog\Models\Department;
 use Modules\Shared\TestCatalog\Models\TestItem;
@@ -16,30 +15,27 @@ use Modules\Shared\TestCatalog\Models\TestItem;
  * Checks a consumable form, then fills the item (new or existing) with it. Every broken rule is reported at once:
  *
  * - A new consumable goes under Service Charges (`Department::SERVICE_CHARGES`), which must be active.
- * - A needle's code is the role's prefix + three digits, like an exam code (`ExamCode`): generated (`NDL011`) unless
- *   one of the role's free reserved codes is picked (`NDL100`). A container's is `C` + four digits (`C0001`,
- *   `MasterCode`), generated only. The code and role never change.
- * - At most one active item holds each needle role (`needle`, `child_needle`); the database's partial unique index
- *   stays the lasting guard.
+ * - Its code is the type's prefix + three digits, like an exam code (`ExamCode`): generated (`CNT003`, `NDL011`)
+ *   unless one of the type's free reserved codes is picked (`NDL100`). The code and type never change.
+ * - Only a needle can be the child (butterfly) needle. Any number of needles may be active: each exam lists the ones
+ *   it is drawn with (Vacuette & Needle).
  * - It is never discounted.
  */
 final class ConsumableAttributes
 {
     public function __construct(
         private readonly ExamCode $examCode,
-        private readonly MasterCode $masterCode,
     ) {}
 
     /**
      * @throws ValidationException
      * @throws ExamCodesExhausted
-     * @throws MasterCodesExhausted
      * @throws ServiceChargesDepartmentMissing
      */
     public function fill(TestItem $item, ConsumableData $data): void
     {
         $errors = $this->identityErrors($item, $data);
-        $errors['consumable_role'] ??= $this->needleRoleError($item, $data);
+        $errors['is_child'] ??= $this->childError($data);
         $errors = array_filter($errors);
 
         if ($errors !== []) {
@@ -55,7 +51,7 @@ final class ConsumableAttributes
             $item->fill([
                 'code' => $this->code($data),
                 'kind' => TestItemKind::Consumable,
-                'consumable_role' => $data->consumableRole,
+                'consumable_type' => $data->consumableType,
                 'department_id' => $department->id,
                 'department_name' => $department->name,
                 'discount_group' => null,
@@ -66,6 +62,7 @@ final class ConsumableAttributes
 
         $item->fill([
             'name' => $data->name,
+            'is_child' => $data->isChild,
             'rate' => $data->rate,
             'is_active' => $data->isActive,
         ]);
@@ -73,15 +70,10 @@ final class ConsumableAttributes
 
     /**
      * @throws ExamCodesExhausted
-     * @throws MasterCodesExhausted
      */
     private function code(ConsumableData $data): string
     {
-        return match (true) {
-            $data->consumableRole->hasMasterCode() => $this->masterCode->nextContainer(),
-            $data->code === null => $this->examCode->nextConsumable($data->consumableRole),
-            default => mb_strtoupper($data->code),
-        };
+        return $data->code === null ? $this->examCode->nextConsumable($data->consumableType) : mb_strtoupper($data->code);
     }
 
     /**
@@ -91,37 +83,23 @@ final class ConsumableAttributes
     {
         if ($item->exists) {
             return [
-                'consumable_role' => $data->consumableRole === $item->consumable_role ? null : 'The type cannot change.',
+                'consumable_type' => $data->consumableType === $item->consumable_type ? null : 'The type cannot change.',
             ];
         }
 
-        $prefix = $data->consumableRole->codePrefix();
+        $prefix = $data->consumableType->codePrefix();
 
         return [
             'code' => match (true) {
                 $data->code === null => null,
-                $data->consumableRole->hasMasterCode() => 'A container code is generated; leave it empty.',
                 $this->examCode->isFreeReservedCode($prefix, $data->code) => null,
                 default => "Pick a free reserved code starting with {$prefix}.",
             },
         ];
     }
 
-    private function needleRoleError(TestItem $item, ConsumableData $data): ?string
+    private function childError(ConsumableData $data): ?string
     {
-        $role = $data->consumableRole;
-
-        if (! $data->isActive || ! in_array($role, [ConsumableRole::Needle, ConsumableRole::ChildNeedle], true)) {
-            return null;
-        }
-
-        $taken = TestItem::query()
-            ->where('kind', TestItemKind::Consumable)
-            ->where('consumable_role', $role)
-            ->where('is_active', true)
-            ->when($item->exists, fn ($query) => $query->whereKeyNot($item->id))
-            ->exists();
-
-        return $taken ? "Another active item is already the {$role->label()}. Deactivate it first." : null;
+        return $data->isChild && $data->consumableType !== ConsumableType::Needle ? 'Only a needle can be the child needle.' : null;
     }
 }

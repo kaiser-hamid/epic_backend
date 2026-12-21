@@ -3,12 +3,10 @@
 namespace Modules\Shared\TestCatalog\Database\Factories;
 
 use Illuminate\Database\Eloquent\Factories\Factory;
-use Modules\Shared\TestCatalog\Enums\ConsumableRole;
+use Modules\Shared\TestCatalog\Enums\ConsumableType;
 use Modules\Shared\TestCatalog\Enums\DiscountGroup;
-use Modules\Shared\TestCatalog\Enums\NeedleRequirement;
 use Modules\Shared\TestCatalog\Enums\ReportType;
 use Modules\Shared\TestCatalog\Enums\TestItemKind;
-use Modules\Shared\TestCatalog\Models\CollectionTime;
 use Modules\Shared\TestCatalog\Models\Department;
 use Modules\Shared\TestCatalog\Models\ReportGroup;
 use Modules\Shared\TestCatalog\Models\SampleType;
@@ -99,14 +97,15 @@ final class TestItemFactory extends Factory
     }
 
     /**
-     * A needle, tube or container of the Lab charge department, never discounted.
+     * A tube or needle (`$isChild`: the child butterfly needle) of the Lab charge department, never discounted.
      */
-    public function consumable(ConsumableRole $role): self
+    public function consumable(ConsumableType $type, bool $isChild = false): self
     {
         return $this->state([
             'department_id' => DepartmentFactory::new()->charge(),
             'kind' => TestItemKind::Consumable,
-            'consumable_role' => $role,
+            'consumable_type' => $type,
+            'is_child' => $isChild,
             'discount_group' => null,
             'discount_rate_bp' => 0,
             'discount_not_allowed' => true,
@@ -114,38 +113,60 @@ final class TestItemFactory extends Factory
     }
 
     /**
-     * How the exam's sample is collected: its container (shared on a bill by the exams with the same collection time,
-     * department, container and sample type, unless `$individually`), its needle, when it is drawn (null = the first
-     * draw) and its sample type.
+     * How the exam's sample is collected: its service items (`$serviceItems`, tubes and needles in order, all active;
+     * no tube = the patient brings the sample, no needle = none is drawn), its own tube (`$individually`; else shared
+     * on a bill by the exams with the same sequence, department, tube and sample type), its own needle (`$ownNeedle`;
+     * else one per sequence) and its sample type.
+     *
+     * @param  list<TestItem>  $serviceItems
      */
     public function collection(
-        ?TestItem $container,
-        NeedleRequirement $needle = NeedleRequirement::Shared,
+        array $serviceItems,
         bool $individually = false,
-        ?CollectionTime $at = null,
         ?SampleType $sampleType = null,
+        bool $ownNeedle = false,
     ): self {
-        return $this->state([
-            'container_item_id' => $container?->id,
-            'needle' => $needle,
-            'collect_individually' => $individually,
-            'collection_time_id' => $at?->id,
-            'sample_type_id' => $sampleType?->id,
-        ]);
+        return $this
+            ->state([
+                'collect_individually' => $individually,
+                'collect_needle_individually' => $ownNeedle,
+                'sample_type_id' => $sampleType?->id,
+            ])
+            ->afterCreating(function (TestItem $exam) use ($serviceItems): void {
+                foreach ($serviceItems as $index => $item) {
+                    $exam->serviceItems()->create(['service_item_id' => $item->id, 'position' => $index + 1]);
+                }
+            });
     }
 
     /**
-     * A panel (GTT) collected as these exams, in order: each [exam, collection time (null = the first draw), own tube].
+     * Drawn at this collection sequence only (legacy SCN; 1 = the first draw): the exam lists itself once, its number
+     * of collection times reaching it.
+     */
+    public function drawnAt(int $sequence): self
+    {
+        return $this
+            ->state(['collection_times' => $sequence])
+            ->afterCreating(function (TestItem $exam) use ($sequence): void {
+                $exam->collections()->create(['part_item_id' => $exam->id, 'sequence' => $sequence, 'position' => 1]);
+            });
+    }
+
+    /**
+     * A group of exams (panel, GTT) collected as these, in order: each [exam, sequence (default 1), own tube]. Its
+     * number of collection times is the highest sequence.
      *
-     * @param  list<array{0: TestItem, 1?: CollectionTime|null, 2?: bool}>  $collections
+     * @param  list<array{0: TestItem, 1?: int, 2?: bool}>  $collections
      */
     public function panel(array $collections): self
     {
-        return $this->afterCreating(function (TestItem $panel) use ($collections): void {
+        $times = max(1, ...array_map(fn (array $collection): int => $collection[1] ?? 1, $collections));
+
+        return $this->state(['collection_times' => $times])->afterCreating(function (TestItem $panel) use ($collections): void {
             foreach ($collections as $index => $collection) {
                 $panel->collections()->create([
                     'part_item_id' => $collection[0]->id,
-                    'collection_time_id' => ($collection[1] ?? null)?->id,
+                    'sequence' => $collection[1] ?? 1,
                     'own_tube' => $collection[2] ?? false,
                     'position' => $index + 1,
                 ]);

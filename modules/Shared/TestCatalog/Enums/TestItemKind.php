@@ -6,7 +6,7 @@ namespace Modules\Shared\TestCatalog\Enums;
  * What a catalog item is on a bill.
  *
  * - `exam`: a test. It has a delivery time and a delivery status (normal or urgent), and takes the bill's rounding.
- * - `consumable`: a needle, tube or container (`ConsumableRole`). The form puts it on a bill with Add Vacuette, from
+ * - `consumable`: a tube or needle (`ConsumableType`). The form puts it on a bill with Add Vacuette, from
  *   the exams' collection settings (`CollectionItemsResolver`); it is never picked from the lookup.
  * - `urgent_delivery`: an urgent delivery charge (DC050, DC100, DC150) that allows `urgent_min_lines` to
  *   `urgent_max_lines` urgent exam lines on the bill.

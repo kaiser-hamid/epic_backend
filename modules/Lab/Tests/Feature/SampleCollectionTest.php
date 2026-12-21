@@ -12,8 +12,7 @@ use Modules\Shared\Branch\Models\Branch;
 use Modules\Shared\Patient\Models\PatientMaster;
 use Modules\Shared\Printing\Models\PrintLog;
 use Modules\Shared\Rbac\Enums\SharedPermission;
-use Modules\Shared\TestCatalog\Enums\ConsumableRole;
-use Modules\Shared\TestCatalog\Models\CollectionTime;
+use Modules\Shared\TestCatalog\Enums\ConsumableType;
 use Modules\Shared\TestCatalog\Models\Department;
 use Modules\Shared\TestCatalog\Models\TestItem;
 use Tests\TestCase;
@@ -26,16 +25,16 @@ use Tests\TestCase;
  */
 function billTubes(TestCase $test): array
 {
-    $needle = TestItem::factory()->consumable(ConsumableRole::Needle)->create();
-    $redTube = TestItem::factory()->consumable(ConsumableRole::Container)->create();
-    $fluoride = TestItem::factory()->consumable(ConsumableRole::Container)->create();
+    $needle = TestItem::factory()->consumable(ConsumableType::Needle)->create();
+    $redTube = TestItem::factory()->consumable(ConsumableType::Tube)->create();
+    $fluoride = TestItem::factory()->consumable(ConsumableType::Tube)->create();
     $biochemistry = Department::factory()->create();
-    $exam = fn (TestItem $tube) => TestItem::factory()->collection($tube)->create(['department_id' => $biochemistry->id]);
+    $exam = fn (TestItem $tube) => TestItem::factory()->collection([$tube, $needle])->create(['department_id' => $biochemistry->id]);
     $test->lipid = $exam($redTube);
     $test->alt = $exam($redTube);
     $glucose = $exam($fluoride);
-    $gtt = TestItem::factory()->collection(null)
-        ->panel([[$glucose, null, true], [$glucose, CollectionTime::factory()->create(['minutes_after' => 120]), true]])
+    $gtt = TestItem::factory()
+        ->panel([[$glucose, 1, true], [$glucose, 2, true]])
         ->create(['department_id' => $biochemistry->id]);
 
     grantInBranch($cashier = User::factory()->create(), $test->branch, SharedPermission::BillingCreate);
@@ -55,7 +54,7 @@ function billTubes(TestCase $test): array
     $order = LabOrder::sole();
     $tubeOf = fn (TestItem $part, bool $later = false): LabSample => LabSample::query()
         ->whereHas('tests', fn ($query) => $query->where('part_item_id', $part->id))
-        ->where(fn ($query) => $later ? $query->whereNotNull('collection_time_id') : $query->whereNull('collection_time_id'))
+        ->where('sequence', $later ? 2 : 1)
         ->sole();
 
     return [$order, $tubeOf($test->lipid), $tubeOf($glucose), $tubeOf($glucose, later: true)];
@@ -74,19 +73,18 @@ beforeEach(function () {
     ]);
 });
 
-it('collects the fasting tubes now and leaves the 2-hour tube pending, due 2 hours after the first draw', function () {
-    $this->travelTo(now()->setDateTime(2026, 12, 21, 8, 30));
+it('collects the fasting tubes now and leaves the 2-hour tube pending', function () {
     $invoiceNo = Billing::sole()->invoice_no;
 
     ($this->session)()->getJson("/api/lab/sample-collection?invoice_no={$invoiceNo}")
         ->assertOk()
         ->assertJsonPath('data.invoice.invoice_no', $invoiceNo)
-        ->assertJsonPath('data.samples.*.lab_no', [$this->redTube->lab_no, $this->fasting->lab_no, $this->twoHours->lab_no]);
+        ->assertJsonPath('data.samples.*.lab_no', [$this->redTube->lab_no, $this->fasting->lab_no, $this->twoHours->lab_no])
+        ->assertJsonPath('data.samples.*.sequence', [1, 1, 2]);
 
     $collected = ($this->collect)([$this->redTube, $this->fasting])
         ->assertCreated()
         ->assertJsonPath('data.samples.*.status', ['collected', 'collected', 'pending'])
-        ->assertJsonPath('data.samples.2.due_at', '2026-12-21T10:30:00+06:00')
         ->assertJsonPath('data.samples.2.label_command', null);
 
     expect($collected->json('data.samples.0.label_command'))->toContain($this->redTube->lab_no)

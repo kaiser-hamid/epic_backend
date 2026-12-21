@@ -14,10 +14,10 @@ use Modules\Shared\Auth\Models\User;
 use Modules\Shared\Billing\Data\IssuedInvoice;
 
 /**
- * Opens a bill's lab order inside the bill's transaction, like a Blood Bank case: every tube with its LAB No (the
- * later collection times' too), every report page and every test, from the bill's exam lines. A bill without one
- * opens nothing. Missing setup never stops a bill: an exam without a container gets its own tube, one without a
- * report group its own page. Opening twice returns the order already open.
+ * Opens a bill's lab order inside the bill's transaction, like a Blood Bank case: every sample with its LAB No (the
+ * later sequences' too), every report page and every test, from the bill's exam lines. A bill without one opens
+ * nothing. Missing setup never stops a bill: an exam without a tube (the patient brings the sample) gets its own LAB
+ * No, one without a report group its own page. Opening twice returns the order already open.
  */
 final class OpenLabOrderForInvoice
 {

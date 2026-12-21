@@ -20,8 +20,8 @@ use Modules\Shared\Audit\Contracts\AuditLogger;
 use Modules\Shared\Auth\Models\User;
 
 /**
- * Split: some exams of a pending tube move onto a new tube with its own LAB No (same department, container, sample
- * type and collection time), e.g. when one exam needs its own sample. At least one exam stays; the bill does not
+ * Split: some exams of a pending sample move onto a new sample with its own LAB No (same department, tube, sample
+ * type and collection sequence), e.g. when one exam needs its own sample. At least one exam stays; the bill does not
  * change.
  */
 final class SplitLabSample
@@ -59,7 +59,7 @@ final class SplitLabSample
             }
 
             $split = LabSample::create([
-                ...$sample->only(['lab_order_id', 'department_id', 'sample_type_id', 'container_item_id', 'collection_time_id']),
+                ...$sample->only(['lab_order_id', 'department_id', 'sample_type_id', 'tube_item_id', 'sequence']),
                 'lab_no' => $this->labNumber->next(now()),
                 'own_tube' => true,
                 'split_from_id' => $sample->id,
