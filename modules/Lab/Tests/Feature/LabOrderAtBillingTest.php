@@ -124,6 +124,20 @@ it('gives an exam a LAB No for each tube it lists', function () {
         ->and(LabTest::where('part_item_id', $culture->id)->pluck('lab_sample_id')->unique())->toHaveCount(2);
 });
 
+it('leaves an exam with nothing to collect out of Lab', function () {
+    $calculated = TestItem::factory()->collection([$this->redTube, $this->needle])->reportGroup($this->biochemistryPage)
+        ->create(['collection_times' => null]);
+
+    labBill($this, [$calculated], [])->assertCreated();
+
+    expect(LabOrder::count())->toBe(0);
+
+    labBill($this, [$this->tsh, $calculated], [[$this->needle, 1], [$this->redTube, 1]])->assertCreated();
+
+    expect(LabTest::pluck('part_item_id')->all())->toBe([$this->tsh->id])
+        ->and(LabOrder::sole()->reports()->count())->toBe(1);
+});
+
 it('puts an added exam in a new tube on its group\'s page', function () {
     $billing = screenshotBill($this);
 

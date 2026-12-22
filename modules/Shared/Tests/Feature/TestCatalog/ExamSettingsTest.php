@@ -110,10 +110,10 @@ it('lists an exam\'s active tubes and needles once each, with at most one active
         ->assertJsonPath('data.preview', ['needles' => [], 'tubes' => []]);
 });
 
-it('keeps sample collection sequences within the exam\'s number of collection times', function () {
+it('keeps sample collection sequences within the exam\'s number of collection times, and allows none without one', function () {
     $exam = TestItem::factory()->create();
     $collectedAt = fn (int $sequence) => examSettings($this, $exam, 'PUT', 'collections', ['collections' => [['part_item_id' => $exam->id, 'sequence' => $sequence]]]);
-    $drawnTimes = fn (int $times) => examSettings($this, $exam, 'PUT', 'vacuette', [
+    $drawnTimes = fn (?int $times) => examSettings($this, $exam, 'PUT', 'vacuette', [
         'collect_individually' => false, 'collect_needle_individually' => false, 'collection_times' => $times, 'service_items' => [],
     ]);
 
@@ -121,6 +121,13 @@ it('keeps sample collection sequences within the exam\'s number of collection ti
     $drawnTimes(2)->assertOk();
     $collectedAt(2)->assertOk();
     $drawnTimes(1)->assertJsonValidationErrors(['collection_times' => 'Sample Collections use sequence 2; change them first.']);
+    $drawnTimes(null)->assertJsonValidationErrors(['collection_times' => 'Sample Collections use sequence 2; change them first.']);
+
+    examSettings($this, $exam, 'PUT', 'collections', ['collections' => []])->assertOk();
+    $drawnTimes(null)->assertOk()
+        ->assertJsonPath('data.vacuette.collection_times', null)
+        ->assertJsonPath('data.counts', ['sample_collections' => 0, 'labels' => 0, 'collection_times' => 0]);
+    $collectedAt(1)->assertJsonValidationErrors(['collections' => 'Nothing is collected: set the Number of Collection Time on Vacuette & Needle first.']);
 });
 
 it('keeps sample collections one level deep', function () {

@@ -19,7 +19,8 @@ use Modules\Shared\TestCatalog\Services\CollectionPlanner;
 
 /**
  * Puts bill lines on a lab order: their tubes, each with its LAB No, as `CollectionPlanner` groups them (the same plan
- * Add Vacuette billed), their report pages and their tests. Exam lines only; needles, tubes and charges are skipped.
+ * Add Vacuette billed), their report pages and their tests. Exam lines only; needles, tubes and charges are skipped,
+ * and so (for now) is an exam with nothing to collect (no Number of Collection Time).
  *
  * Pages: a Group Report exam joins the order's open page of its group (made on first use), a Single Report exam gets
  * its own page, a No Report exam none; every sample collection of a panel prints on the panel's page.
@@ -32,7 +33,7 @@ final class LabOrderWriter
     ) {}
 
     /**
-     * The exam lines of `$lines`, with their test items (and sample collections, report groups) loaded.
+     * The exam lines of `$lines` that have something to collect, with their test items (and sample collections, report groups) loaded.
      *
      * @param  list<IssuedInvoiceLine>  $lines
      * @return list<array{line: IssuedInvoiceLine, item: TestItem}>
@@ -50,7 +51,7 @@ final class LabOrderWriter
         foreach ($lines as $line) {
             $item = $items->get($line->testItemId);
 
-            if ($item !== null && $item->kind === TestItemKind::Exam) {
+            if ($item !== null && $item->kind === TestItemKind::Exam && $item->collection_times !== null) {
                 $examLines[] = ['line' => $line, 'item' => $item];
             }
         }

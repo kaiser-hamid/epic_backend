@@ -107,12 +107,17 @@ final class CollectionPlanner
     }
 
     /**
-     * What an exam is collected as: [exam collected, sequence, own tube, own needle] each.
+     * What an exam is collected as: [exam collected, sequence, own tube, own needle] each; nothing when it has no
+     * Number of Collection Time.
      *
      * @return list<array{0: TestItem, 1: int, 2: bool, 3: bool}>
      */
     private function collections(TestItem $item): array
     {
+        if ($item->collection_times === null) {
+            return [];
+        }
+
         if ($item->activeCollections->isEmpty()) {
             return array_map(
                 fn (int $sequence): array => [$item, $sequence, $item->collect_individually, $item->collect_needle_individually],

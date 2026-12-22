@@ -203,7 +203,7 @@ it('gives an infant the adult needle when the exam lists no child needle', funct
     expect(vacuette($response))->toBe(['NDL01' => 1, 'CNT02' => 1]);
 });
 
-it('adds no needle or tube to the bill for an exam without an active default service', function (Closure $exam) {
+it('adds no needle or tube to the bill for an exam without an active default service or with nothing to collect', function (Closure $exam) {
     $exam = $exam($this);
 
     expect(addVacuette($this, ['items' => billLines([$exam])])->assertOk()->json('data'))->toBe([]);
@@ -223,6 +223,9 @@ it('adds no needle or tube to the bill for an exam without an active default ser
         ->collection([$test->edta, ...$test->needles])
         ->panel([[TestItem::factory()->create()], [TestItem::factory()->create(), 2]])
         ->create()],
+    'items listed, no Number of Collection Time' => [fn (TestCase $test): TestItem => TestItem::factory()
+        ->collection([$test->edta, ...$test->needles])
+        ->create(['collection_times' => null])],
 ]);
 
 it('prices the needle and tube lines on the quote without discount', function () {

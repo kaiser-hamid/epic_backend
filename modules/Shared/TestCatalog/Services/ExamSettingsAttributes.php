@@ -111,7 +111,7 @@ final class ExamSettingsAttributes
             default => null,
         };
         $usedSequence = (int) $exam->collections()->max('sequence');
-        $errors['collection_times'] = $usedSequence > $data->collectionTimes
+        $errors['collection_times'] = $usedSequence > ($data->collectionTimes ?? 0)
             ? "Sample Collections use sequence {$usedSequence}; change them first."
             : null;
         $errors = array_filter($errors);
@@ -146,7 +146,8 @@ final class ExamSettingsAttributes
         $this->ensureExam($exam);
 
         $savedPartIds = $exam->collections()->pluck('part_item_id')->all();
-        $collectionTimes = (int) TestItem::query()->whereKey($exam->id)->value('collection_times');
+        $savedTimes = TestItem::query()->whereKey($exam->id)->value('collection_times');
+        $collectionTimes = $savedTimes === null ? null : (int) $savedTimes;
         $partIds = array_map(fn (ExamCollectionData $collection): int => $collection->partItemId, $data->collections);
         $parts = TestItem::query()->findMany($partIds)->keyBy('id');
         $groupIds = TestItemCollection::query()
@@ -163,7 +164,7 @@ final class ExamSettingsAttributes
             $part = $parts->get($collection->partItemId);
             $key = "{$collection->partItemId}:{$collection->sequence}";
 
-            $errors["collections.{$index}.sequence"] = $collection->sequence > $collectionTimes
+            $errors["collections.{$index}.sequence"] = $collectionTimes !== null && $collection->sequence > $collectionTimes
                 ? "At most {$collectionTimes}, the Number of Collection Time on Vacuette & Needle."
                 : null;
             $errors["collections.{$index}.part_item_id"] = match (true) {
@@ -180,7 +181,11 @@ final class ExamSettingsAttributes
             $data->collections,
             fn (ExamCollectionData $collection): bool => $collection->isActive && $collection->partItemId !== $exam->id,
         );
-        $errors['collections'] = $becomesGroup ? $this->listedByGroupError($exam) : null;
+        $errors['collections'] = match (true) {
+            $collectionTimes === null && $data->collections !== [] => 'Nothing is collected: set the Number of Collection Time on Vacuette & Needle first.',
+            $becomesGroup => $this->listedByGroupError($exam),
+            default => null,
+        };
         $errors = array_filter($errors);
 
         if ($errors !== []) {

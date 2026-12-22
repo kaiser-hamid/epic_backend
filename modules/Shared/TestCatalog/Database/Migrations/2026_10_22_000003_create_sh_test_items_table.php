@@ -28,7 +28,7 @@ use Illuminate\Support\Facades\Schema;
  *   tube instead of sharing one with the bill's exams of the same sequence, department, tube and sample type;
  *   `collect_needle_individually` its own needle instead of the one shared per sequence; `collection_times` (legacy
  *   Number of Collection Time, 1 to 9) how many times it is drawn, the highest sequence (SCN) its sample collections
- *   may use. An exam with sample collections (`sh_test_item_collections`: a panel such as GTT, or an exam drawn
+ *   may use; null: nothing is collected, so it adds no tube or needle to a bill and Lab leaves it out. An exam with sample collections (`sh_test_item_collections`: a panel such as GTT, or an exam drawn
  *   later that lists itself with its sequence) is collected as those instead. `min_collection_volume` and
  *   `collection_instructions` are shown to the phlebotomist.
  * - Report, exams only: `report_type` (`ReportType`: own page, a group's shared page, or none) and `report_group_id`
@@ -65,7 +65,7 @@ return new class extends Migration
             $table->foreignId('sample_type_id')->nullable()->constrained('sh_sample_types');
             $table->boolean('collect_individually')->default(false);
             $table->boolean('collect_needle_individually')->default(false);
-            $table->unsignedSmallInteger('collection_times')->default(1);
+            $table->unsignedSmallInteger('collection_times')->nullable()->default(1);
             $table->string('min_collection_volume', 50)->nullable();
             $table->text('collection_instructions')->nullable();
             $table->string('report_type')->default('single');
