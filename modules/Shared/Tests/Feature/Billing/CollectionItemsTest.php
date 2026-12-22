@@ -91,6 +91,32 @@ it('gives one shared needle and one tube per department and tube type, and none 
         ->and($response->json('data.0.kind'))->toBe('consumable');
 });
 
+it('shares a listed tube and needle with the bill\'s other exams, unless the exam collects that one individually', function () {
+    $exam = fn (bool $ownTube = false, bool $ownNeedle = false) => TestItem::factory()
+        ->collection([$this->edta, ...$this->needles], $ownTube, ownNeedle: $ownNeedle)
+        ->create(['department_id' => $this->haematology->id]);
+    [$cbc, $esr, $ownTube, $ownNeedle] = [$exam(), $exam(), $exam(ownTube: true), $exam(ownNeedle: true)];
+
+    $response = addVacuette($this, ['items' => [
+        ['test_item_id' => $cbc->id],
+        ['test_item_id' => $esr->id],
+        ['test_item_id' => $ownTube->id, 'quantity' => 2],
+        ['test_item_id' => $ownNeedle->id, 'quantity' => 2],
+    ]])->assertOk();
+
+    expect(vacuette($response))->toBe(['NDL01' => 1 + 2, 'CNT02' => 1 + 2]);
+});
+
+it('adds one needle per collection time even when the bill\'s exams list different needles', function () {
+    $thinNeedle = TestItem::factory()->consumable(ConsumableType::Needle)->create(['code' => 'NDL03']);
+    $esr = TestItem::factory()->collection([$this->edta, $thinNeedle])->create(['department_id' => $this->haematology->id]);
+    $lipid = TestItem::factory()->collection([$this->redTube, $this->needle])->create(['department_id' => $this->biochemistry->id]);
+
+    $response = addVacuette($this, ['items' => billLines([$esr, $lipid])])->assertOk();
+
+    expect(vacuette($response))->toBe(['NDL03' => 1, 'CNT02' => 1, 'CNT01' => 1]);
+});
+
 it('takes a needle per collection sequence and gives each sample collection of a panel its own tube', function () {
     $blood = SampleType::factory()->create();
     $urine = SampleType::factory()->create();
@@ -176,6 +202,28 @@ it('gives an infant the adult needle when the exam lists no child needle', funct
 
     expect(vacuette($response))->toBe(['NDL01' => 1, 'CNT02' => 1]);
 });
+
+it('adds no needle or tube to the bill for an exam without an active default service', function (Closure $exam) {
+    $exam = $exam($this);
+
+    expect(addVacuette($this, ['items' => billLines([$exam])])->assertOk()->json('data'))->toBe([]);
+
+    saveInfantBill($this, [['test_item_id' => $exam->id]])
+        ->assertCreated()
+        ->assertJsonCount(1, 'data.items');
+})->with([
+    'nothing listed, collected twice' => [fn (TestCase $test): TestItem => TestItem::factory()->create(['collection_times' => 2])],
+    'only inactive items listed' => [function (TestCase $test): TestItem {
+        $exam = TestItem::factory()->collection([$test->edta, ...$test->needles])->create();
+        $exam->serviceItems()->update(['is_active' => false]);
+
+        return $exam;
+    }],
+    'a panel listing items whose sample collections list none' => [fn (TestCase $test): TestItem => TestItem::factory()
+        ->collection([$test->edta, ...$test->needles])
+        ->panel([[TestItem::factory()->create()], [TestItem::factory()->create(), 2]])
+        ->create()],
+]);
 
 it('prices the needle and tube lines on the quote without discount', function () {
     $cbc = TestItem::factory()->collection([$this->edta, ...$this->needles])->create(['department_id' => $this->haematology->id, 'rate' => 40000]);
