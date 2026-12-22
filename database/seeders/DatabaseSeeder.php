@@ -39,10 +39,10 @@ class DatabaseSeeder extends Seeder
         $seedRoleTemplates->handle();
 
         // The branch code is also the prefix of its invoice numbers (e.g. NE2611120001).
-        // Optional modules per branch: only East Gate runs a blood bank for now.
+        // Optional modules per branch: only East Gate runs a blood bank and the lab (Pathology) on this system for now.
         // The lab room (Pathology sample collection zone) is kept per branch; the Lab Copy prints no room.
         $branches = [
-            'NE' => ['East Gate', ['blood-bank'], '201'],
+            'NE' => ['East Gate', ['blood-bank', 'lab'], '201'],
             'NM' => ['Medical Main Gate', [], '301'],
             'NA' => ['Anderkilla', [], null],
             'NH' => ['Halishahar', [], null],
