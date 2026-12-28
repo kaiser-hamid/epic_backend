@@ -9,16 +9,16 @@ use Spatie\LaravelData\Data;
 use Spatie\LaravelData\Mappers\SnakeCaseMapper;
 
 /**
- * The exams (`lab_tests.id`) of a pending tube that move onto a new LAB No.
+ * The exams (`lab_tests.id`) of a bill's pending tubes to split: those of one tube move together onto a new LAB No.
  */
 #[MapName(SnakeCaseMapper::class)]
-final class SplitLabSampleData extends Data
+final class SplitLabSamplesData extends Data
 {
     /**
      * @param  list<int>  $testIds
      */
     public function __construct(
-        #[Min(1), Max(50)]
+        #[Min(1), Max(100)]
         public array $testIds,
     ) {}
 

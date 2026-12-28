@@ -19,6 +19,11 @@ final class LabOrderPolicy
         return $this->accessChecker->allowsOnRecord($user, LabPermission::SampleCollect, $order->branch_id);
     }
 
+    public function splitSamples(User $user, LabOrder $order): bool
+    {
+        return $this->accessChecker->allowsOnRecord($user, LabPermission::SampleSplit, $order->branch_id);
+    }
+
     public function printSampleLabels(User $user, LabOrder $order): bool
     {
         return $this->accessChecker->allowsOnRecord($user, LabPermission::SampleLabelPrint, $order->branch_id);

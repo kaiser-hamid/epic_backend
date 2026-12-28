@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
 use Modules\Lab\Enums\LabPermission;
 use Modules\Lab\Enums\LabPrintDocumentType;
 use Modules\Lab\Models\LabOrder;
@@ -16,6 +17,26 @@ use Modules\Shared\TestCatalog\Enums\ConsumableType;
 use Modules\Shared\TestCatalog\Models\Department;
 use Modules\Shared\TestCatalog\Models\TestItem;
 use Tests\TestCase;
+
+/**
+ * @param  list<array{0: TestItem, 1: int}>  $lines  item and quantity
+ */
+function billLines(TestCase $test, array $lines): LabOrder
+{
+    grantInBranch($cashier = User::factory()->create(), $test->branch, SharedPermission::BillingCreate);
+    signInToBranch($test, $cashier, $test->branch)->postJson('/api/billing/invoices', [
+        'idempotency_key' => (string) Str::uuid(),
+        'documents' => [billDocument()],
+        'patient_type' => 'general',
+        'delivery_at' => now()->toIso8601String(),
+        'paid_amount' => 0,
+        'patient_id' => PatientMaster::factory()->create()->id,
+        'referral' => ['is_self_referral' => true],
+        'items' => array_map(fn (array $line): array => ['test_item_id' => $line[0]->id, 'quantity' => $line[1]], $lines),
+    ])->assertCreated();
+
+    return LabOrder::query()->latest('id')->firstOrFail();
+}
 
 /**
  * Bills Lipid + ALT (one red tube) and a 2-sample GTT (a fluoride tube fasting and one 2 hours after glucose), and
@@ -37,21 +58,7 @@ function billTubes(TestCase $test): array
         ->panel([[$glucose, 1, true], [$glucose, 2, true]])
         ->create(['department_id' => $biochemistry->id]);
 
-    grantInBranch($cashier = User::factory()->create(), $test->branch, SharedPermission::BillingCreate);
-    signInToBranch($test, $cashier, $test->branch)->postJson('/api/billing/invoices', [
-        'idempotency_key' => (string) Str::uuid(),
-        'documents' => [billDocument()],
-        'patient_type' => 'general',
-        'delivery_at' => now()->toIso8601String(),
-        'paid_amount' => 0,
-        'patient_id' => PatientMaster::factory()->create()->id,
-        'referral' => ['is_self_referral' => true],
-        'items' => array_map(fn (array $line): array => ['test_item_id' => $line[0]->id, 'quantity' => $line[1]], [
-            [$test->lipid, 1], [$test->alt, 1], [$gtt, 1], [$needle, 2], [$redTube, 1], [$fluoride, 2],
-        ]),
-    ])->assertCreated();
-
-    $order = LabOrder::sole();
+    $order = billLines($test, [[$test->lipid, 1], [$test->alt, 1], [$gtt, 1], [$needle, 2], [$redTube, 1], [$fluoride, 2]]);
     $tubeOf = fn (TestItem $part, bool $later = false): LabSample => LabSample::query()
         ->whereHas('tests', fn ($query) => $query->where('part_item_id', $part->id))
         ->where('sequence', $later ? 2 : 1)
@@ -116,7 +123,7 @@ it('reprints a tube\'s label only with a reason', function () {
 });
 
 it('splits exams off a pending tube onto a new LAB No, keeping one in the tube and the bill unchanged', function () {
-    $split = fn (LabSample $sample, TestItem ...$parts) => ($this->session)()->postJson("/api/lab/samples/{$sample->id}/split", [
+    $split = fn (LabSample $sample, TestItem ...$parts) => ($this->session)()->postJson("/api/lab/orders/{$sample->lab_order_id}/samples/split", [
         'test_ids' => LabTest::where('lab_sample_id', $sample->id)->whereIn('part_item_id', array_map(fn (TestItem $part): int => $part->id, $parts))->pluck('id')->all(),
     ]);
     $billItems = Billing::sole()->items()->count();
@@ -135,6 +142,54 @@ it('splits exams off a pending tube onto a new LAB No, keeping one in the tube a
     $split($altTube->refresh(), $this->alt)->assertConflict()->assertJson(['code' => 'LAB_SAMPLE_NOT_PENDING']);
 });
 
+it('splits several tubes at once: each one\'s chosen exams onto one new LAB No, leaving a wholly chosen tube alone', function () {
+    $needle = TestItem::factory()->consumable(ConsumableType::Needle)->create();
+    $exams = fn (TestItem $tube, int $count) => TestItem::factory()->count($count)->collection([$tube, $needle])->create(['department_id' => Department::factory()->create()->id])->all();
+    $hormoneTube = TestItem::factory()->consumable(ConsumableType::Tube)->create();
+    $hematologyTube = TestItem::factory()->consumable(ConsumableType::Tube)->create();
+    $hormone = $exams($hormoneTube, 5);
+    $hematology = $exams($hematologyTube, 3);
+    $order = billLines($this, array_map(fn (TestItem $item): array => [$item, 1], [...$hormone, ...$hematology, $needle, $hormoneTube, $hematologyTube]));
+    $split = fn (TestItem ...$chosen) => ($this->session)()->postJson("/api/lab/orders/{$order->id}/samples/split", [
+        'test_ids' => $order->tests()->whereIn('test_item_id', array_column($chosen, 'id'))->pluck('id')->all(),
+    ]);
+    $ids = fn (TestItem ...$items): array => array_column($items, 'id');
+    $tubes = fn (TestResponse $response): array => array_map(fn (array $sample): array => array_column(array_column($sample['tests'], 'exam'), 'id'), $response->json('data.samples'));
+    [$hormoneLabNo, $hematologyLabNo] = $order->samples->pluck('lab_no')->all();
+
+    $first = $split($hormone[0], $hormone[1], $hematology[0])->assertOk()
+        ->assertJsonPath('data.samples.*.split_from_lab_no', [null, null, $hormoneLabNo, $hematologyLabNo]);
+
+    expect($tubes($first))->toBe([
+        $ids($hormone[2], $hormone[3], $hormone[4]),
+        $ids($hematology[1], $hematology[2]),
+        $ids($hormone[0], $hormone[1]),
+        $ids($hematology[0]),
+    ])->and(array_unique($first->json('data.samples.*.lab_no')))->toHaveCount(4);
+
+    $second = $split($hormone[2], $hematology[1], $hematology[2])->assertOk();
+
+    expect($tubes($second))->toBe([
+        $ids($hormone[3], $hormone[4]),
+        $ids($hematology[1], $hematology[2]),
+        $ids($hormone[0], $hormone[1]),
+        $ids($hematology[0]),
+        $ids($hormone[2]),
+    ]);
+});
+
+it('splits nothing when one of the chosen tubes was collected meanwhile', function () {
+    $fastingGlucose = $this->fasting->tests()->sole();
+    ($this->collect)([$this->fasting])->assertCreated();
+    $samples = LabSample::count();
+
+    ($this->session)()->postJson("/api/lab/orders/{$this->order->id}/samples/split", [
+        'test_ids' => [LabTest::where('part_item_id', $this->alt->id)->sole()->id, $fastingGlucose->id],
+    ])->assertConflict()->assertJson(['code' => 'LAB_SAMPLE_NOT_PENDING']);
+
+    expect(LabSample::count())->toBe($samples);
+});
+
 it('keeps a bill\'s tubes to its own branch', function () {
     $otherBranch = Branch::factory()->create();
     grantInBranch($this->phlebotomist, $otherBranch, ...LabPermission::cases());
@@ -142,6 +197,8 @@ it('keeps a bill\'s tubes to its own branch', function () {
 
     $elsewhere->getJson('/api/lab/sample-collection?lab_no='.$this->redTube->lab_no)->assertNotFound()->assertJson(['code' => 'LAB_ORDER_NOT_FOUND']);
     $elsewhere->postJson("/api/lab/orders/{$this->order->id}/samples/collect", ['idempotency_key' => (string) Str::uuid(), 'sample_ids' => [$this->redTube->id]])
+        ->assertForbidden();
+    $elsewhere->postJson("/api/lab/orders/{$this->order->id}/samples/split", ['test_ids' => [LabTest::where('part_item_id', $this->alt->id)->sole()->id]])
         ->assertForbidden();
     $elsewhere->getJson('/api/lab/samples')->assertOk()->assertJsonCount(0, 'data');
 });

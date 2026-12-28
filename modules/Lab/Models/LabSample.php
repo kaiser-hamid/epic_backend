@@ -4,12 +4,10 @@ namespace Modules\Lab\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Table;
-use Illuminate\Database\Eloquent\Attributes\UsePolicy;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Modules\Lab\Enums\LabSampleStatus;
-use Modules\Lab\Policies\LabSamplePolicy;
 use Modules\Shared\Auth\Models\User;
 use Modules\Shared\TestCatalog\Models\Department;
 use Modules\Shared\TestCatalog\Models\SampleType;
@@ -21,7 +19,6 @@ use Modules\Shared\TestCatalog\Models\TestItem;
  * label is stuck on their container.
  */
 #[Table('lab_samples')]
-#[UsePolicy(LabSamplePolicy::class)]
 #[Fillable([
     'lab_order_id', 'lab_no', 'department_id', 'sample_type_id', 'tube_item_id', 'sequence', 'own_tube',
     'split_from_id', 'status', 'collected_at', 'collected_by', 'collection_key',

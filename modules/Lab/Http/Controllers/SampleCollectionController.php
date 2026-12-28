@@ -7,15 +7,14 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Modules\Lab\Actions\CollectLabSamples;
 use Modules\Lab\Actions\PrintLabSampleLabels;
-use Modules\Lab\Actions\SplitLabSample;
+use Modules\Lab\Actions\SplitLabSamples;
 use Modules\Lab\Data\CollectLabSamplesData;
 use Modules\Lab\Data\FindSampleCollectionData;
 use Modules\Lab\Data\PrintLabSampleLabelsData;
-use Modules\Lab\Data\SplitLabSampleData;
+use Modules\Lab\Data\SplitLabSamplesData;
 use Modules\Lab\Http\Resources\LabSampleCollectionResource;
 use Modules\Lab\Http\Resources\LabSampleRowResource;
 use Modules\Lab\Models\LabOrder;
-use Modules\Lab\Models\LabSample;
 use Modules\Lab\Queries\ListLabSamples;
 use Modules\Lab\Queries\ShowLabSampleCollection;
 
@@ -25,7 +24,7 @@ final class SampleCollectionController
         private readonly ShowLabSampleCollection $showLabSampleCollection,
         private readonly ListLabSamples $listLabSamples,
         private readonly CollectLabSamples $collectLabSamples,
-        private readonly SplitLabSample $splitLabSample,
+        private readonly SplitLabSamples $splitLabSamples,
         private readonly PrintLabSampleLabels $printLabSampleLabels,
     ) {}
 
@@ -46,9 +45,9 @@ final class SampleCollectionController
             ->setStatusCode(201);
     }
 
-    public function split(Request $request, LabSample $sample, SplitLabSampleData $data): LabSampleCollectionResource
+    public function split(Request $request, LabOrder $order, SplitLabSamplesData $data): LabSampleCollectionResource
     {
-        return LabSampleCollectionResource::make($this->splitLabSample->handle($request->user(), $sample, $data));
+        return LabSampleCollectionResource::make($this->splitLabSamples->handle($request->user(), $order, $data));
     }
 
     public function printLabels(Request $request, LabOrder $order, PrintLabSampleLabelsData $data): LabSampleCollectionResource
