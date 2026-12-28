@@ -64,7 +64,7 @@ final class SplitLabSamples
             $hasSplit = false;
 
             foreach ($samples as $sample) {
-                if ($sample->status !== LabSampleStatus::Pending) {
+                if ($sample->status !== LabSampleStatus::NotCollected) {
                     throw new LabSampleNotPending($sample->lab_no);
                 }
 
@@ -98,7 +98,7 @@ final class SplitLabSamples
             'lab_no' => $this->labNumber->next(now()),
             'own_tube' => true,
             'split_from_id' => $sample->id,
-            'status' => LabSampleStatus::Pending,
+            'status' => LabSampleStatus::NotCollected,
         ]);
         LabTest::query()->whereKey($moving->modelKeys())->update(['lab_sample_id' => $split->id]);
 

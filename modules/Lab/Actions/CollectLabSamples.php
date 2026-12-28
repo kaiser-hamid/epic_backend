@@ -83,7 +83,7 @@ final class CollectLabSamples
                     continue;
                 }
 
-                if ($sample->status !== LabSampleStatus::Pending) {
+                if ($sample->status !== LabSampleStatus::NotCollected) {
                     throw new LabSampleNotPending($sample->lab_no);
                 }
 
@@ -93,7 +93,7 @@ final class CollectLabSamples
                     'collected_by' => $actor->id,
                     'collection_key' => $data->idempotencyKey,
                 ]);
-                $this->auditLogger->record(LabAuditAction::SamplesCollected, $sample, ['status' => LabSampleStatus::Pending->value], [
+                $this->auditLogger->record(LabAuditAction::SamplesCollected, $sample, ['status' => LabSampleStatus::NotCollected->value], [
                     ...$sample->only(['lab_no', 'status', 'collected_at']),
                     'billing_id' => $order->billing_id,
                 ], $actor);

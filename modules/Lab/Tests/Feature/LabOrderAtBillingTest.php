@@ -169,7 +169,7 @@ it('lets Exam Cancel take off a pending exam but not one whose tube is collected
 
     $lipidTube = LabTest::where('part_item_id', $this->lipid->id)->sole()->sample;
     expect(LabTest::where('part_item_id', $this->alt->id)->sole()->status->value)->toBe('cancelled')
-        ->and($lipidTube->status)->toBe(LabSampleStatus::Pending)
+        ->and($lipidTube->status)->toBe(LabSampleStatus::NotCollected)
         ->and($lipidTube->tests()->where('status', 'active')->count())->toBe(1);
 });
 

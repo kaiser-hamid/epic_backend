@@ -7,7 +7,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 use Modules\Lab\Data\LabSampleRow;
 
 /**
- * A row of the Pending or Collected list.
+ * A row of the Not Collected or Collected list.
  *
  * @property LabSampleRow $resource
  */

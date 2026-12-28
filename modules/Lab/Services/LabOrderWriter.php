@@ -82,7 +82,7 @@ final class LabOrderWriter
                 'tube_item_id' => $tube->tubeItemId,
                 'sequence' => $tube->sequence,
                 'own_tube' => $tube->ownTube,
-                'status' => LabSampleStatus::Pending,
+                'status' => LabSampleStatus::NotCollected,
             ]);
 
             foreach ($tube->collections as $collection) {

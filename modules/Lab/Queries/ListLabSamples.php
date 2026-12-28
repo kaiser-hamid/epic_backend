@@ -19,7 +19,7 @@ use Spatie\QueryBuilder\AllowedFilter;
 use Spatie\QueryBuilder\QueryBuilder;
 
 /**
- * The Pending and Collected lists (`filter[status]`) of the session's branch: tubes by department, urgency, bill
+ * The Not Collected and Collected lists (`filter[status]`) of the session's branch: tubes by department, urgency, bill
  * date (`billed_from`/`billed_to`, the day the tube was numbered) or collection date. Oldest first by default, so the
  * longest-waiting tube is on top.
  */

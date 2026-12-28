@@ -8,7 +8,7 @@ final class LabSampleNotPending extends DomainException
 {
     public function __construct(public readonly string $labNo)
     {
-        parent::__construct("LAB No {$labNo} is no longer pending.");
+        parent::__construct("LAB No {$labNo} is already collected or cancelled.");
     }
 
     public function errorCode(): string

@@ -80,7 +80,7 @@ beforeEach(function () {
     ]);
 });
 
-it('collects the fasting tubes now and leaves the 2-hour tube pending', function () {
+it('collects the fasting tubes now and leaves the 2-hour tube not collected', function () {
     $invoiceNo = Billing::sole()->invoice_no;
     $altReadyAt = now()->addDays(2)->startOfMinute();
     Billing::sole()->items()->where('test_item_id', $this->alt->id)->update(['delivery_at' => $altReadyAt]);
@@ -95,13 +95,13 @@ it('collects the fasting tubes now and leaves the 2-hour tube pending', function
 
     $collected = ($this->collect)([$this->redTube, $this->fasting])
         ->assertCreated()
-        ->assertJsonPath('data.samples.*.status', ['collected', 'collected', 'pending'])
+        ->assertJsonPath('data.samples.*.status', ['collected', 'collected', 'not_collected'])
         ->assertJsonPath('data.samples.2.label_command', null);
 
     expect($collected->json('data.samples.0.label_command'))->toContain($this->redTube->lab_no)
         ->and(PrintLog::where('document_type', LabPrintDocumentType::SampleLabel)->count())->toBe(2);
 
-    ($this->session)()->getJson('/api/lab/samples?filter[status]=pending')
+    ($this->session)()->getJson('/api/lab/samples?filter[status]=not_collected')
         ->assertOk()
         ->assertJsonPath('data.*.lab_no', [$this->twoHours->lab_no])
         ->assertJsonPath('data.0.invoice_no', $invoiceNo);

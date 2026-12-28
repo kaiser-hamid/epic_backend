@@ -7,7 +7,7 @@ use Modules\Shared\Billing\Data\InvoiceSummary;
 use Modules\Shared\Patient\Data\PatientSummary;
 
 /**
- * A tube on the Pending or Collected list, with its bill and patient.
+ * A tube on the Not Collected or Collected list, with its bill and patient.
  */
 final readonly class LabSampleRow
 {
