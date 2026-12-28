@@ -11,7 +11,9 @@ use Modules\Lab\Models\LabTest;
  * A sample (LAB No) and the exams in it. `tube` is null when the patient brings the sample; `sequence` is its
  * collection sequence (1 = the first draw). `exam` is the billed exam; for a panel's chunk (`is_chunk`) `part` is the
  * exam collected in this sample, else the two are the same; `part` carries what the phlebotomist is shown
- * (`min_collection_volume`, `collection_instructions`). `split_from_lab_no` is the sample a Split took it off.
+ * (`min_collection_volume`, `collection_instructions`). `delivery_at` is the exam's own delivery
+ * time on the bill, null when it has none (the bill's time applies). `split_from_lab_no` is the sample a Split took it
+ * off.
  *
  * @mixin LabSample
  */
@@ -52,6 +54,7 @@ final class LabSampleResource extends JsonResource
                     'min_collection_volume' => $test->part->min_collection_volume,
                     'collection_instructions' => $test->part->collection_instructions,
                 ],
+                'delivery_at' => $test->billingItem->delivery_at?->toIso8601String(),
                 'is_chunk' => $test->test_item_id !== $test->part_item_id,
             ])->values()->all(),
         ];

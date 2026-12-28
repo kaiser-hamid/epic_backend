@@ -12,8 +12,6 @@ use Modules\Lab\Models\LabOrder;
 use Modules\Lab\Models\LabSample;
 use Modules\Lab\Services\LabSampleLabelCommands;
 use Modules\Shared\Billing\Contracts\InvoiceDirectory;
-use Modules\Shared\Billing\Enums\DeliveryStatus;
-use Modules\Shared\Billing\Models\BillingItem;
 use Modules\Shared\Branch\Contracts\CurrentBranch;
 use Modules\Shared\Patient\Contracts\PatientDirectory;
 use Modules\Shared\Printing\Contracts\PrintLogger;
@@ -58,6 +56,7 @@ final class ShowLabSampleCollection
             'samples.tests' => fn ($query) => $query->where('status', LabTestStatus::Active),
             'samples.tests.billedTestItem',
             'samples.tests.part',
+            'samples.tests.billingItem',
             'samples.department',
             'samples.sampleType',
             'samples.tube',
@@ -79,11 +78,6 @@ final class ShowLabSampleCollection
             invoice: $invoice,
             patient: $patient,
             samples: $samples,
-            urgentItemIds: BillingItem::query()
-                ->where('billing_id', $order->billing_id)
-                ->where('delivery_status', DeliveryStatus::Urgent)
-                ->pluck('id')
-                ->all(),
             printCounts: $samples->mapWithKeys(fn (LabSample $sample): array => [
                 $sample->id => $this->printLogger->printCount(LabPrintDocumentType::SampleLabel, $sample),
             ])->all(),

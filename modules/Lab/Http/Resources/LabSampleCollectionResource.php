@@ -7,6 +7,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 use Modules\Lab\Data\LabSampleCollectionView;
 use Modules\Lab\Models\LabSample;
 use Modules\Lab\Models\LabTest;
+use Modules\Shared\Billing\Enums\DeliveryStatus;
 use Modules\Shared\Patient\Data\PatientSummary;
 
 /**
@@ -38,7 +39,7 @@ final class LabSampleCollectionResource extends JsonResource
             'patient' => self::patient($view->patient),
             'samples' => $view->samples->map(fn (LabSample $sample): array => [
                 ...LabSampleResource::make($sample)->toArray($request),
-                'is_urgent' => $sample->tests->contains(fn (LabTest $test): bool => in_array($test->billing_item_id, $view->urgentItemIds, true)),
+                'is_urgent' => $sample->tests->contains(fn (LabTest $test): bool => $test->billingItem->delivery_status === DeliveryStatus::Urgent),
                 'label_print_count' => $view->printCounts[$sample->id] ?? 0,
                 'label_command' => ($view->labelCommands[$sample->id] ?? '') === '' ? null : $view->labelCommands[$sample->id],
             ])->all(),

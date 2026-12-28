@@ -82,12 +82,16 @@ beforeEach(function () {
 
 it('collects the fasting tubes now and leaves the 2-hour tube pending', function () {
     $invoiceNo = Billing::sole()->invoice_no;
+    $altReadyAt = now()->addDays(2)->startOfMinute();
+    Billing::sole()->items()->where('test_item_id', $this->alt->id)->update(['delivery_at' => $altReadyAt]);
+    Billing::sole()->items()->where('test_item_id', $this->lipid->id)->update(['delivery_at' => null]);
 
     ($this->session)()->getJson("/api/lab/sample-collection?invoice_no={$invoiceNo}")
         ->assertOk()
         ->assertJsonPath('data.invoice.invoice_no', $invoiceNo)
         ->assertJsonPath('data.samples.*.lab_no', [$this->redTube->lab_no, $this->fasting->lab_no, $this->twoHours->lab_no])
-        ->assertJsonPath('data.samples.*.sequence', [1, 1, 2]);
+        ->assertJsonPath('data.samples.*.sequence', [1, 1, 2])
+        ->assertJsonPath('data.samples.0.tests.*.delivery_at', [null, $altReadyAt->toIso8601String()]);
 
     $collected = ($this->collect)([$this->redTube, $this->fasting])
         ->assertCreated()
