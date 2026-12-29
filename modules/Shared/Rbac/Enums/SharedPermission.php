@@ -47,6 +47,8 @@ enum SharedPermission: string implements PermissionDefinition
     case CorporateCheckupManage = 'sh.corporate_checkup.manage';
     case DiscountPolicyView = 'sh.discount_policy.view';
     case DiscountPolicyManage = 'sh.discount_policy.manage';
+    case BarcodeLabelView = 'sh.barcode_label.view';
+    case BarcodeLabelManage = 'sh.barcode_label.manage';
     case TestItemView = 'sh.test_item.view';
     case TestItemCreate = 'sh.test_item.create';
     case TestItemUpdate = 'sh.test_item.update';
@@ -58,7 +60,7 @@ enum SharedPermission: string implements PermissionDefinition
      * Shared code serves five screens: billing (with patient registration, which happens on the bill),
      * user & permission administration, the Diagnostic System menu (Configuration: the test catalog's test items
      * and departments), the Config menu (Marketing: the discount reference lists, the health packages, the corporate checkups and the discount policies) and the Miscellaneous menu (the
-     * SMS log).
+     * SMS log, the barcode and label designs).
      */
     public function module(): string
     {
@@ -128,7 +130,10 @@ enum SharedPermission: string implements PermissionDefinition
 
     private function isMiscellaneous(): bool
     {
-        return $this === self::SmsLogView;
+        return match ($this) {
+            self::SmsLogView, self::BarcodeLabelView, self::BarcodeLabelManage => true,
+            default => false,
+        };
     }
 
     public function group(): string
@@ -146,6 +151,7 @@ enum SharedPermission: string implements PermissionDefinition
             self::HealthPackageView, self::HealthPackageManage => 'Health packages',
             self::CorporateCheckupView, self::CorporateCheckupManage => 'Corporate checkups',
             self::DiscountPolicyView, self::DiscountPolicyManage => 'Discount policies',
+            self::BarcodeLabelView, self::BarcodeLabelManage => 'Barcode & Label',
             self::TestItemView, self::TestItemCreate, self::TestItemUpdate => 'Test items',
             self::DepartmentView, self::DepartmentCreate, self::DepartmentUpdate => 'Departments',
             default => 'Users',
@@ -192,6 +198,8 @@ enum SharedPermission: string implements PermissionDefinition
             self::CorporateCheckupManage => 'Add and edit corporate checkup companies and exam groups; add, edit, import and delete their employees',
             self::DiscountPolicyView => 'View the discount policies (their rate per discount group and status)',
             self::DiscountPolicyManage => 'Edit the discount policies\' rates and status (new bills only)',
+            self::BarcodeLabelView => 'View the barcode and label designs of the label printers',
+            self::BarcodeLabelManage => 'Add, edit and delete barcode and label designs (an edit changes the next print in every branch)',
             self::TestItemView => 'View the test catalog\'s test items (exams, consumables, urgent delivery items, services)',
             self::TestItemCreate => 'Add test items to the test catalog',
             self::TestItemUpdate => 'Edit, activate and deactivate test items (rate, delivery hours, collection settings…)',

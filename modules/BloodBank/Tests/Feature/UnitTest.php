@@ -19,8 +19,10 @@ use Modules\Shared\Branch\Models\Branch;
 use Modules\Shared\Patient\Enums\BloodGroup;
 use Modules\Shared\Patient\Enums\Gender;
 use Modules\Shared\Patient\Models\PatientMaster;
+use Modules\Shared\Printing\Database\Seeders\BarcodeLabelSeeder;
 
 beforeEach(function () {
+    $this->seed(BarcodeLabelSeeder::class);
     $this->branch = Branch::factory()->create();
     $this->technologist = User::factory()->create();
     grantInBranch($this->technologist, $this->branch, BloodBankPermission::UnitView, BloodBankPermission::UnitLabelPrint);

@@ -69,4 +69,8 @@ enum AuditAction: string
     case ReportGroupUpdated = 'report_group.updated';
     case DepartmentCreated = 'department.created';
     case DepartmentUpdated = 'department.updated';
+    /** Miscellaneous > Barcode & Label: a GoDEX label design added, edited or deleted. */
+    case BarcodeLabelCreated = 'barcode_label.created';
+    case BarcodeLabelUpdated = 'barcode_label.updated';
+    case BarcodeLabelDeleted = 'barcode_label.deleted';
 }

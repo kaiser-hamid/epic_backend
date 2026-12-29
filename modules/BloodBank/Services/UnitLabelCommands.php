@@ -10,10 +10,11 @@ use Modules\Shared\Patient\Data\PatientSummary;
 use Modules\Shared\Patient\Enums\BloodGroup;
 use Modules\Shared\Patient\Enums\Gender;
 use Modules\Shared\Printing\Contracts\LabelRenderer;
+use Modules\Shared\Printing\Enums\LabelCode;
 
 /**
  * The printer command for each unit label, each value cut to the length its template variable declares. A unit
- * reserved for or issued to a patient gets the patient label (`resources/label/bb_bag_label.ezpx`; for a stock unit
+ * reserved for or issued to a patient gets the patient label (label design `bb_bag_label`; for a stock unit
  * it is printed over the storage label):
  * - `V00` (barcode): the unit no
  * - `V01`, `V02`: collection and expiry date (`d/m/Y`)
@@ -24,7 +25,7 @@ use Modules\Shared\Printing\Contracts\LabelRenderer;
  * - `V09`, `V10`: the referring doctor and number of the case's invoice
  *
  * A stock unit (also one held for a case while its serology is pending) gets the storage label
- * (`resources/label/bb_bg_storage_bag_label.ezpx`):
+ * (label design `bb_bg_storage_bag_label`):
  * - `V00` (barcode): the unit no; `V01` (barcode): the donor no
  * - `V02` to `V04`: the donor's name (at most 24 characters), age (`32Y`) and gender (`Male`)
  * - `V05`: the blood group; `V06`: the component code
@@ -32,10 +33,6 @@ use Modules\Shared\Printing\Contracts\LabelRenderer;
  */
 final class UnitLabelCommands
 {
-    private const string PATIENT_TEMPLATE = 'bb_bag_label.ezpx';
-
-    private const string STORAGE_TEMPLATE = 'bb_bg_storage_bag_label.ezpx';
-
     private const int STORAGE_DONOR_NAME_LENGTH = 24;
 
     public function __construct(
@@ -63,7 +60,7 @@ final class UnitLabelCommands
             $bloodGroup = $this->bloodGroup($unit->blood_group ?? $donor->blood_group);
 
             if (PrintDocumentType::unitLabelFor($unit->status) === PrintDocumentType::StorageLabel) {
-                $commands[$unit->id] = $this->labels->render(self::STORAGE_TEMPLATE, [
+                $commands[$unit->id] = $this->labels->render(LabelCode::BloodBagStorage, [
                     'V00' => $unit->unit_no,
                     'V01' => $donor->donor_no,
                     'V02' => mb_substr($donor->name, 0, self::STORAGE_DONOR_NAME_LENGTH),
@@ -80,7 +77,7 @@ final class UnitLabelCommands
 
             $invoice = $invoices[$billingIds[$unit->id]] ?? null;
 
-            $commands[$unit->id] = $this->labels->render(self::PATIENT_TEMPLATE, [
+            $commands[$unit->id] = $this->labels->render(LabelCode::BloodBagPatient, [
                 'V00' => $unit->unit_no,
                 'V01' => $this->date($unit->collection->collected_at),
                 'V02' => $this->date($unit->expires_at),

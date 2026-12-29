@@ -9,21 +9,22 @@ use Modules\Shared\Billing\Data\InvoiceSummary;
 use Modules\Shared\Patient\Data\PatientSummary;
 use Modules\Shared\Patient\Enums\Gender;
 use Modules\Shared\Printing\Contracts\LabelRenderer;
+use Modules\Shared\Printing\Enums\LabelCode;
 
 /**
- * The printer commands of tube labels (`lab_sample_label.ezpx`, the Blood Bank sample label's layout): the LAB No
- * barcode, the invoice no (without its branch code) and LAB No, the short names of the tube's exams, and the
- * patient's gender and age with the print time.
+ * The printer commands of tube labels (label design `lab_sample_label`). The renderer cuts each value to the length
+ * the design declares for its variable:
+ * - `V00` (barcode): the LAB No
+ * - `V01`: `{invoice no}|{LAB No}`, e.g. `NE2612312523|12612542369`
+ * - `V02`: the short names of the tube's exams (the name of an exam without one, never its code), comma separated,
+ *   as many as fit the line
+ * - `V03`: `{M|F|O}-{age} {print time}`, e.g. `F-50Y 29/12/2026 08:30 PM`
+ * - `V04`: the exams that did not fit `V02`, on a second line; empty when all did
  */
 final class LabSampleLabelCommands
 {
-    private const string TEMPLATE = 'lab_sample_label.ezpx';
-
-    /** Invoice numbers start with the branch code (`NB2610310001`); the label leaves it out. */
-    private const int BRANCH_CODE_LENGTH = 2;
-
-    /** What fits the label's exam line. */
-    private const int EXAMS_WIDTH = 20;
+    /** The length the design declares for `V02`, the first line of exams. */
+    private const int EXAMS_LINE_LENGTH = 20;
 
     public function __construct(private readonly LabelRenderer $labels) {}
 
@@ -37,21 +38,40 @@ final class LabSampleLabelCommands
         $commands = [];
 
         foreach ($samples as $sample) {
-            $exams = $sample->tests
+            [$exams, $moreExams] = $this->examLines($sample->tests
                 ->filter(fn (LabTest $test): bool => $test->status === LabTestStatus::Active)
-                ->map(fn (LabTest $test): string => $test->part->short_name ?? $test->part->code)
+                ->map(fn (LabTest $test): string => $test->part->short_name ?? $test->part->name)
                 ->unique()
-                ->implode(',');
+                ->implode(','));
 
-            $commands[$sample->id] = $this->labels->render(self::TEMPLATE, [
+            $commands[$sample->id] = $this->labels->render(LabelCode::LabSample, [
                 'V00' => $sample->lab_no,
-                'V01' => substr($invoice->invoiceNo, self::BRANCH_CODE_LENGTH).'|'.$sample->lab_no,
-                'V02' => mb_substr($exams, 0, self::EXAMS_WIDTH),
+                'V01' => $invoice->invoiceNo.'|'.$sample->lab_no,
+                'V02' => $exams,
                 'V03' => $this->genderAndAge($patient).' '.$printedAt,
+                'V04' => $moreExams,
             ]);
         }
 
         return $commands;
+    }
+
+    /**
+     * Breaks the exams after the last name that fits the first line; a first name longer than the line is cut there.
+     *
+     * @return array{0: string, 1: string}
+     */
+    private function examLines(string $exams): array
+    {
+        if (mb_strlen($exams) <= self::EXAMS_LINE_LENGTH) {
+            return [$exams, ''];
+        }
+
+        $break = mb_strrpos(mb_substr($exams, 0, self::EXAMS_LINE_LENGTH + 1), ',');
+
+        return $break === false
+            ? [mb_substr($exams, 0, self::EXAMS_LINE_LENGTH), mb_substr($exams, self::EXAMS_LINE_LENGTH)]
+            : [mb_substr($exams, 0, $break), mb_substr($exams, $break + 1)];
     }
 
     private function genderAndAge(?PatientSummary $patient): string

@@ -10,7 +10,11 @@ use Modules\Lab\Models\LabTest;
 use Modules\Shared\Auth\Models\User;
 use Modules\Shared\Billing\Models\Billing;
 use Modules\Shared\Branch\Models\Branch;
+use Modules\Shared\Patient\Enums\Gender;
 use Modules\Shared\Patient\Models\PatientMaster;
+use Modules\Shared\Printing\Database\Seeders\BarcodeLabelSeeder;
+use Modules\Shared\Printing\Enums\LabelCode;
+use Modules\Shared\Printing\Models\BarcodeLabel;
 use Modules\Shared\Printing\Models\PrintLog;
 use Modules\Shared\Rbac\Enums\SharedPermission;
 use Modules\Shared\TestCatalog\Enums\ConsumableType;
@@ -68,6 +72,7 @@ function billTubes(TestCase $test): array
 }
 
 beforeEach(function () {
+    $this->seed(BarcodeLabelSeeder::class);
     $this->branch = Branch::factory()->create();
     enableModulesIn($this->branch, 'lab');
     $this->phlebotomist = User::factory()->create();
@@ -106,6 +111,31 @@ it('collects the fasting tubes now and leaves the 2-hour tube not collected', fu
         ->assertJsonPath('data.*.lab_no', [$this->twoHours->lab_no])
         ->assertJsonPath('data.0.invoice_no', $invoiceNo);
 });
+
+it('prints the LAB No, the full invoice no, the exams on two lines and the patient on a tube label', function (array $shortNames, string $firstLine, string $secondLine) {
+    PatientMaster::sole()->update(['gender' => Gender::Female, 'date_of_birth' => null, 'age_years' => 50, 'age_months' => null, 'age_days' => null]);
+    $this->lipid->update(['name' => 'TSH', 'short_name' => $shortNames[0]]);
+    $this->alt->update(['short_name' => $shortNames[1]]);
+    BarcodeLabel::where('code', LabelCode::LabSample)->sole()->update([
+        'ezpx' => implode("\r\n", ['^W38', '^L', 'V00,12,,jl', 'V01,26,,jl', 'V02,20,,jl', 'V03,28,,jl', 'V04,19,,jl', '^V00', '^V01', '^V02', '^V04', '^V03', 'E']),
+    ]);
+    $this->travelTo(now()->addDay()->setTime(20, 30));
+
+    $command = ($this->collect)([$this->redTube])->assertCreated()->json('data.samples.0.label_command');
+
+    expect(array_slice(explode("\r\n", $command), 7, 5))->toBe([
+        $this->redTube->lab_no,
+        Billing::sole()->invoice_no.'|'.$this->redTube->lab_no,
+        $firstLine,
+        $secondLine,
+        'F-50Y '.now()->format('d/m/Y').' 08:30 PM',
+    ]);
+})->with([
+    'all on the first line' => [['LIPID PROFILE', 'SGPT/T'], 'LIPID PROFILE,SGPT/T', ''],
+    'an exam without a short name prints its name' => [[null, 'ALT'], 'TSH,ALT', ''],
+    'the name that does not fit moves down whole' => [['LIPID PROFILE', 'SGPT (ALT)'], 'LIPID PROFILE', 'SGPT (ALT)'],
+    'a name longer than the line runs on' => [['CREATININE CLEARANCE RATE', 'ALT'], 'CREATININE CLEARANCE', ' RATE,ALT'],
+]);
 
 it('gives a resubmitted Collect its tubes back without a second label, but refuses collecting a tube again', function () {
     $key = (string) Str::uuid();

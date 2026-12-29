@@ -79,8 +79,9 @@ use Modules\Shared\Patient\Services\EloquentPatientDirectory;
 use Modules\Shared\Printing\Contracts\LabelRenderer;
 use Modules\Shared\Printing\Contracts\PdfRenderer;
 use Modules\Shared\Printing\Contracts\PrintLogger;
+use Modules\Shared\Printing\Models\BarcodeLabel;
 use Modules\Shared\Printing\Services\EloquentPrintLogger;
-use Modules\Shared\Printing\Services\FileLabelRenderer;
+use Modules\Shared\Printing\Services\EzplLabelRenderer;
 use Modules\Shared\Printing\Services\MpdfRenderer;
 use Modules\Shared\Rbac\Console\SyncPermissionsCommand;
 use Modules\Shared\Rbac\Contracts\AccessChecker;
@@ -110,7 +111,7 @@ final class SharedServiceProvider extends ServiceProvider
     public array $bindings = [
         PrintLogger::class => EloquentPrintLogger::class,
         PdfRenderer::class => MpdfRenderer::class,
-        LabelRenderer::class => FileLabelRenderer::class,
+        LabelRenderer::class => EzplLabelRenderer::class,
         AuditLogger::class => EloquentAuditLogger::class,
         NumberGenerator::class => DatabaseNumberGenerator::class,
         InvoiceDirectory::class => EloquentInvoiceDirectory::class,
@@ -233,6 +234,7 @@ final class SharedServiceProvider extends ServiceProvider
             'sh.director_shareholder' => DirectorShareholder::class,
             'sh.special_doctor_ward' => SpecialDoctorWard::class,
             'sh.discount_policy' => DiscountPolicy::class,
+            'sh.barcode_label' => BarcodeLabel::class,
         ]);
 
         $permissions->register(SharedPermission::class);
@@ -390,6 +392,8 @@ final class SharedServiceProvider extends ServiceProvider
         RateLimiter::for('corporate-employee-import', fn (Request $request): Limit => Limit::perMinute(10)->by((string) $request->user()?->getAuthIdentifier()));
 
         RateLimiter::for('health-package-write', fn (Request $request): Limit => Limit::perMinute(30)->by((string) $request->user()?->getAuthIdentifier()));
+
+        RateLimiter::for('barcode-label-write', fn (Request $request): Limit => Limit::perMinute(30)->by((string) $request->user()?->getAuthIdentifier()));
 
         RateLimiter::for('catalog-write', fn (Request $request): Limit => Limit::perMinute(60)->by((string) $request->user()?->getAuthIdentifier()));
     }

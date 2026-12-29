@@ -24,9 +24,11 @@ use Modules\Shared\Billing\Models\Billing;
 use Modules\Shared\Branch\Models\Branch;
 use Modules\Shared\Patient\Enums\BloodGroup;
 use Modules\Shared\Patient\Models\PatientMaster;
+use Modules\Shared\Printing\Database\Seeders\BarcodeLabelSeeder;
 use Modules\Shared\Printing\Models\PrintLog;
 
 beforeEach(function () {
+    $this->seed(BarcodeLabelSeeder::class);
     $this->branch = Branch::factory()->create();
     $this->staff = User::factory()->create(['name' => 'Rina Akter']);
     grantInBranch(

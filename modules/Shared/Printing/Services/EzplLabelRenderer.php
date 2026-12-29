@@ -2,11 +2,13 @@
 
 namespace Modules\Shared\Printing\Services;
 
-use Illuminate\Filesystem\Filesystem;
 use Modules\Shared\Printing\Contracts\LabelRenderer;
+use Modules\Shared\Printing\Enums\LabelCode;
+use Modules\Shared\Printing\Exceptions\LabelDesignNotFound;
+use Modules\Shared\Printing\Models\BarcodeLabel;
 
 /**
- * Label templates are GoLabel EZPL exports under `resources/label`, for a 203 dpi (8 dots/mm) GoDEX printer. Each
+ * Label designs are GoLabel EZPL exports kept in `sh_barcode_labels`, for a 203 dpi (8 dots/mm) GoDEX printer. Each
  * `^Vxx` is replaced with its value, cut to the variable's declared length (`Vxx,length,,jc28`); the variables are
  * `UNPROMPT`, so the printer never waits for input.
  *
@@ -15,9 +17,9 @@ use Modules\Shared\Printing\Contracts\LabelRenderer;
  * (`^W`, mm), measured with the CG Triumvirate (Helvetica) widths of the internal fonts A–H (6–30 pt). A value too
  * wide for the label drops to the next smaller font. Values are put on one line and line endings are CRLF.
  *
- * The copy count is the template's `^Cn` setup line (GoDEX: copies of each label), set to the requested copies.
+ * The copy count is the design's `^Cn` setup line (GoDEX: copies of each label), set to the requested copies.
  */
-final class FileLabelRenderer implements LabelRenderer
+final class EzplLabelRenderer implements LabelRenderer
 {
     private const int DOTS_PER_MM = 8;
 
@@ -46,13 +48,10 @@ final class FileLabelRenderer implements LabelRenderer
         556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584,
     ];
 
-    public function __construct(
-        private readonly Filesystem $files,
-    ) {}
-
-    public function render(string $template, array $values, int $copies = 1): string
+    public function render(LabelCode $label, array $values, int $copies = 1): string
     {
-        $lines = preg_split('/\r?\n/', $this->files->get(resource_path('label/'.$template))) ?: [];
+        $design = BarcodeLabel::query()->where('code', $label)->first() ?? throw new LabelDesignNotFound($label);
+        $lines = preg_split('/\r?\n/', $design->ezpx) ?: [];
         $labelWidth = $this->labelWidthDots($lines);
 
         $variables = [];

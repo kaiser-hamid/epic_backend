@@ -18,10 +18,12 @@ use Modules\Shared\Billing\Models\BillingItem;
 use Modules\Shared\Branch\Models\Branch;
 use Modules\Shared\Patient\Enums\Gender;
 use Modules\Shared\Patient\Models\PatientMaster;
+use Modules\Shared\Printing\Database\Seeders\BarcodeLabelSeeder;
 use Modules\Shared\Printing\Models\PrintLog;
 use Modules\Shared\TestCatalog\Models\TestItem;
 
 beforeEach(function () {
+    $this->seed(BarcodeLabelSeeder::class);
     $this->branch = Branch::factory()->create();
     $this->technologist = User::factory()->create();
     grantInBranch(

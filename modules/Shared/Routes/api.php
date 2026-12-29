@@ -37,6 +37,7 @@ use Modules\Shared\Doctor\Http\Controllers\DoctorDepartmentOptionController;
 use Modules\Shared\Doctor\Models\Doctor;
 use Modules\Shared\Notification\Http\Controllers\SmsLogController;
 use Modules\Shared\Patient\Http\Controllers\PatientController;
+use Modules\Shared\Printing\Http\Controllers\BarcodeLabelController;
 use Modules\Shared\Rbac\Http\Controllers\PermissionController;
 use Modules\Shared\Rbac\Http\Controllers\RoleController;
 use Modules\Shared\Rbac\Http\Controllers\UserAccessController;
@@ -269,6 +270,17 @@ Route::prefix('catalog')->name('catalog.')->middleware(['erp.auth', 'erp.passwor
     Route::get('departments', [DepartmentController::class, 'index'])->middleware('can:sh.department.view')->name('departments.index');
     Route::post('departments', [DepartmentController::class, 'store'])->middleware(['can:sh.department.create', 'throttle:catalog-write'])->name('departments.store');
     Route::put('departments/{department}', [DepartmentController::class, 'update'])->middleware(['can:sh.department.update', 'throttle:catalog-write'])->name('departments.update');
+});
+
+/*
+| Miscellaneous > Barcode & Label: the GoDEX label designs that every module's label printing uses.
+*/
+Route::prefix('printing')->name('printing.')->middleware(['erp.auth', 'erp.password-changed'])->group(function (): void {
+    Route::get('barcode-labels', [BarcodeLabelController::class, 'index'])->middleware('can:sh.barcode_label.view')->name('barcode-labels.index');
+    Route::post('barcode-labels', [BarcodeLabelController::class, 'store'])->middleware(['can:sh.barcode_label.manage', 'throttle:barcode-label-write'])->name('barcode-labels.store');
+    Route::get('barcode-labels/{barcodeLabel}', [BarcodeLabelController::class, 'show'])->middleware('can:sh.barcode_label.view')->name('barcode-labels.show');
+    Route::put('barcode-labels/{barcodeLabel}', [BarcodeLabelController::class, 'update'])->middleware(['can:sh.barcode_label.manage', 'throttle:barcode-label-write'])->name('barcode-labels.update');
+    Route::delete('barcode-labels/{barcodeLabel}', [BarcodeLabelController::class, 'destroy'])->middleware(['can:sh.barcode_label.manage', 'throttle:barcode-label-write'])->name('barcode-labels.destroy');
 });
 
 Route::prefix('notifications')->name('notifications.')->middleware(['erp.auth', 'erp.password-changed'])->group(function (): void {

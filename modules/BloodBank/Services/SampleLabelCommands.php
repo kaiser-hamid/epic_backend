@@ -8,9 +8,10 @@ use Modules\BloodBank\Models\PatientCase;
 use Modules\Shared\Billing\Contracts\InvoiceDirectory;
 use Modules\Shared\Patient\Enums\Gender;
 use Modules\Shared\Printing\Contracts\LabelRenderer;
+use Modules\Shared\Printing\Enums\LabelCode;
 
 /**
- * The barcode label printer command for each sample (`resources/label/bb_barcode_label.ezpx`), each value cut to
+ * The barcode label printer command for each sample (label design `bb_barcode_label`), each value cut to
  * the length its template variable declares:
  * - `V00` (barcode): the sample no
  * - `V01`: `{invoice no without the branch code}|{sample no}`, the invoice being the subject's own (an additional
@@ -22,8 +23,6 @@ use Modules\Shared\Printing\Contracts\LabelRenderer;
  */
 final class SampleLabelCommands
 {
-    private const string TEMPLATE = 'bb_barcode_label.ezpx';
-
     /**
      * Invoice numbers start with the branch code (`NB2610310001`); the label leaves it out.
      */
@@ -59,7 +58,7 @@ final class SampleLabelCommands
             $billingId = $billingIds[$view->sample->id];
             $sampleNo = $view->sample->sample_no;
 
-            $commands[$view->sample->id] = $this->labels->render(self::TEMPLATE, [
+            $commands[$view->sample->id] = $this->labels->render(LabelCode::BloodBankSample, [
                 'V00' => $sampleNo,
                 'V01' => substr($billingId === null ? '' : ($invoices[$billingId]->invoiceNo ?? ''), self::BRANCH_CODE_LENGTH).'|'.$sampleNo,
                 'V02' => implode(',', $billingId === null ? [] : ($testItemCodes[$billingId] ?? [])),
