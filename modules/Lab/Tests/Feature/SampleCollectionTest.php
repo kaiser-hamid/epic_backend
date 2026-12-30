@@ -13,8 +13,6 @@ use Modules\Shared\Branch\Models\Branch;
 use Modules\Shared\Patient\Enums\Gender;
 use Modules\Shared\Patient\Models\PatientMaster;
 use Modules\Shared\Printing\Database\Seeders\BarcodeLabelSeeder;
-use Modules\Shared\Printing\Enums\LabelCode;
-use Modules\Shared\Printing\Models\BarcodeLabel;
 use Modules\Shared\Printing\Models\PrintLog;
 use Modules\Shared\Rbac\Enums\SharedPermission;
 use Modules\Shared\TestCatalog\Enums\ConsumableType;
@@ -112,29 +110,28 @@ it('collects the fasting tubes now and leaves the 2-hour tube not collected', fu
         ->assertJsonPath('data.0.invoice_no', $invoiceNo);
 });
 
-it('prints the LAB No, the full invoice no, the exams on two lines and the patient on a tube label', function (array $shortNames, string $firstLine, string $secondLine) {
+it('prints the LAB No, the full invoice no, the exams on two lines and the patient on a tube label', function (array $shortNames, string $firstLine, string $secondLine, int $fontHeight) {
     PatientMaster::sole()->update(['gender' => Gender::Female, 'date_of_birth' => null, 'age_years' => 50, 'age_months' => null, 'age_days' => null]);
     $this->lipid->update(['name' => 'TSH', 'short_name' => $shortNames[0]]);
     $this->alt->update(['short_name' => $shortNames[1]]);
-    BarcodeLabel::where('code', LabelCode::LabSample)->sole()->update([
-        'ezpx' => implode("\r\n", ['^W38', '^L', 'V00,12,,jl', 'V01,26,,jl', 'V02,20,,jl', 'V03,28,,jl', 'V04,19,,jl', '^V00', '^V01', '^V02', '^V04', '^V03', 'E']),
-    ]);
     $this->travelTo(now()->addDay()->setTime(20, 30));
 
     $command = ($this->collect)([$this->redTube])->assertCreated()->json('data.samples.0.label_command');
 
-    expect(array_slice(explode("\r\n", $command), 7, 5))->toBe([
-        $this->redTube->lab_no,
-        Billing::sole()->invoice_no.'|'.$this->redTube->lab_no,
-        $firstLine,
-        $secondLine,
-        'F-50Y '.now()->format('d/m/Y').' 08:30 PM',
-    ]);
+    expect(preg_replace('/^AT,\d+,(\d+),\d+,/m', 'AT,x,$1,w,', $command))
+        ->toContain("BQ,50,20,2,6,69,0,0,{$this->redTube->lab_no}\r\n")
+        ->toContain(',0,0,0,0,'.Billing::sole()->invoice_no."|{$this->redTube->lab_no}\r\n")
+        ->toContain("AT,x,116,w,{$fontHeight},0,0,0,0,{$firstLine}\r\n")
+        ->toContain("AT,x,142,w,{$fontHeight},0,0,0,0,{$secondLine}\r\n")
+        ->toContain('AT,x,178,w,14,0,0,0,0,F-50Y '.now()->format('d/m/Y')." 08:30 PM\r\n");
 })->with([
-    'all on the first line' => [['LIPID PROFILE', 'SGPT/T'], 'LIPID PROFILE,SGPT/T', ''],
-    'an exam without a short name prints its name' => [[null, 'ALT'], 'TSH,ALT', ''],
-    'the name that does not fit moves down whole' => [['LIPID PROFILE', 'SGPT (ALT)'], 'LIPID PROFILE', 'SGPT (ALT)'],
-    'a name longer than the line runs on' => [['CREATININE CLEARANCE RATE', 'ALT'], 'CREATININE CLEARANCE', ' RATE,ALT'],
+    'all on the first line' => [['LIPID PROF', 'SGPT/TP'], 'LIPID PROF,SGPT/TP', '', 25],
+    'an exam without a short name prints its name' => [[null, 'ALT'], 'TSH,ALT', '', 25],
+    'the exam that does not fit moves down whole' => [['LIPID PROFILE', 'SGPT (ALT)'], 'LIPID PROFILE', 'SGPT (ALT)', 25],
+    'an exam longer than the line breaks between words' => [['COMPLETE BLOOD COUNT', 'ALT'], 'COMPLETE BLOOD', 'COUNT,ALT', 25],
+    'exams longer than both lines print smaller' => [['CREATININE CLEARANCE', 'THYROID STIMULATING HRM'], 'CREATININE CLEARANCE', 'THYROID STIMULATING HRM', 19],
+    'exams too long for the smallest print are cut' => [['COMPLETE BLOOD COUNT (CBC) WITH FILM', 'THYROID STIMULATING HORMONE RECEPTOR ANTIBODY'], 'COMPLETE BLOOD COUNT (CBC) WITH FILM', 'THYROID STIMULATING HORMONE RECEPT...', 12],
+    'a word longer than the smallest print runs on' => [[str_repeat('L', 40), 'ALT'], str_repeat('L', 37), 'LLL,ALT', 12],
 ]);
 
 it('gives a resubmitted Collect its tubes back without a second label, but refuses collecting a tube again', function () {

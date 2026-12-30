@@ -73,6 +73,19 @@ it('prints an edited design from the next print on', function () {
         ->and(array_keys(AuditLog::where('action', AuditAction::BarcodeLabelUpdated)->sole()->new_values))->toBe(['ezpx']);
 });
 
+it('centres a centred TrueType value on the label, shrinking one too wide for it', function (string $justification, string $value, string $expected) {
+    BarcodeLabel::factory()->create([
+        'code' => LabelCode::LabSample->value,
+        'ezpx' => "^W38\n^L\nV02,18,,{$justification}\nAT,11,116,36,25,0,0,0,0,^V02\nE",
+    ]);
+
+    expect(app(LabelRenderer::class)->render(LabelCode::LabSample, ['V02' => $value]))->toContain("\r\n{$expected}\r\n");
+})->with([
+    'short' => ['jc32', 'TSH', 'AT,143,116,36,25,0,0,0,0,TSH'],
+    'too wide' => ['jc32', str_repeat('W', 18), 'AT,23,116,24,17,0,0,0,0,'.str_repeat('W', 18)],
+    'not centred in the design' => ['jl32', 'TSH', 'AT,11,116,36,25,0,0,0,0,TSH'],
+]);
+
 it('keeps the code of a printed design and never deletes it', function () {
     $label = BarcodeLabel::factory()->create(['code' => LabelCode::BloodBagPatient->value]);
 
