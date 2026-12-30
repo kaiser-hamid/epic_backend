@@ -81,8 +81,8 @@ it('centres a centred TrueType value on the label, shrinking one too wide for it
 
     expect(app(LabelRenderer::class)->render(LabelCode::LabSample, ['V02' => $value]))->toContain("\r\n{$expected}\r\n");
 })->with([
-    'short' => ['jc32', 'TSH', 'AT,143,116,36,25,0,0,0,0,TSH'],
-    'too wide' => ['jc32', str_repeat('W', 18), 'AT,23,116,24,17,0,0,0,0,'.str_repeat('W', 18)],
+    'short' => ['jc32', 'TSH', 'AT,131,116,36,25,0,0,0,0,TSH'],
+    'too wide' => ['jc32', str_repeat('W', 18), 'AT,25,116,20,13,0,0,0,0,'.str_repeat('W', 18)],
     'not centred in the design' => ['jl32', 'TSH', 'AT,11,116,36,25,0,0,0,0,TSH'],
 ]);
 

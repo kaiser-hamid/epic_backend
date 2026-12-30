@@ -125,13 +125,13 @@ it('prints the LAB No, the full invoice no, the exams on two lines and the patie
         ->toContain("AT,x,142,w,{$fontHeight},0,0,0,0,{$secondLine}\r\n")
         ->toContain('AT,x,178,w,14,0,0,0,0,F-50Y '.now()->format('d/m/Y')." 08:30 PM\r\n");
 })->with([
-    'all on the first line' => [['LIPID PROF', 'SGPT/TP'], 'LIPID PROF,SGPT/TP', '', 25],
+    'all on the first line' => [['LIPID PROF', 'SGPT/TP'], 'LIPID PROF,SGPT/TP', '', 24],
     'an exam without a short name prints its name' => [[null, 'ALT'], 'TSH,ALT', '', 25],
     'the exam that does not fit moves down whole' => [['LIPID PROFILE', 'SGPT (ALT)'], 'LIPID PROFILE', 'SGPT (ALT)', 25],
     'an exam longer than the line breaks between words' => [['COMPLETE BLOOD COUNT', 'ALT'], 'COMPLETE BLOOD', 'COUNT,ALT', 25],
-    'exams longer than both lines print smaller' => [['CREATININE CLEARANCE', 'THYROID STIMULATING HRM'], 'CREATININE CLEARANCE', 'THYROID STIMULATING HRM', 19],
-    'exams too long for the smallest print are cut' => [['COMPLETE BLOOD COUNT (CBC) WITH FILM', 'THYROID STIMULATING HORMONE RECEPTOR ANTIBODY'], 'COMPLETE BLOOD COUNT (CBC) WITH FILM', 'THYROID STIMULATING HORMONE RECEPT...', 12],
-    'a word longer than the smallest print runs on' => [[str_repeat('L', 40), 'ALT'], str_repeat('L', 37), 'LLL,ALT', 12],
+    'exams longer than both lines print smaller' => [['CREATININE CLEARANCE', 'THYROID STIMULATING HRM'], 'CREATININE CLEARANCE', 'THYROID STIMULATING HRM', 17],
+    'exams too long for the smallest print are cut' => [['COMPLETE BLOOD COUNT (CBC) WITH FILM', 'THYROID STIMULATING HORMONE RECEPTOR ANTIBODY'], 'COMPLETE BLOOD COUNT (CBC) WITH FILM', 'THYROID STIMULATING HORMONE RECEPT...', 11],
+    'a word longer than the smallest print runs on' => [[str_repeat('L', 40), 'ALT'], str_repeat('L', 37), 'LLL,ALT', 11],
 ]);
 
 it('gives a resubmitted Collect its tubes back without a second label, but refuses collecting a tube again', function () {

@@ -16,9 +16,9 @@ use Modules\Shared\Printing\Models\BarcodeLabel;
  * The printer only justifies variables it fills itself, so centring (`jc..`) is done here: a text field
  * (`A{font},x,y,...,^Vxx`, not rotated) of a centred variable gets the x that centres its value on the label width
  * (`^W`, mm), measured with the CG Triumvirate (Helvetica) widths of the internal fonts A–H (6–30 pt). A value too
- * wide for the label drops to the next smaller font. TrueType fields (`AT`) are centred the same way, but a value too
- * wide for the label prints in a smaller size. Their letters print as wide as Helvetica of the field's height, whatever
- * its width says (seen on the lab label: 26x21 and 20x14 lines). Values are put on one line and line endings are CRLF.
+ * wide for the label drops to the next smaller font. TrueType fields (`AT`) are centred the same
+ * way, and print in a smaller size when too wide for it. Values are put on one line and line
+ * endings are CRLF.
  *
  * A flowed text is broken over its variables' lines by `LabelTextFlow`. When it needs more characters a line than the
  * design declares, the lines' TrueType fields (`AT,x,y,width,height,...,^Vxx`, sizes in dots) shrink in proportion:
@@ -34,9 +34,15 @@ final class EzplLabelRenderer implements LabelRenderer
 
     /**
      * The printer's physical print origin sits about 2 mm left of the media edge, so text centred on the label
-     * width lands 2 mm left of the media centre; this shifts it back (measured on the label printer).
+     * width lands 2 mm left of the media centre; this shifts it back (measured on the label printer). Only for the
+     * internal fonts; TrueType lines have their own.
      */
     private const int CENTRE_OFFSET_DOTS = 16;
+
+    /**
+     * The same shift for TrueType lines, 1 mm (measured on the exam lines of the lab label).
+     */
+    private const int TRUE_TYPE_CENTRE_OFFSET_DOTS = 8;
 
     /**
      * The smallest TrueType character a flowed text shrinks to (1.5 mm), to stay readable.
@@ -47,6 +53,12 @@ final class EzplLabelRenderer implements LabelRenderer
      * The smallest TrueType character the printer takes.
      */
     private const int MIN_TRUE_TYPE_DOTS = 8;
+
+    /**
+     * How wide the printer's built-in TrueType font prints compared to Helvetica; the manual does not give its widths.
+     * Worked out from the positions GoLabel gave the centred lines of the lab label, so approximate.
+     */
+    private const float TRUE_TYPE_WIDTH_RATIO = 0.79;
 
     private const string TRUE_TYPE_FIELD = '/^AT,(-?\d+),(-?\d+),(\d+),(\d+),(.*),\^(V\d{2})$/';
 
@@ -83,7 +95,7 @@ final class EzplLabelRenderer implements LabelRenderer
         }
 
         if ($flowedText !== null) {
-            [$lines, $variables, $flowedValues] = $this->flow($flowedText, $lines, $variables);
+            [$lines, $variables, $flowedValues] = $this->flow($flowedText, $lines, $variables, $labelWidth);
             $values = [...$values, ...$flowedValues];
         }
 
@@ -129,12 +141,13 @@ final class EzplLabelRenderer implements LabelRenderer
 
     /**
      * Breaks the text over the lines the design has, giving those lines a longer length and a smaller font when needed.
+     * All lines get the same scale, small enough for the widest of them.
      *
      * @param  list<string>  $lines
      * @param  array<string, array{length: int, centred: bool}>  $variables
      * @return array{0: list<string>, 1: array<string, array{length: int, centred: bool}>, 2: array<string, string>}
      */
-    private function flow(FlowedText $flowedText, array $lines, array $variables): array
+    private function flow(FlowedText $flowedText, array $lines, array $variables, ?int $labelWidth): array
     {
         $flowed = array_values(array_filter($flowedText->variables, fn (string $variable): bool => isset($variables[$variable])));
         if ($flowed === []) {
@@ -144,14 +157,28 @@ final class EzplLabelRenderer implements LabelRenderer
         $lengths = array_map(fn (string $variable): int => $variables[$variable]['length'], $flowed);
         $fit = $this->textFlow->fit($flowedText->text, $lengths, $this->maxExtraLength($lines, array_combine($flowed, $lengths)));
 
-        $lines = array_map(function (string $line) use ($flowed, $variables, $fit): string {
-            if (preg_match(self::TRUE_TYPE_FIELD, $line, $field) !== 1 || ! in_array($field[6], $flowed, true)) {
+        $texts = array_combine($flowed, $fit['lines']);
+
+        $scale = 1.0;
+        foreach ($lines as $line) {
+            if (preg_match(self::TRUE_TYPE_FIELD, $line, $field) === 1 && isset($texts[$field[6]])) {
+                $length = $variables[$field[6]]['length'];
+                $width = $this->trueTypeWidth($texts[$field[6]], (int) $field[3], (int) $field[5]);
+                $scale = min(
+                    $scale,
+                    $length / max(1, $length + $fit['extra']),
+                    $labelWidth === null ? 1.0 : $this->trueTypeSpace($labelWidth) / max(1, $width),
+                );
+            }
+        }
+
+        $lines = array_map(function (string $line) use ($texts, $scale): string {
+            if (preg_match(self::TRUE_TYPE_FIELD, $line, $field) !== 1 || ! isset($texts[$field[6]])) {
                 return $line;
             }
 
             [, $x, $y, $width, $height, $settings, $variable] = $field;
-            $length = $variables[$variable]['length'];
-            $shrink = fn (string $dots): int => intdiv((int) $dots * $length, max(1, $length + $fit['extra']));
+            $shrink = fn (string $dots): int => max(self::MIN_TRUE_TYPE_DOTS, (int) floor(round((int) $dots * $scale, 6)));
 
             return "AT,{$x},{$y},{$shrink($width)},{$shrink($height)},{$settings},^{$variable}";
         }, $lines);
@@ -160,7 +187,7 @@ final class EzplLabelRenderer implements LabelRenderer
             $variables[$variable]['length'] += $fit['extra'];
         }
 
-        return [$lines, $variables, array_combine($flowed, $fit['lines'])];
+        return [$lines, $variables, $texts];
     }
 
     /**
@@ -197,7 +224,9 @@ final class EzplLabelRenderer implements LabelRenderer
             $width = $this->textWidth($value, $font, (int) $xMultiplier, (int) $gap);
         }
 
-        return "A{$font},{$this->centredX($width, $labelWidth)},{$y},{$xMultiplier},{$yMultiplier},{$gap},{$rotation},{$value}";
+        $x = max(0, intdiv($labelWidth - $width, 2) + self::CENTRE_OFFSET_DOTS);
+
+        return "A{$font},{$x},{$y},{$xMultiplier},{$yMultiplier},{$gap},{$rotation},{$value}";
     }
 
     /**
@@ -206,23 +235,31 @@ final class EzplLabelRenderer implements LabelRenderer
     private function centredTrueType(array $field, string $value, int $labelWidth): string
     {
         [, , $y, $designWidth, $designHeight, $settings] = $field;
-        $available = $labelWidth - 2 * self::SIDE_MARGIN_DOTS;
-        $gaps = (int) $settings * max(0, strlen($value) - 1);
-        $widthAt = fn (int $height): int => (int) ceil($this->ems($value) * $height) + $gaps;
+        $available = $this->trueTypeSpace($labelWidth);
+        $gap = (int) $settings;
 
-        $height = (int) $designHeight;
-        while ($widthAt($height) > $available && $height > self::MIN_TRUE_TYPE_DOTS) {
-            $height--;
+        $fontWidth = (int) $designWidth;
+        while ($this->trueTypeWidth($value, $fontWidth, $gap) > $available && $fontWidth > self::MIN_TRUE_TYPE_DOTS) {
+            $fontWidth--;
         }
 
-        $fontWidth = max(self::MIN_TRUE_TYPE_DOTS, intdiv((int) $designWidth * $height, max(1, (int) $designHeight)));
+        $height = max(self::MIN_TRUE_TYPE_DOTS, intdiv((int) $designHeight * $fontWidth, max(1, (int) $designWidth)));
+        $x = max(0, intdiv($labelWidth - $this->trueTypeWidth($value, $fontWidth, $gap), 2) + self::TRUE_TYPE_CENTRE_OFFSET_DOTS);
 
-        return "AT,{$this->centredX($widthAt($height), $labelWidth)},{$y},{$fontWidth},{$height},{$settings},{$value}";
+        return "AT,{$x},{$y},{$fontWidth},{$height},{$settings},{$value}";
     }
 
-    private function centredX(int $width, int $labelWidth): int
+    /**
+     * The widest a centred TrueType line can be without passing the right edge once it is shifted.
+     */
+    private function trueTypeSpace(int $labelWidth): int
     {
-        return max(0, intdiv($labelWidth - $width, 2) + self::CENTRE_OFFSET_DOTS);
+        return $labelWidth - 2 * (self::SIDE_MARGIN_DOTS + self::TRUE_TYPE_CENTRE_OFFSET_DOTS);
+    }
+
+    private function trueTypeWidth(string $value, int $fontWidth, int $gap): int
+    {
+        return (int) ceil($this->ems($value) * self::TRUE_TYPE_WIDTH_RATIO * $fontWidth) + $gap * max(0, strlen($value) - 1);
     }
 
     private function textWidth(string $value, string $font, int $xMultiplier, int $gap): int
