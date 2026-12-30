@@ -12,6 +12,7 @@ use Modules\Shared\Billing\Models\Billing;
 use Modules\Shared\Branch\Models\Branch;
 use Modules\Shared\Patient\Enums\Gender;
 use Modules\Shared\Patient\Models\PatientMaster;
+use Modules\Shared\Printing\Contracts\PrintLogger;
 use Modules\Shared\Printing\Database\Seeders\BarcodeLabelSeeder;
 use Modules\Shared\Printing\Models\PrintLog;
 use Modules\Shared\Rbac\Enums\SharedPermission;
@@ -144,6 +145,17 @@ it('gives a resubmitted Collect its tubes back without a second label, but refus
     expect(PrintLog::count())->toBe(1);
 });
 
+it('collects a tube whose label was already printed without asking for a reason', function () {
+    app(PrintLogger::class)->record(LabPrintDocumentType::SampleLabel, $this->redTube, $this->phlebotomist);
+
+    $collected = ($this->collect)([$this->redTube, $this->fasting])
+        ->assertCreated()
+        ->assertJsonPath('data.samples.*.status', ['collected', 'collected', 'not_collected']);
+
+    expect($collected->json('data.samples.0.label_command'))->toContain($this->redTube->lab_no)
+        ->and(PrintLog::orderBy('id')->pluck('is_reprint')->all())->toBe([false, true, false]);
+});
+
 it('reprints a tube\'s label only with a reason', function () {
     ($this->collect)([$this->redTube])->assertCreated();
     $print = fn (array $payload) => ($this->session)()->postJson("/api/lab/orders/{$this->order->id}/sample-labels", ['sample_ids' => [$this->redTube->id], ...$payload]);
@@ -151,6 +163,19 @@ it('reprints a tube\'s label only with a reason', function () {
     $print([])->assertJson(['code' => 'REPRINT_REASON_REQUIRED']);
     expect($print(['reprint_reason' => 'Label smudged'])->assertOk()->json('data.samples.0.label_command'))->toContain($this->redTube->lab_no)
         ->and(PrintLog::count())->toBe(2);
+});
+
+it('prints no label when one of the chosen tubes is not collected yet', function () {
+    ($this->collect)([$this->redTube])->assertCreated();
+    $print = fn (LabSample ...$samples) => ($this->session)()->postJson("/api/lab/orders/{$this->order->id}/sample-labels", [
+        'sample_ids' => array_column($samples, 'id'),
+        'reprint_reason' => 'Label smudged',
+    ]);
+
+    $print($this->fasting)->assertConflict()->assertJson(['code' => 'LAB_SAMPLE_NOT_COLLECTED']);
+    $print($this->redTube, $this->fasting)->assertConflict()->assertJson(['code' => 'LAB_SAMPLE_NOT_COLLECTED']);
+
+    expect(PrintLog::count())->toBe(1);
 });
 
 it('splits exams off a pending tube onto a new LAB No, keeping one in the tube and the bill unchanged', function () {
@@ -219,6 +244,22 @@ it('splits nothing when one of the chosen tubes was collected meanwhile', functi
     ])->assertConflict()->assertJson(['code' => 'LAB_SAMPLE_NOT_PENDING']);
 
     expect(LabSample::count())->toBe($samples);
+});
+
+it('lists an invoice once, to the user who collected its tubes only, while others still print its labels', function () {
+    $colleague = User::factory()->create();
+    grantInBranch($colleague, $this->branch, ...LabPermission::cases());
+    $asColleague = fn () => signInToBranch($this, $colleague, $this->branch);
+    ($this->collect)([$this->redTube, $this->fasting])->assertCreated();
+
+    $list = fn (string $query = '') => ($this->session)()->getJson("/api/lab/collected-invoices{$query}")->assertOk();
+    $list()->assertJsonPath('data.*.invoice_no', [Billing::sole()->invoice_no])->assertJsonPath('meta.row_count', 1);
+    $list('?filter[lab_no]='.$this->fasting->lab_no)->assertJsonCount(1, 'data');
+    $list('?filter[lab_no]='.$this->twoHours->lab_no)->assertJsonCount(0, 'data');
+    $list('?filter[collected_to]='.now()->subDay()->toDateString())->assertJsonCount(0, 'data');
+
+    $asColleague()->getJson('/api/lab/collected-invoices')->assertOk()->assertJsonCount(0, 'data');
+    $asColleague()->postJson("/api/lab/orders/{$this->order->id}/sample-labels", ['sample_ids' => [$this->redTube->id], 'reprint_reason' => 'Label torn'])->assertOk();
 });
 
 it('keeps a bill\'s tubes to its own branch', function () {

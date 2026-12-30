@@ -9,7 +9,7 @@ use Spatie\LaravelData\Data;
 use Spatie\LaravelData\Mappers\SnakeCaseMapper;
 
 /**
- * The tubes of one bill whose labels to print (Label, Label (All)), in print order. A reprint needs `reprint_reason`.
+ * The collected tubes of one bill whose labels to print (Label, Label (All)), in print order. A reprint needs `reprint_reason`.
  */
 #[MapName(SnakeCaseMapper::class)]
 final class PrintLabSampleLabelsData extends Data

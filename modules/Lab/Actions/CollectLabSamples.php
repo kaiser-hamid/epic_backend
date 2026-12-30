@@ -25,10 +25,13 @@ use Modules\Shared\Support\Exceptions\RequestInProgress;
  * Collect: the ticked pending tubes of a bill become collected (some now, the later collection times' later), each
  * with its first label print logged; the screen comes back with their printer commands, in the order ticked. A tube
  * keeps the key of the Collect press that collected it: the same press resubmitted gets its tubes back without a
- * second print, while a tube collected by another press is refused.
+ * second print, while a tube collected by another press is refused. Collect never asks for a reprint reason: a label
+ * already printed before its tube was collected is logged as a reprint with a fixed one.
  */
 final class CollectLabSamples
 {
+    private const string REPRINT_REASON = 'Printed again at collection';
+
     public function __construct(
         private readonly AuditLogger $auditLogger,
         private readonly PrintLogger $printLogger,
@@ -97,7 +100,7 @@ final class CollectLabSamples
                     ...$sample->only(['lab_no', 'status', 'collected_at']),
                     'billing_id' => $order->billing_id,
                 ], $actor);
-                $this->printLogger->record(LabPrintDocumentType::SampleLabel, $sample, $actor);
+                $this->printLogger->record(LabPrintDocumentType::SampleLabel, $sample, $actor, self::REPRINT_REASON);
             }
         });
     }
